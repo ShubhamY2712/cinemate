@@ -153,20 +153,66 @@ export function buildProfilePrompt(state) {
   ].filter(Boolean).join('\n');
 }
 
-export async function fetchTmdbPoster(title, year, type) {
+function normalizeIndiaOttName(name) {
+  const s = String(name || '').toLowerCase();
+  if (s.includes('netflix')) return 'Netflix';
+  if (s.includes('amazon') || s.includes('prime')) return 'Prime Video';
+  if (s.includes('hotstar') || s.includes('jio')) return 'JioHotstar';
+  if (s.includes('sony')) return 'SonyLIV';
+  if (s.includes('zee5')) return 'ZEE5';
+  if (s.includes('apple')) return 'Apple TV+';
+  if (s.includes('mx')) return 'Amazon MX Player';
+  if (s.includes('xstream') || s.includes('airtel')) return 'Airtel Xstream';
+  return name;
+}
+
+export async function fetchTmdbIndiaInfo(title, year, type) {
   const tmdbKey = process.env.TMDB_API_KEY;
-  if (!tmdbKey || !title) return '';
+  if (!tmdbKey || !title) return { poster: '', ott: '', ottTag: '', tmdbLink: '' };
   try {
     const media = type === 'series' ? 'tv' : 'movie';
-    const url = `https://api.themoviedb.org/3/search/${media}?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(title)}${year ? `&year=${encodeURIComponent(year)}` : ''}`;
-    const res = await fetch(url);
-    if (!res.ok) return '';
+    const searchUrl = `https://api.themoviedb.org/3/search/${media}?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(title)}${year ? `&year=${encodeURIComponent(year)}` : ''}`;
+    const res = await fetch(searchUrl);
+    if (!res.ok) return { poster: '', ott: '', ottTag: '', tmdbLink: '' };
     const data = await res.json();
     const hit = (data.results || [])[0];
-    return hit && hit.poster_path ? `https://image.tmdb.org/t/p/w500${hit.poster_path}` : '';
+    if (!hit) return { poster: '', ott: '', ottTag: '', tmdbLink: '' };
+
+    const poster = hit.poster_path ? `https://image.tmdb.org/t/p/w500${hit.poster_path}` : '';
+    let ott = '';
+    let ottTag = '';
+    let tmdbLink = '';
+
+    try {
+      const provUrl = `https://api.themoviedb.org/3/${media}/${hit.id}/watch/providers?api_key=${encodeURIComponent(tmdbKey)}`;
+      const pRes = await fetch(provUrl);
+      if (pRes.ok) {
+        const pData = await pRes.json();
+        const inData = pData?.results?.IN;
+        if (inData) {
+          tmdbLink = inData.link || '';
+          const flat = inData.flatrate || [];
+          const rent = inData.rent || inData.buy || [];
+          if (flat.length) {
+            ott = normalizeIndiaOttName(flat[0].provider_name);
+            ottTag = 'Included';
+          } else if (rent.length) {
+            ott = normalizeIndiaOttName(rent[0].provider_name);
+            ottTag = 'Rent';
+          }
+        }
+      }
+    } catch {}
+
+    return { poster, ott, ottTag, tmdbLink };
   } catch {
-    return '';
+    return { poster: '', ott: '', ottTag: '', tmdbLink: '' };
   }
+}
+
+export async function fetchTmdbPoster(title, year, type) {
+  const info = await fetchTmdbIndiaInfo(title, year, type);
+  return info.poster;
 }
 
 export async function callGemini({ parts, temperature = 0.5 }) {
