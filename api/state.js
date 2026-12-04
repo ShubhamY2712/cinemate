@@ -1,4 +1,4 @@
-import { getRedis, loadState, saveState } from './_lib/curator.js';
+import { getRedis, loadState, saveState, syncWatchlistAndHealPosters } from './_lib/curator.js';
 import { runDiscoveryTask } from './discover.js';
 
 export default async function handler(req, res) {
@@ -8,6 +8,8 @@ export default async function handler(req, res) {
 
     if (req.method === 'GET') {
       const state = await loadState(redis);
+      const mutated = await syncWatchlistAndHealPosters(state);
+      if (mutated) await saveState(redis, state);
       return res.status(200).json({
         ok: true,
         backend: 'vercel-upstash',
@@ -134,8 +136,9 @@ export default async function handler(req, res) {
           extraMoods: Array.isArray(pm.extraMoods) ? pm.extraMoods : (state.profileMemory?.extraMoods || []),
           tasteNotes: typeof pm.tasteNotes === 'string' ? pm.tasteNotes : (state.profileMemory?.tasteNotes || '')
         };
+        await syncWatchlistAndHealPosters(state);
         await saveState(redis, state);
-        return res.status(200).json({ ok: true, profileMemory: state.profileMemory });
+        return res.status(200).json({ ok: true, profileMemory: state.profileMemory, watchlist: state.watchlist });
       }
 
       if (action === 'clearChat') {
