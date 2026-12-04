@@ -1,4 +1,4 @@
-import { getRedis, loadState, saveState, mergeProfileMemory, buildProfilePrompt, callGemini, fetchTmdbPoster } from './_lib/curator.js';
+import { getRedis, loadState, saveState, mergeProfileMemory, buildProfilePrompt, callGemini, fetchTmdbIndiaInfo } from './_lib/curator.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -72,7 +72,7 @@ export default async function handler(req, res) {
         const recList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.recommendations) ? parsed.recommendations : []);
         if (recList.length) {
           recommendations = await Promise.all(recList.map(async (p) => {
-            const poster = await fetchTmdbPoster(p.title, p.year, p.type);
+            const tmdb = await fetchTmdbIndiaInfo(p.title, p.year, p.type);
             return {
               id: 'chat_' + Math.random().toString(36).slice(2, 10),
               type: p.type || 'movie',
@@ -82,13 +82,13 @@ export default async function handler(req, res) {
               genres: Array.isArray(p.genres) ? p.genres : [],
               setting: p.setting || 'Solo Watch',
               language: p.language || 'English',
-              ott: p.ott || 'Netflix',
-              ottTag: p.ottTag || 'Included',
+              ott: tmdb.ott || p.ott || 'Netflix',
+              ottTag: tmdb.ottTag || p.ottTag || 'Included',
               runtime: p.runtime || '',
               finalBossReason: p.finalBossReason || '',
               badge: p.badge || 'Chat Pick',
-              poster,
-              url: p.url || '',
+              poster: tmdb.poster || '',
+              url: p.url || tmdb.tmdbLink || '',
               releaseDate: p.releaseDate || '',
               createdAt: new Date().toISOString()
             };
