@@ -426,6 +426,7 @@ export async function syncWatchlistAndHealPosters(state, chatEnrichments = []) {
         if (ce.runtime) existing.runtime = ce.runtime;
         if (ce.language) existing.language = ce.language;
         if (Array.isArray(ce.genres) && ce.genres.length) existing.genres = ce.genres;
+        if (Array.isArray(ce.mood) && ce.mood.length) existing.mood = ce.mood;
         if (ce.summary) existing.hook = ce.summary;
         if (ce.poster) existing.poster = ce.poster;
         if (ce.url) existing.url = ce.url;
@@ -461,7 +462,7 @@ export async function syncWatchlistAndHealPosters(state, chatEnrichments = []) {
         runtime: ce?.runtime || tmdb.runtime || (tmdb.seasons ? `${tmdb.seasons} Season(s)` : ''),
         genres: (Array.isArray(ce?.genres) && ce.genres.length) ? ce.genres : ['Watched & Loved'],
         language: ce?.language || 'English / Hindi',
-        mood: ['Favorite'],
+        mood: (Array.isArray(ce?.mood) && ce.mood.length) ? ce.mood : ['Favorite'],
         hook: ce?.summary || tmdb.overview || 'Synced from your Watched & Loved list.',
         poster: ce?.poster || tmdb.poster || '',
         url: ce?.url || tmdb.tmdbLink || '',
