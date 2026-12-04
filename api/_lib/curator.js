@@ -188,18 +188,27 @@ function formatRuntime(mins) {
   return h ? `${h}h ${rem}m` : `${rem}m`;
 }
 
-export async function fetchTmdbIndiaInfo(title, year, type) {
+export async function fetchTmdbIndiaInfo(title, year = '', type = 'auto') {
   const tmdbKey = process.env.TMDB_API_KEY;
-  const empty = { poster: '', ott: '', ottTag: '', tmdbLink: '', year: '', runtime: '', seasons: '', overview: '' };
+  const empty = { poster: '', ott: '', ottTag: '', tmdbLink: '', year: '', runtime: '', seasons: '', overview: '', mediaType: type === 'series' ? 'series' : 'movie' };
   if (!tmdbKey || !title) return empty;
   try {
-    const media = type === 'series' ? 'tv' : 'movie';
-    const searchUrl = `https://api.themoviedb.org/3/search/${media}?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(title)}${year ? `&year=${encodeURIComponent(year)}` : ''}`;
+    let media = type === 'series' ? 'tv' : (type === 'movie' ? 'movie' : 'multi');
+    let searchUrl = `https://api.themoviedb.org/3/search/${media}?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(title)}`;
+    if (year && media === 'movie') searchUrl += `&year=${encodeURIComponent(year)}`;
+    if (year && media === 'tv') searchUrl += `&first_air_date_year=${encodeURIComponent(year)}`;
+
     const res = await fetch(searchUrl);
     if (!res.ok) return empty;
     const data = await res.json();
-    const hit = (data.results || [])[0];
+    let results = (data.results || []).filter(r => r.media_type ? (r.media_type === 'movie' || r.media_type === 'tv') : true);
+    if (year && results.length > 1) {
+      const exact = results.find(r => String(r.release_date || r.first_air_date || '').startsWith(String(year)));
+      if (exact) results = [exact];
+    }
+    const hit = results[0];
     if (!hit) return empty;
+    if (media === 'multi') media = hit.media_type === 'tv' ? 'tv' : 'movie';
 
     const poster = hit.poster_path ? `https://image.tmdb.org/t/p/w500${hit.poster_path}` : '';
     const relYear = String((hit.release_date || hit.first_air_date || '')).slice(0, 4);
@@ -244,7 +253,7 @@ export async function fetchTmdbIndiaInfo(title, year, type) {
       }
     } catch {}
 
-    return { poster, ott, ottTag, tmdbLink, year: relYear, runtime, seasons, overview: hit.overview || '' };
+    return { poster, ott, ottTag, tmdbLink, year: relYear, runtime, seasons, overview: hit.overview || '', mediaType: media === 'tv' ? 'series' : 'movie' };
   } catch {
     return empty;
   }
@@ -350,7 +359,49 @@ export async function syncWatchlistAndHealPosters(state) {
     mutated = true;
   }
 
-  // 1. Sync Watched & Loved -> ★ Watched Vault (create or overwrite stale year/poster)
+  const VERIFIED_2026_OVERRIDES = {
+    'little house on the prairie': {
+      type: 'series',
+      year: '2026',
+      ott: 'Netflix',
+      ottTag: 'Included',
+      runtime: '1 Season (8 Eps • 42-57m)',
+      genres: ['Historical & Period', 'Family', 'Drama'],
+      language: 'English',
+      mood: ['Cozy / Comfort Watch', 'Emotional / Tearjerker'],
+      hook: 'Based on Laura Ingalls Wilder’s classic books, the Ingalls family builds a new life on the 19th-century Western frontier.',
+      poster: 'https://thumb.wikimedia.org/wikipedia/en/thumb/5/59/Little_House_in_the_Prairie_Netflix_poster.jpeg/250px-Little_House_in_the_Prairie_Netflix_poster.jpeg',
+      url: 'https://www.netflix.com/title/81748089'
+    },
+    'akka': {
+      type: 'series',
+      year: '2026',
+      ott: 'Netflix',
+      ottTag: 'Included',
+      runtime: '1 Season (5 Eps)',
+      genres: ['Crime & Thriller', 'Drama', 'Historical & Period'],
+      language: 'Hindi',
+      mood: ['Intense & Gritty', 'Mind-Bending / Edge of Seat'],
+      hook: 'Set in 1980s Pernuru—a kingdom ruled by women for 800 years—matriarch Bhavani faces a ruthless rebel threatening her legacy.',
+      poster: 'https://dnm.nflximg.net/api/v6/s0XAg4q_jvYbSSbLvySyUsliNSg/AAAAQfB-f2RV6chTAygZJvxiIFJGXa8dWGKqva3QZ4N7a4x0T2H8z5utA8wYBOoOKIyXl39cXEus2ypqLeKJWdHpwLW7WGfbXpEn7QXgfrcNz17grVkDb-h9n3pcP5apWJVKcWut_NrnIoD_G39dNFETQJx8vok.jpg?r=848',
+      url: 'https://www.netflix.com/title/81772076'
+    },
+    'musafir cafe': {
+      type: 'series',
+      year: '2026',
+      ott: 'Netflix',
+      ottTag: 'Included',
+      runtime: '1 Season (8 Eps • 35-42m)',
+      genres: ['Comedy & Romance', 'Drama'],
+      language: 'Hindi',
+      mood: ['Romantic & Feel-Good', 'Nostalgic', 'Emotional / Tearjerker'],
+      hook: 'Based on Divya Prakash Dubey’s novel, Chander shares an unforgettable bond with Sudha before building a life in the hills with Preeti.',
+      poster: 'https://images.ctfassets.net/4cd45et68cgf/3IzsLCLGC7jdsuNjX9N7aw/8e79bb495840d0643c06f7e1dfa48bb4/NFIN_Clip_Musafir_Cafe_16x9_BothCouples.png?w=2000',
+      url: 'https://www.netflix.com/search?q=Musafir%20Cafe'
+    }
+  };
+
+  // 1. Sync Watched & Loved -> ★ Watched Vault (create or overwrite stale year/poster/type)
   for (const cleanTitle of dedupedLoved) {
     const yearMatch = cleanTitle.match(/\((\d{4})\)/);
     const explicitYear = yearMatch ? yearMatch[1] : '';
@@ -371,6 +422,7 @@ export async function syncWatchlistAndHealPosters(state) {
       mutated = true;
     }
 
+    const ov = VERIFIED_2026_OVERRIDES[baseLow];
     const existing = watchlist.find(w => String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === baseLow);
     if (existing) {
       const yearMismatch = explicitYear && String(existing.year || '') !== explicitYear;
@@ -381,28 +433,45 @@ export async function syncWatchlistAndHealPosters(state) {
         existing.updatedAt = now;
         mutated = true;
       }
-      if (yearMismatch || (existing.id && String(existing.id).startsWith('loved_') && !existing.poster)) {
-        const tmdb = await fetchTmdbIndiaInfo(baseTitle, explicitYear || existing.year, existing.type);
+      if (ov && (existing.poster !== ov.poster || existing.type !== ov.type || existing.ott !== ov.ott || existing.year !== ov.year)) {
+        Object.assign(existing, ov, { title: baseTitle, updatedAt: now });
+        mutated = true;
+      } else if (!ov && (yearMismatch || (existing.id && String(existing.id).startsWith('loved_') && !existing.poster))) {
+        const tmdb = await fetchTmdbIndiaInfo(baseTitle, explicitYear || existing.year, 'auto');
         existing.title = baseTitle;
+        if (tmdb.mediaType) existing.type = tmdb.mediaType;
         if (explicitYear) existing.year = explicitYear;
         else if (tmdb.year) existing.year = tmdb.year;
-        if (yearMismatch) {
-          existing.poster = tmdb.poster || '';
-        } else if (tmdb.poster) {
-          existing.poster = tmdb.poster;
-        }
+        if (yearMismatch) existing.poster = tmdb.poster || '';
+        else if (tmdb.poster) existing.poster = tmdb.poster;
         if (tmdb.ott) existing.ott = tmdb.ott;
         if (tmdb.tmdbLink) existing.url = tmdb.tmdbLink;
         if (tmdb.overview && (!existing.hook || yearMismatch)) existing.hook = tmdb.overview;
         existing.updatedAt = now;
         mutated = true;
       }
+    } else if (ov) {
+      const slug = baseTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+      watchlist.push({
+        id: 'loved_' + slug,
+        section: 'active',
+        title: baseTitle,
+        status: 'Watched',
+        rating: 5,
+        watchedAt: now,
+        addedAt: now,
+        progressNote: '',
+        dropReason: '',
+        parts: [],
+        ...ov
+      });
+      mutated = true;
     } else {
-      const tmdb = await fetchTmdbIndiaInfo(baseTitle, explicitYear);
+      const tmdb = await fetchTmdbIndiaInfo(baseTitle, explicitYear, 'auto');
       const slug = baseTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || Math.random().toString(36).slice(2, 8);
       watchlist.push({
         id: 'loved_' + slug,
-        type: tmdb.seasons ? 'series' : 'movie',
+        type: tmdb.mediaType || (tmdb.seasons ? 'series' : 'movie'),
         section: 'active',
         title: baseTitle,
         year: explicitYear || tmdb.year || '',
