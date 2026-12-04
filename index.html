@@ -621,6 +621,15 @@
           saveLocalState();
           renderAll();
         }
+        if (Array.isArray(data.chatHistory) && data.chatHistory.length) {
+          const box = document.getElementById('chatMessages');
+          box.innerHTML = '';
+          chatHistory.length = 0;
+          data.chatHistory.forEach(m => {
+            chatHistory.push({ role: m.role, text: m.text });
+            appendChatBubble(m.role, m.text, m.recommendations || []);
+          });
+        }
         return true;
       } catch {
         document.getElementById('chatBackendBadge').textContent = 'Deploy on Vercel to enable live Chat';
