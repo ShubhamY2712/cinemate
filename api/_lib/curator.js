@@ -89,7 +89,7 @@ export async function callGemini({ parts, temperature = 0.5 }) {
   if (!apiKey) {
     throw new Error('Missing GEMINI_API_KEY environment variable.');
   }
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
