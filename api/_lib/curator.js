@@ -91,20 +91,36 @@ export async function callGemini({ parts, temperature = 0.5 }) {
   if (!apiKey) {
     throw new Error('Missing GEMINI_API_KEY environment variable.');
   }
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const attempts = [
+    { model: 'gemini-4-hydrogen', useSearch: true },
+    { model: 'gemini-4-hydrogen', useSearch: false },
+    { model: 'gemini-4-neon', useSearch: true },
+    { model: 'gemini-4-neon', useSearch: false }
+  ];
+
+  let lastErr = 'Gemini API request failed.';
+  for (const { model, useSearch } of attempts) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const payload = {
       contents: [{ parts }],
-      tools: [{ google_search: {} }],
       generationConfig: { temperature }
-    })
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error?.message || `Gemini API error (${res.status})`);
+    };
+    if (useSearch) payload.tools = [{ google_search: {} }];
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (res.ok) {
+      const candidateParts = data?.candidates?.[0]?.content?.parts || [];
+      return candidateParts.map(p => p.text || '').join('\n').trim();
+    }
+    lastErr = data?.error?.message || `Gemini API error (${res.status})`;
+    if (![403, 404, 429].includes(res.status) && !/quota|limit|not found|permission/i.test(lastErr)) {
+      throw new Error(lastErr);
+    }
   }
-  const candidateParts = data?.candidates?.[0]?.content?.parts || [];
-  return candidateParts.map(p => p.text || '').join('\n').trim();
+  throw new Error(lastErr);
 }
