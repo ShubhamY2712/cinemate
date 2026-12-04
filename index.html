@@ -1162,9 +1162,31 @@
     document.getElementById('btnToggleLock').addEventListener('click', handleToggleLock);
     document.getElementById('btnToggleLockMobile').addEventListener('click', handleToggleLock);
 
-    document.getElementById('btnSubmitPin').addEventListener('click', () => {
+    document.getElementById('btnSubmitPin').addEventListener('click', async () => {
       const entered = document.getElementById('pinInput').value.trim();
-      if (entered === String(config.pin)) {
+      const err = document.getElementById('pinError');
+      err.classList.add('hidden');
+
+      let valid = false;
+      if (vercelApiAvailable) {
+        try {
+          const res = await fetch('/api/state', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'verifyPin', pin: entered })
+          });
+          const data = await res.json();
+          valid = Boolean(res.ok && data && data.ok);
+        } catch {
+          valid = entered === String(config.pin);
+        }
+      } else {
+        valid = entered === String(config.pin);
+      }
+
+      if (valid) {
+        config.pin = entered;
+        safeSetStorage(CONFIG_KEY, JSON.stringify(config));
         state.unlocked = true;
         closeModal('modalPin');
         renderAll();
@@ -1174,8 +1196,7 @@
           cb();
         }
       } else {
-        const err = document.getElementById('pinError');
-        err.textContent = 'Incorrect PIN. Default is 1234.';
+        err.textContent = vercelApiAvailable ? 'Incorrect PIN. Enter your Vercel EDIT_PIN.' : 'Incorrect PIN. Default is 1234.';
         err.classList.remove('hidden');
       }
     });
