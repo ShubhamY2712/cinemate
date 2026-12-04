@@ -1,4 +1,4 @@
-import { getRedis, loadState, saveState, mergeProfileMemory, buildProfilePrompt, callGemini, fetchTmdbIndiaInfo, lookupTmdbFromQuery } from './_lib/curator.js';
+import { getRedis, loadState, saveState, mergeProfileMemory, buildProfilePrompt, callGemini, fetchTmdbIndiaInfo, lookupTmdbFromQuery, syncWatchlistAndHealPosters } from './_lib/curator.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -162,9 +162,10 @@ export default async function handler(req, res) {
       { role: 'user', text: userText, createdAt: new Date().toISOString() },
       { role: 'assistant', text: reply, recommendations, profileSaved, createdAt: new Date().toISOString() }
     ].slice(-60);
+    if (profileSaved) await syncWatchlistAndHealPosters(state);
     await saveState(redis, state);
 
-    return res.status(200).json({ ok: true, reply, recommendations, profileSaved, profileMemory: state.profileMemory });
+    return res.status(200).json({ ok: true, reply, recommendations, profileSaved, profileMemory: state.profileMemory, watchlist: state.watchlist });
   } catch (err) {
     return res.status(500).json({ ok: false, error: String(err.message || err) });
   }
