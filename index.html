@@ -638,6 +638,10 @@
           state.profileMemory = data.profileMemory;
           renderProfileMemory();
         }
+        if (Array.isArray(data.watchlist)) {
+          state.watchlist = data.watchlist;
+          renderAll();
+        }
         if (Array.isArray(data.chatHistory) && data.chatHistory.length) {
           const box = document.getElementById('chatMessages');
           box.innerHTML = '';
@@ -1094,7 +1098,7 @@
           <article class="glass-card flex flex-col gap-4 rounded-2xl border border-gold/25 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div class="flex items-center gap-3.5">
               <div class="h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-[#0d0d12]">
-                <img referrerpolicy="no-referrer" src="${item.poster || FALLBACK_POSTER}" alt="${item.title}" class="h-full w-full object-contain" loading="lazy" />
+                <img referrerpolicy="no-referrer" src="${item.poster || FALLBACK_POSTER}" onerror="this.onerror=null;this.src=FALLBACK_POSTER;" alt="${item.title}" class="h-full w-full object-contain" loading="lazy" />
               </div>
               <div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -1451,6 +1455,7 @@
         pm.tasteNotes = document.getElementById('pmTasteNotes').value.trim();
         state.profileMemory = pm;
         const res = await callAppsScript({ action: 'updateProfile', profileMemory: pm });
+        if (res && Array.isArray(res.watchlist)) { state.watchlist = res.watchlist; renderAll(); }
         showToast(res && res.ok ? 'Saved Taste Notes to Upstash!' : 'Taste Notes updated.');
       });
     });
@@ -1772,7 +1777,7 @@
             <div class="mt-5 flex flex-col gap-4 rounded-2xl border border-gold/30 bg-elevated/95 p-4 shadow-md sm:flex-row sm:items-center sm:justify-between">
               <div class="flex items-center gap-4">
                 <div class="h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-obsidian">
-                  <img referrerpolicy="no-referrer" src="${r.poster || FALLBACK_POSTER}" alt="${escapeHtml(r.title)}" class="h-full w-full object-cover" />
+                  <img referrerpolicy="no-referrer" src="${r.poster || FALLBACK_POSTER}" onerror="this.onerror=null;this.src=FALLBACK_POSTER;" alt="${escapeHtml(r.title)}" class="h-full w-full object-cover" />
                 </div>
                 <div class="space-y-1">
                   <p class="font-display text-[15px] font-bold text-white">${escapeHtml(r.title)} <span class="text-xs font-semibold text-gold">${r.year ? '(' + escapeHtml(r.year) + ')' : ''}</span></p>
