@@ -8,7 +8,7 @@ export default async function handler(req, res) {
 
     if (req.method === 'GET') {
       const state = await loadState(redis);
-      const mutated = await syncWatchlistAndHealPosters(state);
+      const { mutated } = await syncWatchlistAndHealPosters(state);
       if (mutated) await saveState(redis, state);
       return res.status(200).json({
         ok: true,
