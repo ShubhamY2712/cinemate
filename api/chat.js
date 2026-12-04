@@ -45,7 +45,7 @@ export default async function handler(req, res) {
       '',
       'TRAILING JSON BLOCK (include at the VERY END whenever presenting, recommending, or demoing ANY movie/series card OR updating profile, else omit):',
       '```json',
-      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"2-sentence spoiler-free plot","genres":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false}],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
+      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"2-sentence spoiler-free plot","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false}],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
       '```'
     ].join('\n');
 
@@ -88,6 +88,7 @@ export default async function handler(req, res) {
               year: String(p.year || ''),
               summary: p.summary || '',
               genres: Array.isArray(p.genres) ? p.genres : [],
+              mood: Array.isArray(p.mood) ? p.mood : (p.mood ? [p.mood] : []),
               setting: p.setting || 'Solo Watch',
               language: p.language || 'English',
               ott: tmdb.ott || p.ott || 'Netflix',
