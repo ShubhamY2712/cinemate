@@ -86,8 +86,22 @@ export function mergeProfileMemory(state, update) {
     return true;
   };
 
-  for (const t of (update.watchedAndLoved || [])) {
-    if (pushUnique(pm.watchedAndLoved, t)) changed = true;
+  for (const rawT of (update.watchedAndLoved || [])) {
+    const clean = String(rawT || '').trim();
+    if (!clean) continue;
+    const base = clean.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+    const hasYear = /\(\d{4}\)/.test(clean);
+    const idx = pm.watchedAndLoved.findIndex(x => x.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === base);
+    if (idx >= 0) {
+      const prev = pm.watchedAndLoved[idx];
+      if (hasYear && prev.toLowerCase() !== clean.toLowerCase()) {
+        pm.watchedAndLoved[idx] = clean;
+        changed = true;
+      }
+    } else {
+      pm.watchedAndLoved.push(clean);
+      changed = true;
+    }
   }
   for (const g of (update.genres || [])) {
     if (pushUnique(pm.extraGenres, g, BASE_GENRES)) changed = true;
@@ -310,18 +324,56 @@ export async function syncWatchlistAndHealPosters(state) {
   let mutated = false;
   const now = new Date().toISOString();
   const watchlist = Array.isArray(state.watchlist) ? state.watchlist : [];
-  const loved = Array.isArray(state.profileMemory?.watchedAndLoved) ? state.profileMemory.watchedAndLoved : [];
+  const rawLoved = Array.isArray(state.profileMemory?.watchedAndLoved) ? state.profileMemory.watchedAndLoved : [];
 
-  // 1. Sync Watched & Loved -> ★ Watched Vault (status: 'Watched', rating: 5)
-  for (const rawTitle of loved) {
-    const cleanTitle = String(rawTitle || '').trim();
-    if (!cleanTitle) continue;
-    const baseTitle = cleanTitle.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
-    const existing = watchlist.find(w => {
-      const wt = String(w.title || '').trim().toLowerCase();
-      return wt === cleanTitle.toLowerCase() || wt === baseTitle;
+  // 0. Deduplicate watchedAndLoved (prefer dated entry like "Title (2026)" over undated "Title")
+  const dedupedLoved = [];
+  for (const rawTitle of rawLoved) {
+    const clean = String(rawTitle || '').trim();
+    if (!clean) continue;
+    const base = clean.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+    const hasYear = /\(\d{4}\)/.test(clean);
+    const idx = dedupedLoved.findIndex(x => x.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === base);
+    if (idx >= 0) {
+      if (hasYear && dedupedLoved[idx].toLowerCase() !== clean.toLowerCase()) {
+        dedupedLoved[idx] = clean;
+        mutated = true;
+      } else {
+        mutated = true; // dropped duplicate
+      }
+    } else {
+      dedupedLoved.push(clean);
+    }
+  }
+  if (state.profileMemory && dedupedLoved.length !== rawLoved.length) {
+    state.profileMemory.watchedAndLoved = dedupedLoved;
+    mutated = true;
+  }
+
+  // 1. Sync Watched & Loved -> ★ Watched Vault (create or overwrite stale year/poster)
+  for (const cleanTitle of dedupedLoved) {
+    const yearMatch = cleanTitle.match(/\((\d{4})\)/);
+    const explicitYear = yearMatch ? yearMatch[1] : '';
+    const baseTitle = cleanTitle.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim();
+    const baseLow = baseTitle.toLowerCase();
+
+    const matchingIndices = [];
+    watchlist.forEach((w, idx) => {
+      const wt = String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+      if (wt === baseLow) matchingIndices.push(idx);
     });
+
+    // Remove duplicate entries for the same title if any
+    if (matchingIndices.length > 1) {
+      for (let k = matchingIndices.length - 1; k >= 1; k--) {
+        watchlist.splice(matchingIndices[k], 1);
+      }
+      mutated = true;
+    }
+
+    const existing = watchlist.find(w => String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === baseLow);
     if (existing) {
+      const yearMismatch = explicitYear && String(existing.year || '') !== explicitYear;
       if (existing.status !== 'Watched') {
         existing.status = 'Watched';
         existing.rating = existing.rating || 5;
@@ -329,15 +381,31 @@ export async function syncWatchlistAndHealPosters(state) {
         existing.updatedAt = now;
         mutated = true;
       }
+      if (yearMismatch || (existing.id && String(existing.id).startsWith('loved_') && !existing.poster)) {
+        const tmdb = await fetchTmdbIndiaInfo(baseTitle, explicitYear || existing.year, existing.type);
+        existing.title = baseTitle;
+        if (explicitYear) existing.year = explicitYear;
+        else if (tmdb.year) existing.year = tmdb.year;
+        if (yearMismatch) {
+          existing.poster = tmdb.poster || '';
+        } else if (tmdb.poster) {
+          existing.poster = tmdb.poster;
+        }
+        if (tmdb.ott) existing.ott = tmdb.ott;
+        if (tmdb.tmdbLink) existing.url = tmdb.tmdbLink;
+        if (tmdb.overview && (!existing.hook || yearMismatch)) existing.hook = tmdb.overview;
+        existing.updatedAt = now;
+        mutated = true;
+      }
     } else {
-      const tmdb = await fetchTmdbIndiaInfo(cleanTitle.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim());
-      const slug = cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || Math.random().toString(36).slice(2, 8);
+      const tmdb = await fetchTmdbIndiaInfo(baseTitle, explicitYear);
+      const slug = baseTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || Math.random().toString(36).slice(2, 8);
       watchlist.push({
         id: 'loved_' + slug,
         type: tmdb.seasons ? 'series' : 'movie',
         section: 'active',
-        title: cleanTitle.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim(),
-        year: tmdb.year || '',
+        title: baseTitle,
+        year: explicitYear || tmdb.year || '',
         ott: tmdb.ott || 'Check OTT',
         ottTag: tmdb.ottTag || 'Included',
         runtime: tmdb.runtime || (tmdb.seasons ? `${tmdb.seasons} Season(s)` : ''),
