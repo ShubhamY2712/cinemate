@@ -114,6 +114,9 @@
         <button id="navCinebell" type="button" class="min-h-[42px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm">
           Cinebell <span id="badgeBellCount" class="ml-1 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[11px] text-amber-300 tabular-nums">0</span>
         </button>
+        <button id="navChat" type="button" class="min-h-[42px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm">
+          Chat ✨
+        </button>
       </nav>
 
       <!-- Desktop Lock & Settings -->
@@ -311,6 +314,48 @@
       </div>
     </section>
 
+    <!-- ==================== PAGE 4: CINEMATE CHAT ==================== -->
+    <section id="pageChat" class="hidden" aria-label="CineMate Curator Chat">
+      <div class="glass-card mb-5 rounded-2xl p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display text-xl font-bold text-white">CineMate Curator Chat</h2>
+            <p class="mt-1 text-xs text-zinc-300 sm:text-sm">Ask for recommendations, upload a downloaded Instagram Reel or screenshot, and add picks straight to your Watchlist.</p>
+          </div>
+          <span id="chatBackendBadge" class="rounded-full border border-white/15 bg-obsidian px-3 py-1 text-[11px] font-semibold text-zinc-300">Checking backend...</span>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button type="button" data-qprompt="Suggest 3 hidden gem movies or series streaming in India right now that match my profile." class="btn-chat-quick min-h-[36px] cursor-pointer rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-xs font-medium text-gold hover:bg-gold/20">✨ 3 hidden gems for tonight</button>
+          <button type="button" data-qprompt="Suggest a light feel-good Hindi or Marathi comedy movie on my active OTTs." class="btn-chat-quick min-h-[36px] cursor-pointer rounded-full border border-white/15 bg-obsidian px-3 py-1 text-xs font-medium text-zinc-200 hover:border-gold/40">😂 Light feel-good comedy</button>
+          <button type="button" data-qprompt="What is trending on Instagram Reels or newly released in India this week for my profile?" class="btn-chat-quick min-h-[36px] cursor-pointer rounded-full border border-white/15 bg-obsidian px-3 py-1 text-xs font-medium text-zinc-200 hover:border-gold/40">🔥 Trending on Reels &amp; New</button>
+        </div>
+      </div>
+
+      <!-- Chat Messages -->
+      <div id="chatMessages" class="glass-card mb-4 max-h-[58dvh] min-h-[280px] space-y-4 overflow-y-auto rounded-2xl p-4 sm:p-5">
+        <div class="rounded-2xl border border-gold/25 bg-obsidian/80 p-4 text-sm text-zinc-200">
+          <p class="font-semibold text-gold">CineMate Curator</p>
+          <p class="mt-1 leading-relaxed">Hey! Tell me your mood, paste an Instagram Reel caption/link, or upload a downloaded Reel video/screenshot below—I'll verify where it streams in India and give you one-click Watchlist cards.</p>
+        </div>
+      </div>
+
+      <!-- Chat Input & Reel Upload -->
+      <div class="glass-card rounded-2xl p-3.5 sm:p-4">
+        <div id="chatMediaPreview" class="mb-2.5 hidden items-center justify-between rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-xs text-gold">
+          <span id="chatMediaName" class="truncate font-medium"></span>
+          <button id="btnClearChatMedia" type="button" class="ml-3 cursor-pointer font-bold text-rose-300 hover:text-rose-200">Remove</button>
+        </div>
+        <form id="chatForm" class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <label for="chatFileInput" class="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/50">
+            <span>📎 Upload Reel / Image</span>
+            <input id="chatFileInput" type="file" accept="video/*,image/*" class="hidden" />
+          </label>
+          <input id="chatInput" type="text" placeholder="Ask CineMate or paste Reel details..." class="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold" />
+          <button id="btnSendChat" type="submit" class="min-h-[44px] shrink-0 cursor-pointer rounded-xl bg-gold px-5 py-2 text-sm font-bold text-obsidian hover:bg-goldHover">Send</button>
+        </form>
+      </div>
+    </section>
+
   </main>
 
   <!-- ==================== MODALS ==================== -->
@@ -441,7 +486,10 @@
         </div>
       </div>
 
-      <h3 id="modalSettingsTitle" class="font-display text-lg font-bold text-white">Google Sheet Sync &amp; PIN Settings</h3>
+      <div id="vercelSyncBanner" class="mb-4 hidden rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+        <span class="font-bold">☁️ Auto-Synced (Vercel + Upstash Redis):</span> Cross-device sync and 2-day Gemini auto-discovery are active automatically.
+      </div>
+      <h3 id="modalSettingsTitle" class="font-display text-lg font-bold text-white">Sync &amp; PIN Settings</h3>
       <p class="mt-1 text-xs text-zinc-400">Connect your deployed Google Apps Script Web App URL for live cross-device sync and 2-day auto-discovery.</p>
       <div class="mt-4 space-y-3">
         <div>
@@ -552,7 +600,48 @@
       m.classList.remove('flex');
     }
 
+    let vercelApiAvailable = false;
+
+    async function detectAndSyncVercel() {
+      try {
+        const res = await fetch('/api/state', { cache: 'no-store' });
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (!data || !data.ok) return false;
+        vercelApiAvailable = true;
+        document.getElementById('vercelSyncBanner').classList.remove('hidden');
+        document.getElementById('chatBackendBadge').textContent = '☁️ Live AI + Upstash Connected';
+        document.getElementById('chatBackendBadge').className = 'rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-[11px] font-semibold text-emerald-300';
+
+        if (!data.initialized || !data.watchlist || !data.watchlist.length) {
+          await callAppsScript({ action: 'seedBatch', items: state.watchlist, recommended: state.recommended });
+        } else {
+          state.watchlist = data.watchlist;
+          if (Array.isArray(data.recommended)) state.recommended = data.recommended;
+          saveLocalState();
+          renderAll();
+        }
+        return true;
+      } catch {
+        document.getElementById('chatBackendBadge').textContent = 'Deploy on Vercel to enable live Chat';
+        return false;
+      }
+    }
+
     async function callAppsScript(payload) {
+      if (vercelApiAvailable) {
+        try {
+          const res = await fetch('/api/state', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...payload, pin: config.pin })
+          });
+          return await res.json();
+        } catch (e) {
+          showToast('Saved locally (cloud sync offline).');
+          return null;
+        }
+      }
       if (!config.scriptUrl) return null;
       try {
         const res = await fetch(config.scriptUrl, {
@@ -568,6 +657,11 @@
     }
 
     async function fetchFromSheet() {
+      if (vercelApiAvailable) {
+        await detectAndSyncVercel();
+        showToast('Synced with Vercel + Upstash.');
+        return;
+      }
       if (!config.scriptUrl) {
         showToast('Add your Apps Script URL in Settings to sync live.');
         return;
@@ -905,10 +999,12 @@
       document.getElementById('pageWatchlist').classList.toggle('hidden', p !== 'watchlist');
       document.getElementById('pageRecommended').classList.toggle('hidden', p !== 'recommended');
       document.getElementById('pageCinebell').classList.toggle('hidden', p !== 'cinebell');
+      document.getElementById('pageChat').classList.toggle('hidden', p !== 'chat');
 
       document.getElementById('navWatchlist').className = `min-h-[42px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm ${p === 'watchlist' ? 'bg-gold text-obsidian' : 'text-zinc-300 hover:text-white'}`;
       document.getElementById('navRecommended').className = `min-h-[42px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm ${p === 'recommended' ? 'bg-gold text-obsidian' : 'text-zinc-300 hover:text-white'}`;
       document.getElementById('navCinebell').className = `min-h-[42px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm ${p === 'cinebell' ? 'bg-gold text-obsidian' : 'text-zinc-300 hover:text-white'}`;
+      document.getElementById('navChat').className = `min-h-[42px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm ${p === 'chat' ? 'bg-gold text-obsidian' : 'text-zinc-300 hover:text-white'}`;
 
       document.getElementById('lockLabel').textContent = state.unlocked ? 'Unlocked (Edit Mode)' : 'Locked (View Only)';
       document.getElementById('lockLabelMobile').textContent = state.unlocked ? 'Unlocked' : 'Locked';
@@ -1326,8 +1422,157 @@
       }
     });
 
+    document.getElementById('navChat').addEventListener('click', () => { state.activePage = 'chat'; renderAll(); });
+
+    const chatHistory = [];
+    let chatPendingMedia = null;
+    const chatRecsMap = new Map();
+
+    document.getElementById('chatFileInput').addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (file.size > 4 * 1024 * 1024) {
+        showToast('Please upload a Reel/image under 4 MB.');
+        e.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result || '');
+        const b64 = res.includes(',') ? res.split(',')[1] : res;
+        chatPendingMedia = { name: file.name, mimeType: file.type || 'video/mp4', dataBase64: b64 };
+        document.getElementById('chatMediaName').textContent = `Attached: ${file.name}`;
+        document.getElementById('chatMediaPreview').classList.remove('hidden');
+        document.getElementById('chatMediaPreview').classList.add('flex');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('btnClearChatMedia').addEventListener('click', () => {
+      chatPendingMedia = null;
+      document.getElementById('chatFileInput').value = '';
+      document.getElementById('chatMediaPreview').classList.add('hidden');
+      document.getElementById('chatMediaPreview').classList.remove('flex');
+    });
+
+    document.querySelectorAll('.btn-chat-quick').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('chatInput').value = btn.dataset.qprompt;
+        document.getElementById('chatForm').requestSubmit();
+      });
+    });
+
+    function appendChatBubble(role, text, recs = []) {
+      const box = document.getElementById('chatMessages');
+      const wrap = document.createElement('div');
+      if (role === 'user') {
+        wrap.className = 'ml-auto max-w-xl rounded-2xl border border-gold/35 bg-gold/15 p-3.5 text-sm text-white';
+        wrap.innerHTML = `<p class="text-[11px] font-bold text-gold">You</p><p class="mt-1 whitespace-pre-wrap">${text}</p>`;
+      } else {
+        wrap.className = 'rounded-2xl border border-white/10 bg-obsidian/80 p-4 text-sm text-zinc-200';
+        const cardsHtml = recs.map(r => {
+          chatRecsMap.set(r.id, r);
+          return `
+            <div class="mt-3 flex flex-col gap-3 rounded-xl border border-gold/25 bg-elevated p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div class="flex items-center gap-3">
+                <div class="h-20 w-14 shrink-0 overflow-hidden rounded-lg bg-obsidian">
+                  <img referrerpolicy="no-referrer" src="${r.poster || FALLBACK_POSTER}" alt="${r.title}" class="h-full w-full object-contain" />
+                </div>
+                <div>
+                  <p class="font-bold text-white">${r.title} <span class="text-xs text-gold">(${r.year || ''})</span></p>
+                  <p class="text-xs text-zinc-400">${r.ott} • ${r.language} • ${r.runtime || ''}</p>
+                  <p class="mt-1 text-xs text-zinc-300">${r.summary || ''}</p>
+                </div>
+              </div>
+              <div class="flex shrink-0 flex-wrap gap-2">
+                <button type="button" data-chat-approve="${r.id}" class="btn-chat-approve min-h-[38px] cursor-pointer rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-goldHover">+ Add to Watchlist</button>
+                ${r.url ? `<a href="${r.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[38px] items-center rounded-xl border border-white/15 px-3 py-1.5 text-xs font-semibold text-zinc-200">Open OTT</a>` : ''}
+              </div>
+            </div>`;
+        }).join('');
+        wrap.innerHTML = `<p class="text-[11px] font-bold text-gold">CineMate Curator</p><div class="mt-1 whitespace-pre-wrap leading-relaxed">${text}</div>${cardsHtml}`;
+      }
+      box.appendChild(wrap);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    document.getElementById('chatMessages').addEventListener('click', e => {
+      const btn = e.target.closest('.btn-chat-approve');
+      if (!btn) return;
+      const rec = chatRecsMap.get(btn.dataset.chatApprove);
+      if (!rec) return;
+      requireUnlock(async () => {
+        if (!state.watchlist.some(x => x.title.toLowerCase() === rec.title.toLowerCase())) {
+          state.watchlist.unshift({
+            id: rec.id,
+            type: rec.type || 'movie',
+            section: 'active',
+            title: rec.title,
+            year: rec.year || '',
+            ott: rec.ott || '',
+            ottTag: rec.ottTag || 'Included',
+            runtime: rec.runtime || '',
+            genres: rec.genres || [],
+            language: rec.language || 'English',
+            mood: [rec.setting || 'Solo Watch'],
+            hook: rec.summary || '',
+            poster: rec.poster || '',
+            url: rec.url || '',
+            status: 'To Watch',
+            progressNote: '',
+            dropReason: '',
+            parts: [],
+            releaseDate: rec.releaseDate || '',
+            addedAt: new Date().toISOString()
+          });
+          saveLocalState();
+          renderAll();
+        }
+        btn.textContent = '✓ Added';
+        btn.disabled = true;
+        btn.className = 'min-h-[38px] rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-bold text-emerald-300';
+        showToast(`Added "${rec.title}" to Watchlist!`);
+        await callAppsScript({ action: 'approve', id: rec.id, item: rec });
+      });
+    });
+
+    document.getElementById('chatForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const msg = input.value.trim();
+      if (!msg && !chatPendingMedia) return;
+
+      const mediaToSend = chatPendingMedia;
+      appendChatBubble('user', msg + (mediaToSend ? `
+[Attached: ${mediaToSend.name}]` : ''));
+      chatHistory.push({ role: 'user', text: msg || `Uploaded ${mediaToSend.name}` });
+      input.value = '';
+      document.getElementById('btnClearChatMedia').click();
+
+      const btn = document.getElementById('btnSendChat');
+      btn.disabled = true;
+      btn.textContent = 'Thinking...';
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: msg, history: chatHistory, media: mediaToSend })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Chat backend unavailable (deploy on Vercel with GEMINI_API_KEY).');
+        appendChatBubble('assistant', data.reply, data.recommendations || []);
+        chatHistory.push({ role: 'assistant', text: data.reply });
+      } catch (err) {
+        appendChatBubble('assistant', `⚠️ ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send';
+      }
+    });
+
     loadInitialState();
     renderAll();
+    detectAndSyncVercel();
   </script>
 </body>
 </html>
