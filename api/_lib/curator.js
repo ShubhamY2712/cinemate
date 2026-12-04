@@ -305,3 +305,77 @@ export async function callGemini({ parts, temperature = 0.5 }) {
   }
   throw new Error(lastErr);
 }
+
+export async function syncWatchlistAndHealPosters(state) {
+  let mutated = false;
+  const now = new Date().toISOString();
+  const watchlist = Array.isArray(state.watchlist) ? state.watchlist : [];
+  const loved = Array.isArray(state.profileMemory?.watchedAndLoved) ? state.profileMemory.watchedAndLoved : [];
+
+  // 1. Sync Watched & Loved -> ★ Watched Vault (status: 'Watched', rating: 5)
+  for (const rawTitle of loved) {
+    const cleanTitle = String(rawTitle || '').trim();
+    if (!cleanTitle) continue;
+    const baseTitle = cleanTitle.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+    const existing = watchlist.find(w => {
+      const wt = String(w.title || '').trim().toLowerCase();
+      return wt === cleanTitle.toLowerCase() || wt === baseTitle;
+    });
+    if (existing) {
+      if (existing.status !== 'Watched') {
+        existing.status = 'Watched';
+        existing.rating = existing.rating || 5;
+        existing.watchedAt = existing.watchedAt || now;
+        existing.updatedAt = now;
+        mutated = true;
+      }
+    } else {
+      const tmdb = await fetchTmdbIndiaInfo(cleanTitle.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim());
+      const slug = cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || Math.random().toString(36).slice(2, 8);
+      watchlist.push({
+        id: 'loved_' + slug,
+        type: tmdb.seasons ? 'series' : 'movie',
+        section: 'active',
+        title: cleanTitle.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim(),
+        year: tmdb.year || '',
+        ott: tmdb.ott || 'Check OTT',
+        ottTag: tmdb.ottTag || 'Included',
+        runtime: tmdb.runtime || (tmdb.seasons ? `${tmdb.seasons} Season(s)` : ''),
+        genres: ['Watched & Loved'],
+        language: 'English / Hindi',
+        mood: ['Favorite'],
+        hook: tmdb.overview || 'Synced from your Watched & Loved list.',
+        poster: tmdb.poster || '',
+        url: tmdb.tmdbLink || '',
+        status: 'Watched',
+        rating: 5,
+        watchedAt: now,
+        addedAt: now,
+        progressNote: '',
+        dropReason: '',
+        parts: []
+      });
+      mutated = true;
+    }
+  }
+
+  // 2. Heal missing or IMPAwards posters using official TMDB posters
+  const toHeal = watchlist.filter(w => !w.poster || String(w.poster).includes('impawards.com')).slice(0, 12);
+  if (toHeal.length) {
+    await Promise.all(toHeal.map(async (item) => {
+      const tmdb = await fetchTmdbIndiaInfo(item.title, item.year, item.type);
+      if (tmdb.poster) {
+        item.poster = tmdb.poster;
+        if (!item.url && tmdb.tmdbLink) item.url = tmdb.tmdbLink;
+        item.updatedAt = now;
+        mutated = true;
+      } else if (String(item.poster || '').includes('impawards.com')) {
+        item.poster = '';
+        mutated = true;
+      }
+    }));
+  }
+
+  state.watchlist = watchlist;
+  return mutated;
+}
