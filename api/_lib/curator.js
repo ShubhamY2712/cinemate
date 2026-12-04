@@ -166,26 +166,52 @@ function normalizeIndiaOttName(name) {
   return name;
 }
 
+function formatRuntime(mins) {
+  const m = Number(mins);
+  if (!m || isNaN(m)) return '';
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return h ? `${h}h ${rem}m` : `${rem}m`;
+}
+
 export async function fetchTmdbIndiaInfo(title, year, type) {
   const tmdbKey = process.env.TMDB_API_KEY;
-  if (!tmdbKey || !title) return { poster: '', ott: '', ottTag: '', tmdbLink: '' };
+  const empty = { poster: '', ott: '', ottTag: '', tmdbLink: '', year: '', runtime: '', seasons: '', overview: '' };
+  if (!tmdbKey || !title) return empty;
   try {
     const media = type === 'series' ? 'tv' : 'movie';
     const searchUrl = `https://api.themoviedb.org/3/search/${media}?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(title)}${year ? `&year=${encodeURIComponent(year)}` : ''}`;
     const res = await fetch(searchUrl);
-    if (!res.ok) return { poster: '', ott: '', ottTag: '', tmdbLink: '' };
+    if (!res.ok) return empty;
     const data = await res.json();
     const hit = (data.results || [])[0];
-    if (!hit) return { poster: '', ott: '', ottTag: '', tmdbLink: '' };
+    if (!hit) return empty;
 
     const poster = hit.poster_path ? `https://image.tmdb.org/t/p/w500${hit.poster_path}` : '';
+    const relYear = String((hit.release_date || hit.first_air_date || '')).slice(0, 4);
+    let runtime = '';
+    let seasons = '';
     let ott = '';
     let ottTag = '';
     let tmdbLink = '';
 
     try {
-      const provUrl = `https://api.themoviedb.org/3/${media}/${hit.id}/watch/providers?api_key=${encodeURIComponent(tmdbKey)}`;
-      const pRes = await fetch(provUrl);
+      const [detRes, pRes] = await Promise.all([
+        fetch(`https://api.themoviedb.org/3/${media}/${hit.id}?api_key=${encodeURIComponent(tmdbKey)}`),
+        fetch(`https://api.themoviedb.org/3/${media}/${hit.id}/watch/providers?api_key=${encodeURIComponent(tmdbKey)}`)
+      ]);
+      if (detRes.ok) {
+        const det = await detRes.json();
+        if (media === 'movie' && det.runtime) {
+          runtime = formatRuntime(det.runtime);
+        } else if (media === 'tv') {
+          const sCount = det.number_of_seasons || 0;
+          const eCount = det.number_of_episodes || 0;
+          const epMin = (det.episode_run_time && det.episode_run_time[0]) || 0;
+          seasons = sCount ? `${sCount} Season${sCount > 1 ? 's' : ''}${eCount ? ` (${eCount} Eps)` : ''}` : '';
+          runtime = epMin ? `~${epMin}m/ep` : '';
+        }
+      }
       if (pRes.ok) {
         const pData = await pRes.json();
         const inData = pData?.results?.IN;
@@ -204,9 +230,33 @@ export async function fetchTmdbIndiaInfo(title, year, type) {
       }
     } catch {}
 
-    return { poster, ott, ottTag, tmdbLink };
+    return { poster, ott, ottTag, tmdbLink, year: relYear, runtime, seasons, overview: hit.overview || '' };
   } catch {
-    return { poster: '', ott: '', ottTag: '', tmdbLink: '' };
+    return empty;
+  }
+}
+
+export async function lookupTmdbFromQuery(message) {
+  const tmdbKey = process.env.TMDB_API_KEY;
+  if (!tmdbKey || !message || message.length > 180) return null;
+  const cleaned = String(message)
+    .replace(/\b(tell me about|show me|details of|demo using|format demo|have you|i watched and loved|watched and loved|similar to|recommend|on netflix|on prime|on hotstar|on jiohotstar|on sonyliv|on zee5|movie|series|web series|please|save to profile)\b/gi, ' ')
+    .replace(/[^a-zA-Z0-9\s:'-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length < 2) return null;
+  try {
+    const res = await fetch(`https://api.themoviedb.org/3/search/multi?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(cleaned)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const hit = (data.results || []).find(r => r.media_type === 'movie' || r.media_type === 'tv');
+    if (!hit) return null;
+    const type = hit.media_type === 'tv' ? 'series' : 'movie';
+    const title = hit.title || hit.name || cleaned;
+    const info = await fetchTmdbIndiaInfo(title, '', type);
+    return { title, type, ...info };
+  } catch {
+    return null;
   }
 }
 
