@@ -16,6 +16,7 @@ export default async function handler(req, res) {
         recommended: state.recommended,
         dismissed: state.dismissed,
         chatHistory: state.chatHistory,
+        profileMemory: state.profileMemory,
         lastDiscoveryAt: state.lastDiscoveryAt
       });
     }
@@ -115,6 +116,18 @@ export default async function handler(req, res) {
         }
         await saveState(redis, state);
         return res.status(200).json({ ok: true });
+      }
+
+      if (action === 'updateProfile') {
+        const pm = body.profileMemory || {};
+        state.profileMemory = {
+          watchedAndLoved: Array.isArray(pm.watchedAndLoved) ? pm.watchedAndLoved : (state.profileMemory?.watchedAndLoved || []),
+          extraGenres: Array.isArray(pm.extraGenres) ? pm.extraGenres : (state.profileMemory?.extraGenres || []),
+          extraMoods: Array.isArray(pm.extraMoods) ? pm.extraMoods : (state.profileMemory?.extraMoods || []),
+          tasteNotes: typeof pm.tasteNotes === 'string' ? pm.tasteNotes : (state.profileMemory?.tasteNotes || '')
+        };
+        await saveState(redis, state);
+        return res.status(200).json({ ok: true, profileMemory: state.profileMemory });
       }
 
       if (action === 'clearChat') {
