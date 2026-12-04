@@ -1,4 +1,4 @@
-import { getRedis, loadState, buildProfilePrompt, callGemini, fetchTmdbPoster } from './_lib/curator.js';
+import { getRedis, loadState, saveState, buildProfilePrompt, callGemini, fetchTmdbPoster } from './_lib/curator.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -7,15 +7,14 @@ export default async function handler(req, res) {
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const message = String(body.message || '').trim();
-    const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+    const redis = getRedis();
+    const state = await loadState(redis);
+    const history = (Array.isArray(body.history) && body.history.length ? body.history : (state.chatHistory || [])).slice(-10);
     const media = body.media && body.media.dataBase64 ? body.media : null;
 
     if (!message && !media) {
       return res.status(400).json({ ok: false, error: 'Please enter a message or upload a Reel/screenshot.' });
     }
-
-    const redis = getRedis();
-    const state = await loadState(redis);
 
     const systemInstructions = [
       buildProfilePrompt(state),
@@ -82,6 +81,14 @@ export default async function handler(req, res) {
         recommendations = [];
       }
     }
+
+    const userText = message + (media ? `\n[Attached: ${media.name || 'media'}]` : '');
+    state.chatHistory = [
+      ...(state.chatHistory || []),
+      { role: 'user', text: userText, createdAt: new Date().toISOString() },
+      { role: 'assistant', text: reply, recommendations, createdAt: new Date().toISOString() }
+    ].slice(-60);
+    await saveState(redis, state);
 
     return res.status(200).json({ ok: true, reply, recommendations });
   } catch (err) {
