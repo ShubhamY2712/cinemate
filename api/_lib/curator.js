@@ -109,6 +109,17 @@ export function mergeProfileMemory(state, update) {
   for (const m of (update.moods || [])) {
     if (pushUnique(pm.extraMoods, m, BASE_MOODS)) changed = true;
   }
+  if (update.watchedRatings && typeof update.watchedRatings === 'object') {
+    pm.watchedRatings = pm.watchedRatings || {};
+    for (const [k, v] of Object.entries(update.watchedRatings)) {
+      const num = Math.max(1, Math.min(5, Math.round(Number(v) * 2) / 2));
+      if (!isNaN(num) && k.trim()) {
+        const base = k.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+        pm.watchedRatings[base] = num;
+        changed = true;
+      }
+    }
+  }
   const note = String(update.tasteNote || '').trim();
   if (note && !pm.tasteNotes.toLowerCase().includes(note.toLowerCase())) {
     pm.tasteNotes = pm.tasteNotes ? `${pm.tasteNotes} | ${note}` : note;
@@ -423,12 +434,18 @@ export async function syncWatchlistAndHealPosters(state) {
     }
 
     const ov = VERIFIED_2026_OVERRIDES[baseLow];
+    const customRating = state.profileMemory?.watchedRatings?.[baseLow];
     const existing = watchlist.find(w => String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === baseLow);
     if (existing) {
       const yearMismatch = explicitYear && String(existing.year || '') !== explicitYear;
+      if (customRating && Number(existing.rating) !== customRating) {
+        existing.rating = customRating;
+        existing.updatedAt = now;
+        mutated = true;
+      }
       if (existing.status !== 'Watched') {
         existing.status = 'Watched';
-        existing.rating = existing.rating || 5;
+        existing.rating = customRating || existing.rating || 5;
         existing.watchedAt = existing.watchedAt || now;
         existing.updatedAt = now;
         mutated = true;
@@ -457,7 +474,7 @@ export async function syncWatchlistAndHealPosters(state) {
         section: 'active',
         title: baseTitle,
         status: 'Watched',
-        rating: 5,
+        rating: customRating || 5,
         watchedAt: now,
         addedAt: now,
         progressNote: '',
@@ -485,7 +502,7 @@ export async function syncWatchlistAndHealPosters(state) {
         poster: tmdb.poster || '',
         url: tmdb.tmdbLink || '',
         status: 'Watched',
-        rating: 5,
+        rating: customRating || 5,
         watchedAt: now,
         addedAt: now,
         progressNote: '',
