@@ -655,7 +655,7 @@
           chatHistory.length = 0;
           data.chatHistory.forEach(m => {
             chatHistory.push({ role: m.role, text: m.text });
-            appendChatBubble(m.role, m.text, m.recommendations || [], Boolean(m.profileSaved));
+            appendChatBubble(m.role, m.text, m.recommendations || [], Boolean(m.profileSaved), Boolean(m.vaultSaved));
           });
         }
         return true;
@@ -929,8 +929,8 @@
               <div class="mt-auto flex flex-wrap gap-2 pt-4">
                 ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover">Watch Now</a>` : `<span class="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-white/10 px-3 text-xs text-zinc-500">Check ${item.ott}</span>`}
                 <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(item.title + ' ' + (item.year || '') + ' official trailer')}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">&#9654; Trailer</a>
-                <button data-action="watched" data-id="${item.id}" type="button" class="btn-wl-action min-h-[42px] cursor-pointer rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20">Watched</button>
-                <button data-action="half" data-id="${item.id}" type="button" class="btn-wl-action min-h-[42px] cursor-pointer rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20">Watched Half</button>
+                ${item.status !== 'Watched' ? `<button data-action="watched" data-id="${item.id}" type="button" class="btn-wl-action min-h-[42px] cursor-pointer rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20">Watched</button>
+                <button data-action="half" data-id="${item.id}" type="button" class="btn-wl-action min-h-[42px] cursor-pointer rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20">Watched Half</button>` : ''}
                 ${(item.status === 'Watched' && Number(item.rating) >= 4) ? `<button data-action="similar" data-id="${item.id}" type="button" class="btn-wl-action min-h-[42px] cursor-pointer rounded-xl border border-gold/45 bg-gold/15 px-3.5 py-2 text-xs font-bold text-gold hover:bg-gold/25">&#10024; Find Similar</button>` : ''}
               </div>
             </div>
@@ -1780,7 +1780,7 @@
       return out.join('');
     }
 
-    function appendChatBubble(role, text, recs = [], profileSaved = false) {
+    function appendChatBubble(role, text, recs = [], profileSaved = false, vaultSaved = false) {
       const box = document.getElementById('chatMessages');
       const wrap = document.createElement('div');
       if (role === 'user') {
@@ -1820,7 +1820,8 @@
             </div>`;
         }).join('');
         const savedBadge = profileSaved ? `<span class="ml-2 inline-block rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">✓ Saved to Profile</span>` : '';
-        wrap.innerHTML = `<div class="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-2.5"><p class="text-[11px] font-bold uppercase tracking-wider text-gold">CineMate Curator${savedBadge}</p></div><div class="space-y-3">${formatChatReplyHtml(text)}</div>${cardsHtml}`;
+        const vaultBadge = vaultSaved ? `<span class="ml-2 inline-block rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-[10px] font-bold text-gold">&#9733; Saved to Watched Vault</span>` : '';
+        wrap.innerHTML = `<div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5"><p class="text-[11px] font-bold uppercase tracking-wider text-gold">CineMate Curator${savedBadge}${vaultBadge}</p></div><div class="space-y-3">${formatChatReplyHtml(text)}</div>${cardsHtml}`;
       }
       box.appendChild(wrap);
       box.scrollTop = box.scrollHeight;
@@ -1913,7 +1914,7 @@
           state.profileMemory = data.profileMemory;
           renderProfileMemory();
         }
-        appendChatBubble('assistant', data.reply, data.recommendations || [], Boolean(data.profileSaved));
+        appendChatBubble('assistant', data.reply, data.recommendations || [], Boolean(data.profileSaved), Boolean(data.vaultSaved));
         chatHistory.push({ role: 'assistant', text: data.reply });
       } catch (err) {
         appendChatBubble('assistant', `⚠️ ${err.message}`);
