@@ -322,7 +322,10 @@
             <h2 class="font-display text-xl font-bold text-white">CineMate Curator Chat</h2>
             <p class="mt-1 text-xs text-zinc-300 sm:text-sm">Ask for recommendations, upload a downloaded Instagram Reel or screenshot, and add picks straight to your Watchlist.</p>
           </div>
-          <span id="chatBackendBadge" class="rounded-full border border-white/15 bg-obsidian px-3 py-1 text-[11px] font-semibold text-zinc-300">Checking backend...</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="chatBackendBadge" class="rounded-full border border-white/15 bg-obsidian px-3 py-1 text-[11px] font-semibold text-zinc-300">Checking backend...</span>
+            <button id="btnClearChat" type="button" class="min-h-[34px] cursor-pointer rounded-full border border-white/15 bg-obsidian px-3 py-1 text-[11px] font-semibold text-zinc-200 hover:border-gold/40">New Chat</button>
+          </div>
         </div>
         <div class="mt-3 flex flex-wrap gap-2">
           <button type="button" data-qprompt="Suggest 3 hidden gem movies or series streaming in India right now that match my profile." class="btn-chat-quick min-h-[36px] cursor-pointer rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-xs font-medium text-gold hover:bg-gold/20">✨ 3 hidden gems for tonight</button>
@@ -512,6 +515,7 @@
         <div class="flex flex-wrap gap-2 pt-2">
           <button id="btnSaveSettings" type="button" class="min-h-[44px] cursor-pointer rounded-xl bg-gold px-4 py-2 text-sm font-bold text-obsidian hover:bg-goldHover">Save Settings</button>
           <button id="btnPushSeed" type="button" class="min-h-[44px] cursor-pointer rounded-xl border border-gold/40 bg-gold/10 px-4 py-2 text-sm font-semibold text-gold hover:bg-gold/20">Sync &amp; Push Starter Watchlist</button>
+          <button id="btnExportBackup" type="button" class="min-h-[44px] cursor-pointer rounded-xl border border-white/15 bg-obsidian px-4 py-2 text-sm font-semibold text-zinc-200 hover:border-gold/40">Export Backup (.json)</button>
         </div>
       </div>
       <div class="mt-5 flex justify-end border-t border-white/10 pt-3">
@@ -904,10 +908,12 @@
               ${renderPartsBlock(item, lockedFuture)}
               ${noteHtml}${ratingHtml}${dropHtml}
 
-              <div class="mt-auto grid grid-cols-3 gap-2 pt-4 sm:flex sm:flex-wrap">
+              <div class="mt-auto flex flex-wrap gap-2 pt-4">
                 ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover">Watch Now</a>` : `<span class="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-white/10 px-3 text-xs text-zinc-500">Check ${item.ott}</span>`}
+                <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(item.title + ' ' + (item.year || '') + ' official trailer')}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">&#9654; Trailer</a>
                 <button data-action="watched" data-id="${item.id}" type="button" class="btn-wl-action min-h-[42px] cursor-pointer rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20">Watched</button>
                 <button data-action="half" data-id="${item.id}" type="button" class="btn-wl-action min-h-[42px] cursor-pointer rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20">Watched Half</button>
+                ${(item.status === 'Watched' && Number(item.rating) >= 4) ? `<button data-action="similar" data-id="${item.id}" type="button" class="btn-wl-action min-h-[42px] cursor-pointer rounded-xl border border-gold/45 bg-gold/15 px-3.5 py-2 text-xs font-bold text-gold hover:bg-gold/25">&#10024; Find Similar</button>` : ''}
               </div>
             </div>
           </div>
@@ -953,6 +959,7 @@
               <div class="mt-auto flex flex-wrap gap-2 pt-4">
                 <button data-rec="approve" data-id="${item.id}" type="button" class="btn-rec-action min-h-[44px] flex-1 cursor-pointer rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover sm:text-sm">Approve (+ Watchlist)</button>
                 <button data-rec="dismiss" data-id="${item.id}" type="button" class="btn-rec-action min-h-[44px] cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 sm:text-sm">Not Approved</button>
+                <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(item.title + ' ' + (item.year || '') + ' official trailer')}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">&#9654; Trailer</a>
                 ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">Open OTT</a>` : ''}
               </div>
             </div>
@@ -1197,6 +1204,15 @@
       if (!btn) return;
       const id = btn.dataset.id;
       const action = btn.dataset.action;
+      if (action === 'similar') {
+        const item = state.watchlist.find(x => String(x.id) === String(id));
+        if (!item) return;
+        state.activePage = 'chat';
+        renderAll();
+        document.getElementById('chatInput').value = `Suggest 3 movies or web series streaming in India similar to "${item.title}" (${item.year || ''}) which I rated ${item.rating}★.`;
+        document.getElementById('chatForm').requestSubmit();
+        return;
+      }
       requireUnlock(async () => {
         const item = state.watchlist.find(x => String(x.id) === String(id));
         if (!item) return;
@@ -1204,6 +1220,11 @@
           openWatchedModal(item.id);
         } else if (action === 'half') {
           openHalfModal(item.id);
+        } else if (action === 'similar') {
+          state.activePage = 'chat';
+          renderAll();
+          document.getElementById('chatInput').value = `Suggest 3 movies or web series streaming in India similar to "${item.title}" (${item.year || ''}) which I rated ${item.rating}★.`;
+          document.getElementById('chatForm').requestSubmit();
         }
       });
     });
@@ -1456,6 +1477,36 @@
     });
 
     document.getElementById('navChat').addEventListener('click', () => { state.activePage = 'chat'; renderAll(); });
+
+    document.getElementById('btnClearChat').addEventListener('click', async () => {
+      chatHistory.length = 0;
+      document.getElementById('chatMessages').innerHTML = `
+        <div class="rounded-2xl border border-gold/25 bg-obsidian/80 p-4 text-sm text-zinc-200">
+          <p class="font-semibold text-gold">CineMate Curator</p>
+          <p class="mt-1 leading-relaxed text-zinc-300">Ready when you are—ask for picks or upload a Reel.</p>
+        </div>`;
+      if (vercelApiAvailable) {
+        await callAppsScript({ action: 'clearChat' });
+      }
+      showToast('Started a fresh chat (Profile Memory kept safe).');
+    });
+
+    document.getElementById('btnExportBackup').addEventListener('click', () => {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        watchlist: state.watchlist,
+        recommended: state.recommended,
+        profileMemory: state.profileMemory || {}
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cinemate_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Downloaded CineMate backup (.json).');
+    });
 
     const chatHistory = [];
     let chatPendingMedia = null;
