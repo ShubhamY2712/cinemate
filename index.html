@@ -772,7 +772,12 @@
       }
       if (f.ott !== 'All' && !(item.ott || '').toLowerCase().includes(f.ott.toLowerCase())) return false;
       if (f.genre !== 'All' && !(item.genres || []).some(g => g.toLowerCase() === f.genre.toLowerCase())) return false;
-      if (f.status !== 'All' && (item.status || 'To Watch') !== f.status) return false;
+      const itemStatus = item.status || 'To Watch';
+      if (f.status === 'All') {
+        if (itemStatus === 'Watched') return false;
+      } else if (itemStatus !== f.status) {
+        return false;
+      }
       if (!matchesMood(item, f.mood)) return false;
       return true;
     }
