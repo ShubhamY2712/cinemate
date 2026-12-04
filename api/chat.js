@@ -1,4 +1,4 @@
-import { getRedis, loadState, saveState, mergeProfileMemory, buildProfilePrompt, callGemini, fetchTmdbIndiaInfo } from './_lib/curator.js';
+import { getRedis, loadState, saveState, mergeProfileMemory, buildProfilePrompt, callGemini, fetchTmdbIndiaInfo, lookupTmdbFromQuery } from './_lib/curator.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -16,11 +16,16 @@ export default async function handler(req, res) {
     const redis = getRedis();
     const state = await loadState(redis);
     const history = (Array.isArray(body.history) && body.history.length ? body.history : (state.chatHistory || [])).slice(-10);
+    const tmdbPre = message ? await lookupTmdbFromQuery(message) : null;
+    const tmdbContext = tmdbPre
+      ? `VERIFIED TMDB INDIA DATA FOR "${tmdbPre.title}" (${tmdbPre.type}): Year=${tmdbPre.year || 'N/A'}, Seasons=${tmdbPre.seasons || 'N/A'}, Runtime=${tmdbPre.runtime || 'N/A'}, India OTT=${tmdbPre.ott || 'Check OTT'} (${tmdbPre.ottTag || 'N/A'}).`
+      : '';
 
     const systemInstructions = [
       buildProfilePrompt(state),
       '',
-      'CHAT RESPONSE FORMAT:',
+      'CHAT RESPONSE FORMAT & TONE:',
+      'NEVER include disclaimers like "Because I do not have live access", "unverified", or "Where the gaps are" sections. Be direct, helpful, and concise using the verified TMDB India data provided below plus your knowledge.',
       'For every recommended or identified movie/series, present structured CineMate details in clean markdown:',
       '- **Title (Year)** — Movie or Web Series',
       '- **Plot Summary:** 2-sentence spoiler-free hook',
@@ -47,6 +52,7 @@ export default async function handler(req, res) {
     const convoText = history.map(h => `${h.role === 'user' ? 'User' : 'CineMate'}: ${h.text}`).join('\n');
     const promptText = [
       systemInstructions,
+      tmdbContext ? `\n${tmdbContext}` : '',
       convoText ? `\nRecent conversation:\n${convoText}` : '',
       `\nUser: ${message || 'Identify the movies or series in this uploaded Reel/image and check where they stream in India for my profile.'}`
     ].filter(Boolean).join('\n');
