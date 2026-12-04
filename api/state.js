@@ -83,10 +83,10 @@ export default async function handler(req, res) {
         if (!rec) return res.status(404).json({ ok: false, error: 'Recommended item not found' });
 
         if (!state.watchlist.some(x => String(x.id) === String(rec.id) || x.title.toLowerCase() === String(rec.title).toLowerCase())) {
-          state.watchlist.unshift({
+          state.watchlist.push({
             id: rec.id,
             type: rec.type || 'movie',
-            section: 'active',
+            section: body.section === 'future' ? 'future' : 'active',
             title: rec.title,
             year: rec.year || '',
             ott: rec.ott || '',
