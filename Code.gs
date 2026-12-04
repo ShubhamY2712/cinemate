@@ -295,7 +295,7 @@ function runAutoDiscovery() {
     'setting (e.g. "Solo / Weekend"), language, ott, ottTag ("Included"|"Rent"), runtime, finalBossReason, badge ("Trending"|"New Release"|"Upcoming"|"Hidden Gem"), url (official OTT link), releaseDate (YYYY-MM-DD if upcoming/recent, else "").'
   ].join('\n');
 
-  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey);
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=' + encodeURIComponent(apiKey);
   const payload = {
     contents: [{ parts: [{ text: prompt }] }],
     tools: [{ google_search: {} }],
