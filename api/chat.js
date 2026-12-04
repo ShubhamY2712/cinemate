@@ -156,16 +156,21 @@ export default async function handler(req, res) {
       }
     }
 
+    let vaultSaved = false;
+    if (profileSaved) {
+      const syncRes = await syncWatchlistAndHealPosters(state, recommendations);
+      vaultSaved = Boolean(syncRes && syncRes.vaultMutated);
+    }
+
     const userText = message + (media ? `\n[Attached: ${media.name || 'media'}]` : '');
     state.chatHistory = [
       ...(state.chatHistory || []),
       { role: 'user', text: userText, createdAt: new Date().toISOString() },
-      { role: 'assistant', text: reply, recommendations, profileSaved, createdAt: new Date().toISOString() }
+      { role: 'assistant', text: reply, recommendations, profileSaved, vaultSaved, createdAt: new Date().toISOString() }
     ].slice(-60);
-    if (profileSaved) await syncWatchlistAndHealPosters(state);
     await saveState(redis, state);
 
-    return res.status(200).json({ ok: true, reply, recommendations, profileSaved, profileMemory: state.profileMemory, watchlist: state.watchlist });
+    return res.status(200).json({ ok: true, reply, recommendations, profileSaved, vaultSaved, profileMemory: state.profileMemory, watchlist: state.watchlist });
   } catch (err) {
     return res.status(500).json({ ok: false, error: String(err.message || err) });
   }
