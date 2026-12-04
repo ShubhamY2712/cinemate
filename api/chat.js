@@ -1,4 +1,4 @@
-import { getRedis, loadState, saveState, buildProfilePrompt, callGemini, fetchTmdbPoster } from './_lib/curator.js';
+import { getRedis, loadState, saveState, mergeProfileMemory, buildProfilePrompt, callGemini, fetchTmdbPoster } from './_lib/curator.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -7,14 +7,15 @@ export default async function handler(req, res) {
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const message = String(body.message || '').trim();
-    const redis = getRedis();
-    const state = await loadState(redis);
-    const history = (Array.isArray(body.history) && body.history.length ? body.history : (state.chatHistory || [])).slice(-10);
     const media = body.media && body.media.dataBase64 ? body.media : null;
 
     if (!message && !media) {
       return res.status(400).json({ ok: false, error: 'Please enter a message or upload a Reel/screenshot.' });
     }
+
+    const redis = getRedis();
+    const state = await loadState(redis);
+    const history = (Array.isArray(body.history) && body.history.length ? body.history : (state.chatHistory || [])).slice(-10);
 
     const systemInstructions = [
       buildProfilePrompt(state),
@@ -29,9 +30,16 @@ export default async function handler(req, res) {
       '- **Runtime / Seasons:** exact runtime or season count',
       '- **CineMate Verdict:** why it fits your profile & Watch Setting',
       'If the user uploads a Reel video or screenshot, identify all movies/series shown, verify where they stream in India, and filter them against the user profile.',
-      'Whenever you recommend or extract specific titles that the user might want to add to their Watchlist, ALSO include a fenced ```json block at the VERY END of your response with an array of objects using these exact keys:',
-      '[{"type":"movie"|"series","title":"","year":"","summary":"2-sentence spoiler-free plot","genres":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming","url":"","releaseDate":"YYYY-MM-DD or empty"}]',
-      'If no specific title is being recommended/extracted, omit the JSON block.'
+      '',
+      'PROFILE & PREFERENCE LEARNING:',
+      'If the user says they already watched & loved a title, or says they love a genre, theme, or mood:',
+      '- Acknowledge it in your reply.',
+      '- Include it in "profileUpdate" inside the trailing JSON block so it is saved permanently.',
+      '',
+      'TRAILING JSON BLOCK (include at the VERY END whenever recommending titles OR updating profile, else omit):',
+      '```json',
+      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"2-sentence spoiler-free plot","genres":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming","url":"","releaseDate":"YYYY-MM-DD or empty"}],"profileUpdate":{"watchedAndLoved":[],"genres":[],"moods":[],"tasteNote":""}}',
+      '```'
     ].join('\n');
 
     const convoText = history.map(h => `${h.role === 'user' ? 'User' : 'CineMate'}: ${h.text}`).join('\n');
@@ -54,14 +62,16 @@ export default async function handler(req, res) {
     const rawText = await callGemini({ parts, temperature: 0.6 });
     let reply = rawText;
     let recommendations = [];
+    let profileSaved = false;
 
     const jsonBlockMatch = rawText.match(/```json\s*([\s\S]*?)```/i);
     if (jsonBlockMatch) {
       reply = rawText.replace(jsonBlockMatch[0], '').trim();
       try {
         const parsed = JSON.parse(jsonBlockMatch[1].trim());
-        if (Array.isArray(parsed)) {
-          recommendations = await Promise.all(parsed.map(async (p) => {
+        const recList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.recommendations) ? parsed.recommendations : []);
+        if (recList.length) {
+          recommendations = await Promise.all(recList.map(async (p) => {
             const poster = await fetchTmdbPoster(p.title, p.year, p.type);
             return {
               id: 'chat_' + Math.random().toString(36).slice(2, 10),
@@ -84,6 +94,9 @@ export default async function handler(req, res) {
             };
           }));
         }
+        if (parsed && !Array.isArray(parsed) && parsed.profileUpdate) {
+          profileSaved = mergeProfileMemory(state, parsed.profileUpdate);
+        }
       } catch {
         recommendations = [];
       }
@@ -93,11 +106,11 @@ export default async function handler(req, res) {
     state.chatHistory = [
       ...(state.chatHistory || []),
       { role: 'user', text: userText, createdAt: new Date().toISOString() },
-      { role: 'assistant', text: reply, recommendations, createdAt: new Date().toISOString() }
+      { role: 'assistant', text: reply, recommendations, profileSaved, createdAt: new Date().toISOString() }
     ].slice(-60);
     await saveState(redis, state);
 
-    return res.status(200).json({ ok: true, reply, recommendations });
+    return res.status(200).json({ ok: true, reply, recommendations, profileSaved, profileMemory: state.profileMemory });
   } catch (err) {
     return res.status(500).json({ ok: false, error: String(err.message || err) });
   }
