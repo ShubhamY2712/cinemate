@@ -28,6 +28,8 @@ export default async function handler(req, res) {
       '- **Language & Audio:** e.g. English, Hindi, or South Indian (Hindi Dubbed)',
       '- **Where to Watch (India):** OTT platform + Included/Rent',
       '- **Runtime / Seasons:** exact runtime or season count',
+      '- **Binge & Pacing:** (INCLUDE ONLY for Web Series, omit for standalone movies) episode count × avg runtime = total binge time & pacing',
+      '- **Watch Order:** (INCLUDE ONLY if the title has prequels, sequels, spin-offs, or multiple seasons; omit completely for standalone titles) exact watch order + India OTT per part',
       '- **CineMate Verdict:** why it fits your profile & Watch Setting',
       'If the user uploads a Reel video or screenshot, identify all movies/series shown, verify where they stream in India, and filter them against the user profile.',
       '',
