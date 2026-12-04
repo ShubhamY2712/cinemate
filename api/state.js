@@ -7,6 +7,10 @@ export default async function handler(req, res) {
     const redis = getRedis();
 
     if (req.method === 'GET') {
+      if (body.action === 'verifyPin') {
+        return res.status(200).json({ ok: true });
+      }
+
       const state = await loadState(redis);
       return res.status(200).json({
         ok: true,
@@ -26,6 +30,10 @@ export default async function handler(req, res) {
       const expectedPin = String(process.env.EDIT_PIN || '1234');
       if (String(body.pin || '') !== expectedPin) {
         return res.status(401).json({ ok: false, error: 'Invalid 4-digit edit PIN.' });
+      }
+
+      if (body.action === 'verifyPin') {
+        return res.status(200).json({ ok: true });
       }
 
       const state = await loadState(redis);
