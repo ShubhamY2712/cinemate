@@ -483,6 +483,15 @@
           <div><span class="font-semibold text-gold">Favorite Genres:</span> Action &amp; Adventure, Thriller &amp; Mystery, Crime &amp; Detective, Fantasy &amp; Mythology, Horror Comedy (comedy only), Drama, Comedy &amp; Satire, Romance, Documentary &amp; True Crime, Anime &amp; Animation, Historical &amp; Period, Biopic &amp; Sports, Family, Indian Army &amp; Historical War</div>
           <div><span class="font-semibold text-gold">Moods (11):</span> Light &amp; Feel-Good, Romantic / Heartwarming, Mind-Bending / Smart, Dark &amp; Gritty, Emotional / Tearjerker, Laugh-Out-Loud Comedy, Cozy / Comfort Watch, Epic / High-Scale, Slow-Burn / Atmospheric, Fast-Paced / Bingeable, Nostalgic</div>
           <div><span class="font-semibold text-rose-300">Strict Veto:</span> No Sci-Fi &bull; No cancelled cliffhanger series</div>
+          <div id="profileMemoryBox" class="mt-2 space-y-2 border-t border-white/10 pt-2.5">
+            <div><span class="font-semibold text-emerald-300">Watched &amp; Loved:</span> <span id="pmWatchedLoved" class="text-zinc-300">None added yet (tell CineMate in Chat!)</span></div>
+            <div><span class="font-semibold text-emerald-300">Added Genres / Moods:</span> <span id="pmExtraPrefs" class="text-zinc-300">None yet</span></div>
+            <div>
+              <label for="pmTasteNotes" class="block font-semibold text-gold">Custom Taste Notes (auto-updated from Chat or edit here)</label>
+              <textarea id="pmTasteNotes" rows="2" placeholder="e.g. Love smart heist twists, prefer tight 1-season thrillers..." class="mt-1 w-full rounded-xl border border-white/15 bg-surface px-3 py-2 text-xs text-white placeholder-zinc-500"></textarea>
+              <button id="btnSaveProfileMemory" type="button" class="mt-1.5 min-h-[36px] cursor-pointer rounded-lg border border-gold/40 bg-gold/15 px-3 py-1 text-xs font-bold text-gold hover:bg-gold/25">Save Taste Notes</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -621,13 +630,17 @@
           saveLocalState();
           renderAll();
         }
+        if (data.profileMemory) {
+          state.profileMemory = data.profileMemory;
+          renderProfileMemory();
+        }
         if (Array.isArray(data.chatHistory) && data.chatHistory.length) {
           const box = document.getElementById('chatMessages');
           box.innerHTML = '';
           chatHistory.length = 0;
           data.chatHistory.forEach(m => {
             chatHistory.push({ role: m.role, text: m.text });
-            appendChatBubble(m.role, m.text, m.recommendations || []);
+            appendChatBubble(m.role, m.text, m.recommendations || [], Boolean(m.profileSaved));
           });
         }
         return true;
@@ -1388,7 +1401,18 @@
       showToast(`Demo: "${candidate.title}" aged 62 days -> moved to Cinebell.`);
     });
 
+    document.getElementById('btnSaveProfileMemory').addEventListener('click', () => {
+      requireUnlock(async () => {
+        const pm = state.profileMemory || { watchedAndLoved: [], extraGenres: [], extraMoods: [], tasteNotes: '' };
+        pm.tasteNotes = document.getElementById('pmTasteNotes').value.trim();
+        state.profileMemory = pm;
+        const res = await callAppsScript({ action: 'updateProfile', profileMemory: pm });
+        showToast(res && res.ok ? 'Saved Taste Notes to Upstash!' : 'Taste Notes updated.');
+      });
+    });
+
     function handleOpenSettings() {
+      renderProfileMemory();
       document.getElementById('settingScriptUrl').value = config.scriptUrl || '';
       document.getElementById('settingPin').value = config.pin || '1234';
       openModal('modalSettings', 'settingScriptUrl');
@@ -1471,7 +1495,18 @@
       });
     });
 
-    function appendChatBubble(role, text, recs = []) {
+    function renderProfileMemory() {
+      const pm = state.profileMemory || { watchedAndLoved: [], extraGenres: [], extraMoods: [], tasteNotes: '' };
+      const wlEl = document.getElementById('pmWatchedLoved');
+      const exEl = document.getElementById('pmExtraPrefs');
+      const notesEl = document.getElementById('pmTasteNotes');
+      if (wlEl) wlEl.textContent = (pm.watchedAndLoved && pm.watchedAndLoved.length) ? pm.watchedAndLoved.join(', ') : 'None added yet (tell CineMate in Chat!)';
+      const extras = [...(pm.extraGenres || []), ...(pm.extraMoods || [])];
+      if (exEl) exEl.textContent = extras.length ? extras.join(', ') : 'None yet';
+      if (notesEl) notesEl.value = pm.tasteNotes || '';
+    }
+
+    function appendChatBubble(role, text, recs = [], profileSaved = false) {
       const box = document.getElementById('chatMessages');
       const wrap = document.createElement('div');
       if (role === 'user') {
@@ -1499,7 +1534,8 @@
               </div>
             </div>`;
         }).join('');
-        wrap.innerHTML = `<p class="text-[11px] font-bold text-gold">CineMate Curator</p><div class="mt-1 whitespace-pre-wrap leading-relaxed">${text}</div>${cardsHtml}`;
+        const savedBadge = profileSaved ? `<span class="ml-2 inline-block rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">✓ Saved to Profile</span>` : '';
+        wrap.innerHTML = `<p class="text-[11px] font-bold text-gold">CineMate Curator${savedBadge}</p><div class="mt-1 whitespace-pre-wrap leading-relaxed">${text}</div>${cardsHtml}`;
       }
       box.appendChild(wrap);
       box.scrollTop = box.scrollHeight;
@@ -1569,7 +1605,11 @@
         });
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || 'Chat backend unavailable (deploy on Vercel with GEMINI_API_KEY).');
-        appendChatBubble('assistant', data.reply, data.recommendations || []);
+        if (data.profileMemory) {
+          state.profileMemory = data.profileMemory;
+          renderProfileMemory();
+        }
+        appendChatBubble('assistant', data.reply, data.recommendations || [], Boolean(data.profileSaved));
         chatHistory.push({ role: 'assistant', text: data.reply });
       } catch (err) {
         appendChatBubble('assistant', `⚠️ ${err.message}`);
