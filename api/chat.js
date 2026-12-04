@@ -41,11 +41,11 @@ export default async function handler(req, res) {
       'PROFILE & PREFERENCE LEARNING:',
       'If the user says they already watched & loved a title (or corrects the year/details of one), or says they love a genre, theme, or mood:',
       '- Acknowledge it in your reply (never claim you cannot overwrite or update older Watched Vault entries—the backend automatically replaces older entries when you include "Title (YYYY)").',
-      '- Include "Title (YYYY)" in "profileUpdate.watchedAndLoved" inside the trailing JSON block so both Profile Memory and Watched Vault update cleanly.',
+      '- Include "Title (YYYY)" in "profileUpdate.watchedAndLoved" (and if the user mentions a 1 to 5 or half-star rating like 4.5, include `"Title (YYYY)": 4.5` in `profileUpdate.watchedRatings`) inside the trailing JSON block.',
       '',
       'TRAILING JSON BLOCK (include at the VERY END whenever presenting, recommending, or demoing ANY movie/series card OR updating profile, else omit):',
       '```json',
-      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"2-sentence spoiler-free plot","genres":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false}],"profileUpdate":{"watchedAndLoved":[],"genres":[],"moods":[],"tasteNote":""}}',
+      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"2-sentence spoiler-free plot","genres":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false}],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
       '```'
     ].join('\n');
 
