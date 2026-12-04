@@ -436,6 +436,12 @@
             <button data-star="4" type="button" class="btn-star min-h-[44px] min-w-[44px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xl text-zinc-500 transition hover:border-gold">&#9733;</button>
             <button data-star="5" type="button" class="btn-star min-h-[44px] min-w-[44px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xl text-zinc-500 transition hover:border-gold">&#9733;</button>
           </div>
+          <div class="mt-2.5 flex items-center gap-2">
+            <span class="text-[11px] font-medium text-zinc-400">Watched &amp; Loved:</span>
+            <button data-star="4" type="button" class="btn-loved-rate min-h-[34px] cursor-pointer rounded-lg border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-200 transition hover:border-gold">4 &#9733;</button>
+            <button data-star="4.5" type="button" class="btn-loved-rate min-h-[34px] cursor-pointer rounded-lg border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-200 transition hover:border-gold">4.5 &#9733;</button>
+            <button data-star="5" type="button" class="btn-loved-rate min-h-[34px] cursor-pointer rounded-lg border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-200 transition hover:border-gold">5 &#9733;</button>
+          </div>
         </div>
         <div>
           <label for="watchedReviewInput" class="block text-xs font-medium text-zinc-300">Personal note (optional)</label>
@@ -886,7 +892,10 @@
       const relInfo = getReleaseAlertInfo(item);
       const relHtml = relInfo ? `<span class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${relInfo.tone}">${relInfo.badge}</span>` : '';
       const noteHtml = item.progressNote ? `<p class="mt-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-300">Note: ${item.progressNote}</p>` : '';
-      const ratingHtml = item.rating ? `<div class="mt-2 flex flex-wrap items-center gap-2"><span class="rounded-lg border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold">${'★'.repeat(Number(item.rating))}${'☆'.repeat(5 - Number(item.rating))}</span>${item.userReview ? `<span class="text-xs text-emerald-200">"${item.userReview}"</span>` : ''}</div>` : '';
+      const rVal = Number(item.rating || 0);
+      const starsStr = rVal ? `${'★'.repeat(Math.floor(rVal))}${rVal % 1 >= 0.5 ? '½' : ''}${'☆'.repeat(Math.max(0, 5 - Math.ceil(rVal)))} <span class="ml-1 text-[11px] text-amber-200">${rVal}</span>` : '';
+      const quickRateHtml = item.status === 'Watched' ? `<div class="flex items-center gap-1">${[4, 4.5, 5].map(v => `<button data-action="quickrate" data-id="${item.id}" data-rating="${v}" type="button" class="btn-wl-action min-h-[28px] cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${rVal === v ? 'border-gold bg-gold text-obsidian' : 'border-white/15 bg-obsidian text-zinc-300 hover:border-gold/50 hover:text-gold'}">${v}&#9733;</button>`).join('')}</div>` : '';
+      const ratingHtml = (item.rating || item.status === 'Watched') ? `<div class="mt-2 flex flex-wrap items-center gap-2">${item.rating ? `<span class="rounded-lg border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold">${starsStr}</span>` : ''}${quickRateHtml}${item.userReview ? `<span class="text-xs text-emerald-200">"${item.userReview}"</span>` : ''}</div>` : '';
       const dropHtml = item.dropReason ? `<p class="mt-2 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-xs text-rose-300">Dropped: ${item.dropReason}</p>` : '';
 
       return `
@@ -1247,7 +1256,17 @@
       requireUnlock(async () => {
         const item = state.watchlist.find(x => String(x.id) === String(id));
         if (!item) return;
-        if (action === 'watched') {
+        if (action === 'quickrate') {
+          const newRating = Number(btn.dataset.rating);
+          requireUnlock(async () => {
+            item.rating = newRating;
+            item.updatedAt = new Date().toISOString();
+            saveLocalState();
+            renderAll();
+            await callAppsScript({ action: 'updateStatus', id: item.id, rating: newRating });
+            showToast(`Rated ${item.title} ★ ${newRating}!`);
+          });
+        } else if (action === 'watched') {
           openWatchedModal(item.id);
         } else if (action === 'half') {
           openHalfModal(item.id);
@@ -1291,9 +1310,17 @@
     function syncStarUI() {
       document.querySelectorAll('#starRatingPicker .btn-star').forEach(btn => {
         const val = Number(btn.dataset.star);
-        btn.classList.toggle('text-gold', val <= selectedStars);
-        btn.classList.toggle('border-gold/60', val <= selectedStars);
-        btn.classList.toggle('text-zinc-500', val > selectedStars);
+        btn.classList.toggle('text-gold', val <= Math.floor(selectedStars));
+        btn.classList.toggle('border-gold/60', val <= Math.floor(selectedStars));
+        btn.classList.toggle('text-zinc-500', val > Math.floor(selectedStars));
+      });
+      document.querySelectorAll('.btn-loved-rate').forEach(btn => {
+        const active = Number(btn.dataset.star) === Number(selectedStars);
+        btn.classList.toggle('bg-gold', active);
+        btn.classList.toggle('text-obsidian', active);
+        btn.classList.toggle('border-gold', active);
+        btn.classList.toggle('bg-obsidian', !active);
+        btn.classList.toggle('text-zinc-200', !active);
       });
     }
     function openWatchedModal(id) {
@@ -1306,7 +1333,7 @@
       syncStarUI();
       openModal('modalWatched', 'watchedReviewInput');
     }
-    document.querySelectorAll('#starRatingPicker .btn-star').forEach(btn => {
+    document.querySelectorAll('#starRatingPicker .btn-star, .btn-loved-rate').forEach(btn => {
       btn.addEventListener('click', () => { selectedStars = Number(btn.dataset.star); syncStarUI(); });
     });
     document.getElementById('btnSaveWatched').addEventListener('click', async () => {
