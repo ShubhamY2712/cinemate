@@ -14,12 +14,13 @@ export function getRedis() {
 export async function loadState(redis) {
   const data = await redis.get(STATE_KEY);
   if (!data) {
-    return { watchlist: [], recommended: [], dismissed: [], lastDiscoveryAt: null, initialized: false };
+    return { watchlist: [], recommended: [], dismissed: [], chatHistory: [], lastDiscoveryAt: null, initialized: false };
   }
   return {
     watchlist: Array.isArray(data.watchlist) ? data.watchlist : [],
     recommended: Array.isArray(data.recommended) ? data.recommended : [],
     dismissed: Array.isArray(data.dismissed) ? data.dismissed : [],
+    chatHistory: Array.isArray(data.chatHistory) ? data.chatHistory : [],
     lastDiscoveryAt: data.lastDiscoveryAt || null,
     initialized: Boolean(data.initialized)
   };
@@ -30,6 +31,7 @@ export async function saveState(redis, state) {
     watchlist: state.watchlist || [],
     recommended: state.recommended || [],
     dismissed: state.dismissed || [],
+    chatHistory: (state.chatHistory || []).slice(-60),
     lastDiscoveryAt: state.lastDiscoveryAt || null,
     initialized: true
   });
