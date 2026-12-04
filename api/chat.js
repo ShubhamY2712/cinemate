@@ -43,9 +43,9 @@ export default async function handler(req, res) {
       '- Acknowledge it in your reply.',
       '- Include it in "profileUpdate" inside the trailing JSON block so it is saved permanently.',
       '',
-      'TRAILING JSON BLOCK (include at the VERY END whenever recommending titles OR updating profile, else omit):',
+      'TRAILING JSON BLOCK (include at the VERY END whenever presenting, recommending, or demoing ANY movie/series card OR updating profile, else omit):',
       '```json',
-      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"2-sentence spoiler-free plot","genres":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming","url":"","releaseDate":"YYYY-MM-DD or empty"}],"profileUpdate":{"watchedAndLoved":[],"genres":[],"moods":[],"tasteNote":""}}',
+      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"2-sentence spoiler-free plot","genres":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false}],"profileUpdate":{"watchedAndLoved":[],"genres":[],"moods":[],"tasteNote":""}}',
       '```'
     ].join('\n');
 
@@ -98,6 +98,7 @@ export default async function handler(req, res) {
               poster: tmdb.poster || '',
               url: p.url || tmdb.tmdbLink || '',
               releaseDate: p.releaseDate || '',
+              alreadyWatched: Boolean(p.alreadyWatched),
               createdAt: new Date().toISOString()
             };
           }));
@@ -107,6 +108,51 @@ export default async function handler(req, res) {
         }
       } catch {
         recommendations = [];
+      }
+    }
+
+    // Fallback: if reply presents structured **Title (Year)** — Movie/Web Series cards (e.g. demo or already-watched title) without JSON recs, enrich with TMDB poster & trailer card
+    if (!recommendations.length && reply) {
+      const titleMatches = [...reply.matchAll(/\*\*([^*\n(]+?)(?:\s*\((\d{4})[^)]*\))?\*\*\s*(?:—|–|-)\s*(Movie|Web Series|Series|Documentary|Limited Series|Mini-Series|Anime)/gi)];
+      const seenTitles = new Set();
+      const candidates = [];
+      for (const m of titleMatches) {
+        const t = (m[1] || '').trim();
+        const y = (m[2] || '').trim();
+        const kind = /series|anime/i.test(m[3] || '') ? 'series' : 'movie';
+        if (t && !seenTitles.has(t.toLowerCase())) {
+          seenTitles.add(t.toLowerCase());
+          candidates.push({ title: t, year: y, type: kind });
+        }
+      }
+      if (!candidates.length && tmdbPre && tmdbPre.title && reply.toLowerCase().includes(tmdbPre.title.toLowerCase())) {
+        candidates.push({ title: tmdbPre.title, year: tmdbPre.year || '', type: tmdbPre.type === 'series' ? 'series' : 'movie' });
+      }
+      if (candidates.length) {
+        const lovedSet = new Set((state.profileMemory?.watchedAndLoved || []).map(x => String(x).toLowerCase()));
+        recommendations = await Promise.all(candidates.slice(0, 4).map(async (c) => {
+          const tmdb = await fetchTmdbIndiaInfo(c.title, c.year, c.type);
+          return {
+            id: 'chat_' + Math.random().toString(36).slice(2, 10),
+            type: c.type,
+            title: c.title,
+            year: c.year || tmdb.year || '',
+            summary: tmdb.overview || '',
+            genres: [],
+            setting: 'Watchlist Pick',
+            language: 'English / Hindi',
+            ott: tmdb.ott || 'Check OTT',
+            ottTag: tmdb.ottTag || 'Included',
+            runtime: tmdb.runtime || (tmdb.seasons ? `${tmdb.seasons} Season(s)` : ''),
+            finalBossReason: '',
+            badge: 'Chat Pick',
+            poster: tmdb.poster || '',
+            url: tmdb.tmdbLink || '',
+            releaseDate: '',
+            alreadyWatched: lovedSet.has(c.title.toLowerCase()),
+            createdAt: new Date().toISOString()
+          };
+        }));
       }
     }
 
