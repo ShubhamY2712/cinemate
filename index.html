@@ -958,6 +958,7 @@
 
               <div class="mt-auto flex flex-wrap gap-2 pt-4">
                 <button data-rec="approve" data-id="${item.id}" type="button" class="btn-rec-action min-h-[44px] flex-1 cursor-pointer rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover sm:text-sm">Approve (+ Watchlist)</button>
+                <button data-rec="park" data-id="${item.id}" type="button" class="btn-rec-action min-h-[44px] cursor-pointer rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 sm:text-sm">Park for Later</button>
                 <button data-rec="dismiss" data-id="${item.id}" type="button" class="btn-rec-action min-h-[44px] cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 sm:text-sm">Not Approved</button>
                 <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(item.title + ' ' + (item.year || '') + ' official trailer')}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">&#9654; Trailer</a>
                 ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">Open OTT</a>` : ''}
@@ -1358,12 +1359,13 @@
         const idx = state.recommended.findIndex(x => String(x.id) === String(id));
         if (idx < 0) return;
         const rec = state.recommended[idx];
-        if (action === 'approve') {
+        if (action === 'approve' || action === 'park') {
+          const targetSection = action === 'park' ? 'future' : 'active';
           state.recommended.splice(idx, 1);
-          state.watchlist.unshift({
+          state.watchlist.push({
             id: rec.id,
             type: rec.type || 'movie',
-            section: 'active',
+            section: targetSection,
             title: rec.title,
             year: rec.year,
             ott: rec.ott,
@@ -1384,8 +1386,8 @@
           });
           saveLocalState();
           renderAll();
-          showToast(`Approved "${rec.title}" -> added to Watchlist!`);
-          await callAppsScript({ action: 'approve', id: rec.id });
+          showToast(targetSection === 'future' ? `Parked "${rec.title}" in Future Watch!` : `Approved "${rec.title}" -> added to bottom of Watchlist!`);
+          await callAppsScript({ action: 'approve', id: rec.id, section: targetSection });
         } else if (action === 'dismiss') {
           pendingDismissId = rec.id;
           document.getElementById('modalDismissSubtitle').textContent = `Dismiss "${rec.title}"?`;
@@ -1601,7 +1603,8 @@
                 </div>
               </div>
               <div class="flex shrink-0 flex-wrap gap-2">
-                <button type="button" data-chat-approve="${r.id}" class="btn-chat-approve min-h-[38px] cursor-pointer rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-goldHover">+ Add to Watchlist</button>
+                <button type="button" data-chat-approve="${r.id}" data-section="active" class="btn-chat-approve min-h-[38px] cursor-pointer rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-goldHover">+ Add to Watchlist</button>
+                <button type="button" data-chat-approve="${r.id}" data-section="future" class="btn-chat-approve min-h-[38px] cursor-pointer rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/20">Park for Later</button>
                 <a href="https://www.youtube.com/results?search_query=${encodeURIComponent((r.title || '') + ' ' + (r.year || '') + ' official trailer')}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[38px] items-center rounded-xl border border-white/15 bg-obsidian px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:border-gold/40">&#9654; Trailer</a>
                 ${r.url ? `<a href="${r.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[38px] items-center rounded-xl border border-white/15 px-3 py-1.5 text-xs font-semibold text-zinc-200">Open OTT</a>` : ''}
               </div>
@@ -1619,12 +1622,13 @@
       if (!btn) return;
       const rec = chatRecsMap.get(btn.dataset.chatApprove);
       if (!rec) return;
+      const targetSection = btn.dataset.section === 'future' ? 'future' : 'active';
       requireUnlock(async () => {
         if (!state.watchlist.some(x => x.title.toLowerCase() === rec.title.toLowerCase())) {
-          state.watchlist.unshift({
+          state.watchlist.push({
             id: rec.id,
             type: rec.type || 'movie',
-            section: 'active',
+            section: targetSection,
             title: rec.title,
             year: rec.year || '',
             ott: rec.ott || '',
@@ -1646,11 +1650,11 @@
           saveLocalState();
           renderAll();
         }
-        btn.textContent = '✓ Added';
+        btn.textContent = targetSection === 'future' ? '✓ Parked' : '✓ Added';
         btn.disabled = true;
         btn.className = 'min-h-[38px] rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-bold text-emerald-300';
-        showToast(`Added "${rec.title}" to Watchlist!`);
-        await callAppsScript({ action: 'approve', id: rec.id, item: rec });
+        showToast(targetSection === 'future' ? `Parked "${rec.title}" in Future Watch!` : `Added "${rec.title}" to bottom of Watchlist!`);
+        await callAppsScript({ action: 'approve', id: rec.id, section: targetSection, item: rec });
       });
     });
 
