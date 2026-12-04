@@ -340,11 +340,20 @@ export async function callGemini({ parts, temperature = 0.5 }) {
   throw new Error(lastErr);
 }
 
-export async function syncWatchlistAndHealPosters(state) {
+export async function syncWatchlistAndHealPosters(state, chatEnrichments = []) {
   let mutated = false;
+  let vaultMutated = false;
   const now = new Date().toISOString();
   const watchlist = Array.isArray(state.watchlist) ? state.watchlist : [];
   const rawLoved = Array.isArray(state.profileMemory?.watchedAndLoved) ? state.profileMemory.watchedAndLoved : [];
+
+  // Map dynamic enrichments from Chat/Gemini by normalized base title
+  const enrichMap = new Map();
+  for (const e of (chatEnrichments || [])) {
+    if (!e || !e.title) continue;
+    const b = String(e.title).replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+    enrichMap.set(b, e);
+  }
 
   // 0. Deduplicate watchedAndLoved (prefer dated entry like "Title (2026)" over undated "Title")
   const dedupedLoved = [];
@@ -359,7 +368,7 @@ export async function syncWatchlistAndHealPosters(state) {
         dedupedLoved[idx] = clean;
         mutated = true;
       } else {
-        mutated = true; // dropped duplicate
+        mutated = true;
       }
     } else {
       dedupedLoved.push(clean);
@@ -370,91 +379,61 @@ export async function syncWatchlistAndHealPosters(state) {
     mutated = true;
   }
 
-  const VERIFIED_2026_OVERRIDES = {
-    'little house on the prairie': {
-      type: 'series',
-      year: '2026',
-      ott: 'Netflix',
-      ottTag: 'Included',
-      runtime: '1 Season (8 Eps • 42-57m)',
-      genres: ['Historical & Period', 'Family', 'Drama'],
-      language: 'English',
-      mood: ['Cozy / Comfort Watch', 'Emotional / Tearjerker'],
-      hook: 'Based on Laura Ingalls Wilder’s classic books, the Ingalls family builds a new life on the 19th-century Western frontier.',
-      poster: 'https://thumb.wikimedia.org/wikipedia/en/thumb/5/59/Little_House_in_the_Prairie_Netflix_poster.jpeg/250px-Little_House_in_the_Prairie_Netflix_poster.jpeg',
-      url: 'https://www.netflix.com/title/81748089'
-    },
-    'akka': {
-      type: 'series',
-      year: '2026',
-      ott: 'Netflix',
-      ottTag: 'Included',
-      runtime: '1 Season (5 Eps)',
-      genres: ['Crime & Thriller', 'Drama', 'Historical & Period'],
-      language: 'Hindi',
-      mood: ['Intense & Gritty', 'Mind-Bending / Edge of Seat'],
-      hook: 'Set in 1980s Pernuru—a kingdom ruled by women for 800 years—matriarch Bhavani faces a ruthless rebel threatening her legacy.',
-      poster: 'https://dnm.nflximg.net/api/v6/s0XAg4q_jvYbSSbLvySyUsliNSg/AAAAQfB-f2RV6chTAygZJvxiIFJGXa8dWGKqva3QZ4N7a4x0T2H8z5utA8wYBOoOKIyXl39cXEus2ypqLeKJWdHpwLW7WGfbXpEn7QXgfrcNz17grVkDb-h9n3pcP5apWJVKcWut_NrnIoD_G39dNFETQJx8vok.jpg?r=848',
-      url: 'https://www.netflix.com/title/81772076'
-    },
-    'musafir cafe': {
-      type: 'series',
-      year: '2026',
-      ott: 'Netflix',
-      ottTag: 'Included',
-      runtime: '1 Season (8 Eps • 35-42m)',
-      genres: ['Comedy & Romance', 'Drama'],
-      language: 'Hindi',
-      mood: ['Romantic & Feel-Good', 'Nostalgic', 'Emotional / Tearjerker'],
-      hook: 'Based on Divya Prakash Dubey’s novel, Chander shares an unforgettable bond with Sudha before building a life in the hills with Preeti.',
-      poster: 'https://images.ctfassets.net/4cd45et68cgf/3IzsLCLGC7jdsuNjX9N7aw/8e79bb495840d0643c06f7e1dfa48bb4/NFIN_Clip_Musafir_Cafe_16x9_BothCouples.png?w=2000',
-      url: 'https://www.netflix.com/search?q=Musafir%20Cafe'
-    }
-  };
-
-  // 1. Sync Watched & Loved -> ★ Watched Vault (create or overwrite stale year/poster/type)
+  // 1. Dynamically sync Watched & Loved -> ★ Watched Vault using Chat metadata + TMDB /search/multi
   for (const cleanTitle of dedupedLoved) {
     const yearMatch = cleanTitle.match(/\((\d{4})\)/);
     const explicitYear = yearMatch ? yearMatch[1] : '';
     const baseTitle = cleanTitle.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim();
     const baseLow = baseTitle.toLowerCase();
+    const customRating = state.profileMemory?.watchedRatings?.[baseLow];
+    const ce = enrichMap.get(baseLow);
 
     const matchingIndices = [];
     watchlist.forEach((w, idx) => {
       const wt = String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
       if (wt === baseLow) matchingIndices.push(idx);
     });
-
-    // Remove duplicate entries for the same title if any
     if (matchingIndices.length > 1) {
       for (let k = matchingIndices.length - 1; k >= 1; k--) {
         watchlist.splice(matchingIndices[k], 1);
       }
       mutated = true;
+      vaultMutated = true;
     }
 
-    const ov = VERIFIED_2026_OVERRIDES[baseLow];
-    const customRating = state.profileMemory?.watchedRatings?.[baseLow];
     const existing = watchlist.find(w => String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === baseLow);
     if (existing) {
       const yearMismatch = explicitYear && String(existing.year || '') !== explicitYear;
-      if (customRating && Number(existing.rating) !== customRating) {
-        existing.rating = customRating;
-        existing.updatedAt = now;
-        mutated = true;
-      }
       if (existing.status !== 'Watched') {
         existing.status = 'Watched';
         existing.rating = customRating || existing.rating || 5;
         existing.watchedAt = existing.watchedAt || now;
         existing.updatedAt = now;
         mutated = true;
+        vaultMutated = true;
       }
-      if (ov && (existing.poster !== ov.poster || existing.type !== ov.type || existing.ott !== ov.ott || existing.year !== ov.year)) {
-        Object.assign(existing, ov, { title: baseTitle, updatedAt: now });
+      if (customRating && Number(existing.rating) !== customRating) {
+        existing.rating = customRating;
+        existing.updatedAt = now;
         mutated = true;
-      } else if (!ov && (yearMismatch || (existing.id && String(existing.id).startsWith('loved_') && !existing.poster))) {
-        const tmdb = await fetchTmdbIndiaInfo(baseTitle, explicitYear || existing.year, 'auto');
+        vaultMutated = true;
+      }
+      if (ce) {
+        if (ce.type) existing.type = ce.type;
+        if (ce.year || explicitYear) existing.year = String(ce.year || explicitYear);
+        if (ce.ott && ce.ott !== 'Check OTT') existing.ott = ce.ott;
+        if (ce.ottTag) existing.ottTag = ce.ottTag;
+        if (ce.runtime) existing.runtime = ce.runtime;
+        if (ce.language) existing.language = ce.language;
+        if (Array.isArray(ce.genres) && ce.genres.length) existing.genres = ce.genres;
+        if (ce.summary) existing.hook = ce.summary;
+        if (ce.poster) existing.poster = ce.poster;
+        if (ce.url) existing.url = ce.url;
+        existing.updatedAt = now;
+        mutated = true;
+        vaultMutated = true;
+      } else if (yearMismatch || (existing.id && String(existing.id).startsWith('loved_') && !existing.poster)) {
+        const tmdb = await fetchTmdbIndiaInfo(baseTitle, explicitYear || existing.year, existing.type || 'auto');
         existing.title = baseTitle;
         if (tmdb.mediaType) existing.type = tmdb.mediaType;
         if (explicitYear) existing.year = explicitYear;
@@ -466,41 +445,26 @@ export async function syncWatchlistAndHealPosters(state) {
         if (tmdb.overview && (!existing.hook || yearMismatch)) existing.hook = tmdb.overview;
         existing.updatedAt = now;
         mutated = true;
+        vaultMutated = true;
       }
-    } else if (ov) {
-      const slug = baseTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-      watchlist.push({
-        id: 'loved_' + slug,
-        section: 'active',
-        title: baseTitle,
-        status: 'Watched',
-        rating: customRating || 5,
-        watchedAt: now,
-        addedAt: now,
-        progressNote: '',
-        dropReason: '',
-        parts: [],
-        ...ov
-      });
-      mutated = true;
     } else {
-      const tmdb = await fetchTmdbIndiaInfo(baseTitle, explicitYear, 'auto');
+      const tmdb = await fetchTmdbIndiaInfo(baseTitle, explicitYear, ce?.type || 'auto');
       const slug = baseTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || Math.random().toString(36).slice(2, 8);
       watchlist.push({
         id: 'loved_' + slug,
-        type: tmdb.mediaType || (tmdb.seasons ? 'series' : 'movie'),
+        type: ce?.type || tmdb.mediaType || (tmdb.seasons ? 'series' : 'movie'),
         section: 'active',
         title: baseTitle,
-        year: explicitYear || tmdb.year || '',
-        ott: tmdb.ott || 'Check OTT',
-        ottTag: tmdb.ottTag || 'Included',
-        runtime: tmdb.runtime || (tmdb.seasons ? `${tmdb.seasons} Season(s)` : ''),
-        genres: ['Watched & Loved'],
-        language: 'English / Hindi',
+        year: explicitYear || ce?.year || tmdb.year || '',
+        ott: (ce?.ott && ce.ott !== 'Check OTT') ? ce.ott : (tmdb.ott || 'Check OTT'),
+        ottTag: ce?.ottTag || tmdb.ottTag || 'Included',
+        runtime: ce?.runtime || tmdb.runtime || (tmdb.seasons ? `${tmdb.seasons} Season(s)` : ''),
+        genres: (Array.isArray(ce?.genres) && ce.genres.length) ? ce.genres : ['Watched & Loved'],
+        language: ce?.language || 'English / Hindi',
         mood: ['Favorite'],
-        hook: tmdb.overview || 'Synced from your Watched & Loved list.',
-        poster: tmdb.poster || '',
-        url: tmdb.tmdbLink || '',
+        hook: ce?.summary || tmdb.overview || 'Synced from your Watched & Loved list.',
+        poster: ce?.poster || tmdb.poster || '',
+        url: ce?.url || tmdb.tmdbLink || '',
         status: 'Watched',
         rating: customRating || 5,
         watchedAt: now,
@@ -510,6 +474,7 @@ export async function syncWatchlistAndHealPosters(state) {
         parts: []
       });
       mutated = true;
+      vaultMutated = true;
     }
   }
 
@@ -517,7 +482,7 @@ export async function syncWatchlistAndHealPosters(state) {
   const toHeal = watchlist.filter(w => !w.poster || String(w.poster).includes('impawards.com')).slice(0, 12);
   if (toHeal.length) {
     await Promise.all(toHeal.map(async (item) => {
-      const tmdb = await fetchTmdbIndiaInfo(item.title, item.year, item.type);
+      const tmdb = await fetchTmdbIndiaInfo(item.title, item.year, item.type || 'auto');
       if (tmdb.poster) {
         item.poster = tmdb.poster;
         if (!item.url && tmdb.tmdbLink) item.url = tmdb.tmdbLink;
@@ -531,5 +496,5 @@ export async function syncWatchlistAndHealPosters(state) {
   }
 
   state.watchlist = watchlist;
-  return mutated;
+  return { mutated, vaultMutated };
 }
