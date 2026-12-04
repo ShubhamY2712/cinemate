@@ -1,4 +1,4 @@
-import { getRedis, loadState, saveState, buildProfilePrompt, callGemini, fetchTmdbPoster } from './_lib/curator.js';
+import { getRedis, loadState, saveState, buildProfilePrompt, callGemini, fetchTmdbIndiaInfo } from './_lib/curator.js';
 
 export async function runDiscoveryTask(redis) {
   const state = await loadState(redis);
@@ -30,7 +30,7 @@ export async function runDiscoveryTask(redis) {
     if (!clean || existingTitles.has(clean)) continue;
     existingTitles.add(clean);
     const id = 'rec_' + Math.random().toString(36).slice(2, 10);
-    const poster = await fetchTmdbPoster(p.title, p.year, p.type);
+    const tmdb = await fetchTmdbIndiaInfo(p.title, p.year, p.type);
     state.recommended.push({
       id,
       type: p.type || 'movie',
@@ -40,13 +40,13 @@ export async function runDiscoveryTask(redis) {
       genres: Array.isArray(p.genres) ? p.genres : [],
       setting: p.setting || 'Solo Watch',
       language: p.language || 'English',
-      ott: p.ott || 'Netflix',
-      ottTag: p.ottTag || 'Included',
+      ott: tmdb.ott || p.ott || 'Netflix',
+      ottTag: tmdb.ottTag || p.ottTag || 'Included',
       runtime: p.runtime || '',
       finalBossReason: p.finalBossReason || '',
       badge: p.badge || 'Recommended',
-      poster,
-      url: p.url || '',
+      poster: tmdb.poster || '',
+      url: p.url || tmdb.tmdbLink || '',
       releaseDate: p.releaseDate || '',
       createdAt: new Date().toISOString()
     });
