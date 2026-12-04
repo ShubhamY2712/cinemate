@@ -428,19 +428,20 @@
       <p id="modalWatchedSubtitle" class="mt-1 text-sm text-zinc-300"></p>
       <div class="mt-4 space-y-4">
         <div>
-          <p class="mb-2 text-xs font-medium text-zinc-300">Your Star Rating</p>
-          <div id="starRatingPicker" class="flex items-center gap-2">
-            <button data-star="1" type="button" class="btn-star min-h-[44px] min-w-[44px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xl text-zinc-500 transition hover:border-gold">&#9733;</button>
-            <button data-star="2" type="button" class="btn-star min-h-[44px] min-w-[44px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xl text-zinc-500 transition hover:border-gold">&#9733;</button>
-            <button data-star="3" type="button" class="btn-star min-h-[44px] min-w-[44px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xl text-zinc-500 transition hover:border-gold">&#9733;</button>
-            <button data-star="4" type="button" class="btn-star min-h-[44px] min-w-[44px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xl text-zinc-500 transition hover:border-gold">&#9733;</button>
-            <button data-star="5" type="button" class="btn-star min-h-[44px] min-w-[44px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xl text-zinc-500 transition hover:border-gold">&#9733;</button>
+          <div class="mb-2 flex items-center justify-between">
+            <p class="text-xs font-medium text-zinc-300">Your Star Rating (1 to 5)</p>
+            <span id="starRatingPreview" class="rounded-lg border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold">&#9733;&#9733;&#9733;&#9733;&#9733; 5 / 5</span>
           </div>
-          <div class="mt-2.5 flex items-center gap-2">
-            <span class="text-[11px] font-medium text-zinc-400">Watched &amp; Loved:</span>
-            <button data-star="4" type="button" class="btn-loved-rate min-h-[34px] cursor-pointer rounded-lg border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-200 transition hover:border-gold">4 &#9733;</button>
-            <button data-star="4.5" type="button" class="btn-loved-rate min-h-[34px] cursor-pointer rounded-lg border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-200 transition hover:border-gold">4.5 &#9733;</button>
-            <button data-star="5" type="button" class="btn-loved-rate min-h-[34px] cursor-pointer rounded-lg border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-200 transition hover:border-gold">5 &#9733;</button>
+          <div id="starRatingPicker" class="grid grid-cols-5 gap-2">
+            <button data-star="1" type="button" class="btn-star min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xs font-bold text-zinc-300 transition hover:border-gold">1 &#9733;</button>
+            <button data-star="1.5" type="button" class="btn-star min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xs font-bold text-zinc-300 transition hover:border-gold">1.5 &#9733;</button>
+            <button data-star="2" type="button" class="btn-star min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xs font-bold text-zinc-300 transition hover:border-gold">2 &#9733;</button>
+            <button data-star="2.5" type="button" class="btn-star min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xs font-bold text-zinc-300 transition hover:border-gold">2.5 &#9733;</button>
+            <button data-star="3" type="button" class="btn-star min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xs font-bold text-zinc-300 transition hover:border-gold">3 &#9733;</button>
+            <button data-star="3.5" type="button" class="btn-star min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xs font-bold text-zinc-300 transition hover:border-gold">3.5 &#9733;</button>
+            <button data-star="4" type="button" class="btn-star min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xs font-bold text-zinc-300 transition hover:border-gold">4 &#9733;</button>
+            <button data-star="4.5" type="button" class="btn-star min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xs font-bold text-zinc-300 transition hover:border-gold">4.5 &#9733;</button>
+            <button data-star="5" type="button" class="btn-star col-span-2 min-h-[40px] cursor-pointer rounded-xl border border-white/15 bg-obsidian text-xs font-bold text-zinc-300 transition hover:border-gold">5 &#9733;</button>
           </div>
         </div>
         <div>
@@ -894,8 +895,7 @@
       const noteHtml = item.progressNote ? `<p class="mt-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-300">Note: ${item.progressNote}</p>` : '';
       const rVal = Number(item.rating || 0);
       const starsStr = rVal ? `${'★'.repeat(Math.floor(rVal))}${rVal % 1 >= 0.5 ? '½' : ''}${'☆'.repeat(Math.max(0, 5 - Math.ceil(rVal)))} <span class="ml-1 text-[11px] text-amber-200">${rVal}</span>` : '';
-      const quickRateHtml = item.status === 'Watched' ? `<div class="flex items-center gap-1">${[4, 4.5, 5].map(v => `<button data-action="quickrate" data-id="${item.id}" data-rating="${v}" type="button" class="btn-wl-action min-h-[28px] cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${rVal === v ? 'border-gold bg-gold text-obsidian' : 'border-white/15 bg-obsidian text-zinc-300 hover:border-gold/50 hover:text-gold'}">${v}&#9733;</button>`).join('')}</div>` : '';
-      const ratingHtml = (item.rating || item.status === 'Watched') ? `<div class="mt-2 flex flex-wrap items-center gap-2">${item.rating ? `<span class="rounded-lg border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold">${starsStr}</span>` : ''}${quickRateHtml}${item.userReview ? `<span class="text-xs text-emerald-200">"${item.userReview}"</span>` : ''}</div>` : '';
+      const ratingHtml = item.rating ? `<div class="mt-2 flex flex-wrap items-center gap-2"><span class="rounded-lg border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold">${starsStr}</span>${item.userReview ? `<span class="text-xs text-emerald-200">"${item.userReview}"</span>` : ''}</div>` : '';
       const dropHtml = item.dropReason ? `<p class="mt-2 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-xs text-rose-300">Dropped: ${item.dropReason}</p>` : '';
 
       return `
@@ -1256,17 +1256,7 @@
       requireUnlock(async () => {
         const item = state.watchlist.find(x => String(x.id) === String(id));
         if (!item) return;
-        if (action === 'quickrate') {
-          const newRating = Number(btn.dataset.rating);
-          requireUnlock(async () => {
-            item.rating = newRating;
-            item.updatedAt = new Date().toISOString();
-            saveLocalState();
-            renderAll();
-            await callAppsScript({ action: 'updateStatus', id: item.id, rating: newRating });
-            showToast(`Rated ${item.title} ★ ${newRating}!`);
-          });
-        } else if (action === 'watched') {
+        if (action === 'watched') {
           openWatchedModal(item.id);
         } else if (action === 'half') {
           openHalfModal(item.id);
@@ -1308,19 +1298,19 @@
     let pendingWatchedId = null;
     let selectedStars = 5;
     function syncStarUI() {
+      const s = Number(selectedStars || 5);
+      const prev = document.getElementById('starRatingPreview');
+      if (prev) {
+        prev.textContent = `${'★'.repeat(Math.floor(s))}${s % 1 >= 0.5 ? '½' : ''}${'☆'.repeat(Math.max(0, 5 - Math.ceil(s)))} ${s} / 5`;
+      }
       document.querySelectorAll('#starRatingPicker .btn-star').forEach(btn => {
-        const val = Number(btn.dataset.star);
-        btn.classList.toggle('text-gold', val <= Math.floor(selectedStars));
-        btn.classList.toggle('border-gold/60', val <= Math.floor(selectedStars));
-        btn.classList.toggle('text-zinc-500', val > Math.floor(selectedStars));
-      });
-      document.querySelectorAll('.btn-loved-rate').forEach(btn => {
-        const active = Number(btn.dataset.star) === Number(selectedStars);
+        const active = Number(btn.dataset.star) === s;
         btn.classList.toggle('bg-gold', active);
         btn.classList.toggle('text-obsidian', active);
         btn.classList.toggle('border-gold', active);
         btn.classList.toggle('bg-obsidian', !active);
-        btn.classList.toggle('text-zinc-200', !active);
+        btn.classList.toggle('text-zinc-300', !active);
+        btn.classList.toggle('border-white/15', !active);
       });
     }
     function openWatchedModal(id) {
@@ -1333,7 +1323,7 @@
       syncStarUI();
       openModal('modalWatched', 'watchedReviewInput');
     }
-    document.querySelectorAll('#starRatingPicker .btn-star, .btn-loved-rate').forEach(btn => {
+    document.querySelectorAll('#starRatingPicker .btn-star').forEach(btn => {
       btn.addEventListener('click', () => { selectedStars = Number(btn.dataset.star); syncStarUI(); });
     });
     document.getElementById('btnSaveWatched').addEventListener('click', async () => {
@@ -1800,9 +1790,14 @@
         wrap.className = 'rounded-2xl border border-white/10 bg-gradient-to-b from-elevated/90 to-obsidian/95 p-5 sm:p-6 text-sm text-zinc-200 shadow-lg shadow-black/30';
         const cardsHtml = recs.map(r => {
           chatRecsMap.set(r.id, r);
-          const inWatchlist = (state.watchlist || []).some(w => w.title.toLowerCase() === (r.title || '').toLowerCase());
+          const matchedWl = (state.watchlist || []).find(w => w.title.toLowerCase() === (r.title || '').toLowerCase());
+          const inWatchlist = Boolean(matchedWl);
+          const curRating = matchedWl && matchedWl.rating ? Number(matchedWl.rating) : 0;
+          const chatRateSelect = (r.alreadyWatched || inWatchlist)
+            ? `<select data-chat-rate-title="${escapeHtml(r.title)}" class="chat-rate-select min-h-[38px] cursor-pointer rounded-xl border border-gold/40 bg-obsidian px-2.5 py-1.5 text-xs font-semibold text-gold focus:border-gold">${[1,1.5,2,2.5,3,3.5,4,4.5,5].map(v => `<option value="${v}" ${curRating === v ? 'selected' : ''}>Rate: ${v} &#9733;</option>`).join('')}</select>`
+            : '';
           const actionBtns = (r.alreadyWatched || inWatchlist)
-            ? `<span class="inline-flex min-h-[38px] items-center rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300">&#10003; ${inWatchlist ? 'In Watchlist' : 'Watched &amp; Loved'}</span>`
+            ? `<span class="inline-flex min-h-[38px] items-center rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300">&#10003; ${inWatchlist ? (matchedWl.status === 'Watched' ? 'Watched &amp; Loved' : 'In Watchlist') : 'Watched &amp; Loved'}</span>${chatRateSelect}`
             : `<button type="button" data-chat-approve="${r.id}" data-section="active" class="btn-chat-approve min-h-[38px] cursor-pointer rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-goldHover">+ Add to Watchlist</button>
                <button type="button" data-chat-approve="${r.id}" data-section="future" class="btn-chat-approve min-h-[38px] cursor-pointer rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/20">Park for Later</button>`;
           return `
@@ -1830,6 +1825,24 @@
       box.appendChild(wrap);
       box.scrollTop = box.scrollHeight;
     }
+
+    document.getElementById('chatMessages').addEventListener('change', e => {
+      const sel = e.target.closest('.chat-rate-select');
+      if (!sel) return;
+      const title = sel.dataset.chatRateTitle || '';
+      const newRating = Number(sel.value);
+      const item = (state.watchlist || []).find(w => w.title.toLowerCase() === title.toLowerCase());
+      if (!item) return;
+      requireUnlock(async () => {
+        item.status = 'Watched';
+        item.rating = newRating;
+        item.watchedAt = item.watchedAt || new Date().toISOString().slice(0, 10);
+        saveLocalState();
+        renderAll();
+        await callAppsScript({ action: 'updateStatus', id: item.id, status: 'Watched', rating: newRating, watchedAt: item.watchedAt });
+        showToast(`Rated ${item.title} ★ ${newRating} in Watched Vault!`);
+      });
+    });
 
     document.getElementById('chatMessages').addEventListener('click', e => {
       const btn = e.target.closest('.btn-chat-approve');
