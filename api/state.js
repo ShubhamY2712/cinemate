@@ -15,6 +15,7 @@ export default async function handler(req, res) {
         watchlist: state.watchlist,
         recommended: state.recommended,
         dismissed: state.dismissed,
+        chatHistory: state.chatHistory,
         lastDiscoveryAt: state.lastDiscoveryAt
       });
     }
@@ -112,6 +113,12 @@ export default async function handler(req, res) {
             dismissedAt: new Date().toISOString()
           });
         }
+        await saveState(redis, state);
+        return res.status(200).json({ ok: true });
+      }
+
+      if (action === 'clearChat') {
+        state.chatHistory = [];
         await saveState(redis, state);
         return res.status(200).json({ ok: true });
       }
