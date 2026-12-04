@@ -157,7 +157,7 @@ export default async function handler(req, res) {
     }
 
     let vaultSaved = false;
-    if (profileSaved) {
+    if (profileSaved || recommendations.some(r => r.alreadyWatched)) {
       const syncRes = await syncWatchlistAndHealPosters(state, recommendations);
       vaultSaved = Boolean(syncRes && syncRes.vaultMutated);
     }
