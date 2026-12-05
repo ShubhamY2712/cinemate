@@ -947,26 +947,26 @@ export default function CineMateApp() {
                   type="button"
                   onClick={() => setExpandedReviewId((prev) => (prev === item.id ? null : item.id))}
                   title="Tap to view your written review"
-                  className={`mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 text-[11px] font-bold tabular-nums transition active:scale-[0.97] ${
+                  className={`mt-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold tabular-nums transition active:scale-95 ${
                     expandedReviewId === item.id
-                      ? 'border-gold/70 bg-gold/22 text-gold shadow-[0_0_16px_rgba(212,175,55,0.22)]'
-                      : 'border-gold/40 bg-gold/12 text-gold hover:border-gold/65 hover:bg-gold/18'
+                      ? 'text-gold drop-shadow-[0_0_10px_rgba(212,175,55,0.45)]'
+                      : 'text-gold/90 hover:text-gold'
                   }`}
                 >
-                  <span>{formatStars(item.rating)}</span>
+                  <span className="tracking-tight">{formatStars(item.rating)}</span>
                   <span className="text-[#f3df9e]">{item.rating}</span>
                 </button>
               ) : (
-                <div className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-gold/35 bg-gold/10 px-2 py-1.5 text-[11px] font-bold tabular-nums text-gold">
-                  <span>{formatStars(item.rating)}</span>
+                <div className="mt-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold tabular-nums text-gold/95">
+                  <span className="tracking-tight">{formatStars(item.rating)}</span>
                   <span className="text-[#f3df9e]">{item.rating}</span>
                 </div>
               )
             ) : null}
           </div>
 
-          {/* Right Editorial Column (Full-width body on mobile!) */}
-          <div className="flex min-w-0 flex-1 flex-col">
+          {/* Right Editorial Column (Equal vertical rhythm across every section) */}
+          <div className="flex min-w-0 flex-1 flex-col gap-3.5">
             {/* Header Row: compact mobile poster + title + badges */}
             <div className="flex items-start gap-3.5 sm:block">
               <div className="flex w-20 shrink-0 flex-col items-center sm:hidden">
@@ -992,19 +992,17 @@ export default function CineMateApp() {
                       type="button"
                       onClick={() => setExpandedReviewId((prev) => (prev === item.id ? null : item.id))}
                       title="Tap to view your written review"
-                      className={`mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-[11px] font-bold tabular-nums transition active:scale-95 ${
-                        expandedReviewId === item.id
-                          ? 'border-gold/70 bg-gold/22 text-gold'
-                          : 'border-gold/40 bg-gold/12 text-gold'
+                      className={`mt-1.5 inline-flex items-center justify-center gap-1 text-xs font-bold tabular-nums transition active:scale-95 ${
+                        expandedReviewId === item.id ? 'text-gold' : 'text-gold/90 hover:text-gold'
                       }`}
                     >
                       <span>★</span>
-                      <span>{item.rating}</span>
+                      <span className="text-[#f3df9e]">{item.rating}</span>
                     </button>
                   ) : (
-                    <div className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg border border-gold/35 bg-gold/10 px-1.5 py-1 text-[11px] font-bold tabular-nums text-gold">
+                    <div className="mt-1.5 inline-flex items-center justify-center gap-1 text-xs font-bold tabular-nums text-gold/95">
                       <span>★</span>
-                      <span>{item.rating}</span>
+                      <span className="text-[#f3df9e]">{item.rating}</span>
                     </div>
                   )
                 ) : null}
@@ -1053,7 +1051,7 @@ export default function CineMateApp() {
             {(item.hook || item.summary) && (
               <p
                 onClick={() => setDetailItem(item)}
-                className="mt-3 line-clamp-3 cursor-pointer text-sm leading-relaxed text-zinc-200/95 transition hover:text-white"
+                className="line-clamp-3 cursor-pointer text-sm leading-relaxed text-zinc-200/95 transition hover:text-white"
               >
                 {item.hook || item.summary || ''}
               </p>
@@ -1061,7 +1059,7 @@ export default function CineMateApp() {
 
             {/* Refined Genre & Mood Pills */}
             {(genresList.length > 0 || moodsList.length > 0) && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {genresList.map((g) => (
                   <span
                     key={g}
@@ -1083,7 +1081,7 @@ export default function CineMateApp() {
 
             {/* Editorial Progress Note */}
             {item.progressNote && (
-              <p className="mt-3 border-l-2 border-amber-400/60 bg-amber-500/[0.06] py-1.5 pl-3 pr-2.5 text-xs text-amber-200">
+              <p className="border-l-2 border-amber-400/60 bg-amber-500/[0.06] py-1.5 pl-3 pr-2.5 text-xs text-amber-200">
                 <span className="font-semibold text-amber-300">Progress:</span> {item.progressNote}
               </p>
             )}
@@ -1092,9 +1090,9 @@ export default function CineMateApp() {
             <AnimatePresence>
               {item.userReview && expandedReviewId === item.id && (
                 <motion.div
-                  initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                  animate={{ opacity: 1, height: 'auto', marginTop: 12 }}
-                  exit={{ opacity: 0, height: 0, marginTop: 0 }}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
                   transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                   className="overflow-hidden"
                 >
@@ -1109,7 +1107,7 @@ export default function CineMateApp() {
             </AnimatePresence>
 
             {/* Tactile Action Bar */}
-            <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-3.5 mt-4">
+            <div className="flex flex-wrap items-center gap-2">
               {item.url ? (
                 <a
                   href={item.url}
