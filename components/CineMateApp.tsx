@@ -34,7 +34,7 @@ import {
   X
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
-import { FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
+import { AVATAR_DATA_URI, FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
 import { formatStars, getReleaseAlertInfo, isStaleForBell, ottBadgeClass } from '@/lib/formatChat';
 import { generateAndShareCard } from '@/lib/shareCard';
 import CuratorChat from './CuratorChat';
@@ -1212,10 +1212,19 @@ export default function CineMateApp() {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              aria-label="Open settings"
-              className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border border-white/10 bg-surface text-zinc-300 hover:border-gold/40 hover:text-white"
+              aria-label="Open Taste Profile"
+              title="Taste Profile"
+              className="group relative inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gold/40 bg-surface p-0.5 shadow-sm transition hover:border-gold hover:shadow-[0_0_18px_rgba(230,184,79,0.28)]"
             >
-              <Settings className="h-5 w-5" />
+              {AVATAR_DATA_URI ? (
+                <img
+                  src={AVATAR_DATA_URI}
+                  alt="Taste Profile"
+                  className="h-full w-full rounded-[9px] object-cover transition duration-300 group-hover:scale-105"
+                />
+              ) : (
+                <Settings className="h-5 w-5 text-gold" />
+              )}
             </button>
           </div>
         </div>
