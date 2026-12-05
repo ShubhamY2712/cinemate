@@ -677,16 +677,19 @@ export default function CineMateApp() {
     });
   };
 
-  const renderPosterTile = (item: WatchlistItem, isParked = false) => {
+  const renderPosterTile = (item: WatchlistItem, isParked = false, idx = 0) => {
     const isWatched = item.status === 'Watched';
     const lockedParked = isParked && !unlockedPin;
     const ottCls = ottBadgeClass(item.ott);
     const relInfo = getReleaseAlertInfo(item, 'watchlist');
 
     return (
-      <article
+      <motion.article
         key={item.id}
-        className={`group relative overflow-hidden rounded-2xl border border-white/10 bg-[#0E111B] shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition duration-300 hover:-translate-y-1 hover:border-gold/55 hover:shadow-[0_22px_50px_rgba(0,0,0,0.75),0_0_26px_rgba(230,184,79,0.16)] ${
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, delay: Math.min(idx * 0.02, 0.2), ease: [0.22, 1, 0.36, 1] }}
+        className={`poster-sheen group relative overflow-hidden rounded-2xl border border-white/10 bg-[#0E111B] shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition duration-300 hover:-translate-y-1 hover:border-gold/55 hover:shadow-[0_22px_50px_rgba(0,0,0,0.75),0_0_26px_rgba(230,184,79,0.16)] ${
           lockedParked ? 'opacity-65 saturate-50' : ''
         }`}
       >
@@ -751,11 +754,11 @@ export default function CineMateApp() {
               onClick={() => handleMoveToWatchlist(item)}
               className="btn-gold-luxury flex min-h-[34px] w-full items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold"
             >
-              <ArrowUpRight className="h-3.5 w-3.5" /> Move to Watchlist
+              <ArrowUpRight className="h-3.5 w-3.5" /> Move to Cinephile
             </button>
           </div>
         )}
-      </article>
+      </motion.article>
     );
   };
 
@@ -988,8 +991,8 @@ export default function CineMateApp() {
   };
 
   const navItems: Array<{ id: PageTab; label: string; shortLabel: string; icon: any; count?: number }> = [
-    { id: 'watchlist', label: 'Watchlist', shortLabel: 'Watchlist', icon: Film, count: activePool.length },
-    { id: 'recommended', label: 'Recommended', shortLabel: 'Picks', icon: Sparkles, count: recommended.length },
+    { id: 'watchlist', label: 'Cinephile', shortLabel: 'Cinephile', icon: Film, count: activePool.length },
+    { id: 'recommended', label: 'Cinepicks', shortLabel: 'Cinepicks', icon: Sparkles, count: recommended.length },
     { id: 'cinebell', label: 'Cinebell', shortLabel: 'Cinebell', icon: Bell, count: totalBellCount },
     { id: 'chat', label: 'Chat', shortLabel: 'Chat', icon: MessageSquare }
   ];
@@ -1054,14 +1057,21 @@ export default function CineMateApp() {
                   type="button"
                   onClick={() => setActivePage(n.id)}
                   className={`relative inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
-                    on ? 'bg-gold text-obsidian' : 'text-zinc-300 hover:text-white'
+                    on ? 'text-obsidian' : 'text-zinc-300 hover:text-white'
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span>{n.label}</span>
+                  {on && (
+                    <motion.span
+                      layoutId="deskNavPill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="absolute inset-0 rounded-lg bg-gold shadow-[0_4px_16px_rgba(230,184,79,0.28)]"
+                    />
+                  )}
+                  <Icon className="relative z-10 h-4 w-4" />
+                  <span className="relative z-10">{n.label}</span>
                   {n.count !== undefined && (
                     <span
-                      className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
+                      className={`relative z-10 rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
                         on ? 'bg-obsidian/20 text-obsidian' : 'bg-white/10 text-zinc-300'
                       }`}
                     >
@@ -1106,28 +1116,50 @@ export default function CineMateApp() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-5xl px-3 pt-5 pb-28 sm:px-6 sm:py-7">
-        {/* ==================== PAGE 1: WATCHLIST ==================== */}
+        <AnimatePresence mode="wait">
+        {/* ==================== PAGE 1: CINEPHILE ==================== */}
         {activePage === 'watchlist' && (
-          <section aria-label="My Watchlist" className="space-y-6">
+          <motion.section
+            key="page-watchlist"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            aria-label="Cinephile Watchlist"
+            className="space-y-6"
+          >
             {/* Full-Bleed Cinematic Hero Stage (Apple TV+ / MUBI Style) */}
             {spotlight && (
               <div className="hero-stage relative min-h-[300px] overflow-hidden rounded-3xl sm:min-h-[330px]">
-                {/* Full-bleed widescreen backdrop */}
-                <div className="pointer-events-none absolute inset-0">
-                  <img
-                    referrerPolicy="no-referrer"
-                    src={spotlightMeta?.backdrop || spotlight.backdrop || spotlight.poster || FALLBACK_POSTER}
-                    alt=""
-                    className={`h-full w-full object-cover object-center transition duration-700 ${
-                      spotlightMeta?.backdrop || spotlight.backdrop ? 'opacity-60' : 'scale-105 opacity-35 blur-sm'
-                    }`}
-                  />
+                {/* Full-bleed widescreen backdrop with smooth crossfade + slow cinema drift */}
+                <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                  <AnimatePresence mode="wait">
+                    <motion.img
+                      key={spotlight.id}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: spotlightMeta?.backdrop || spotlight.backdrop ? 0.62 : 0.36 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.45, ease: 'easeOut' }}
+                      referrerPolicy="no-referrer"
+                      src={spotlightMeta?.backdrop || spotlight.backdrop || spotlight.poster || FALLBACK_POSTER}
+                      alt=""
+                      className={`hero-drift h-full w-full object-cover object-center ${
+                        spotlightMeta?.backdrop || spotlight.backdrop ? '' : 'blur-sm'
+                      }`}
+                    />
+                  </AnimatePresence>
                   <div className="absolute inset-0 bg-gradient-to-t from-[#090B12] via-[#090B12]/72 to-[#090B12]/25" />
                   <div className="absolute inset-0 bg-gradient-to-r from-[#090B12]/92 via-[#090B12]/55 to-transparent" />
                 </div>
 
                 <div className="relative z-10 flex min-h-[300px] flex-col justify-end p-5 sm:min-h-[330px] sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:p-7">
-                  <div className="min-w-0 max-w-2xl flex-1">
+                  <motion.div
+                    key={spotlight.id}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                    className="min-w-0 max-w-2xl flex-1"
+                  >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gold backdrop-blur-md">
                         <span className="h-1.5 w-1.5 rounded-full bg-gold" />
@@ -1191,7 +1223,7 @@ export default function CineMateApp() {
                         <Shuffle className="h-3.5 w-3.5" /> Shuffle
                       </button>
                     </div>
-                  </div>
+                  </motion.div>
                 </div>
               </div>
             )}
@@ -1291,13 +1323,20 @@ export default function CineMateApp() {
                       key={o}
                       type="button"
                       onClick={() => setOttFilter(o)}
-                      className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                      className={`relative shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
                         active
-                          ? 'border-gold/60 bg-gold text-obsidian shadow-sm'
+                          ? 'border-gold/60 text-obsidian'
                           : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-gold/35 hover:text-white'
                       }`}
                     >
-                      {o === 'All' ? 'All OTTs' : o}
+                      {active && (
+                        <motion.span
+                          layoutId="ottFilterPill"
+                          transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                          className="absolute inset-0 rounded-full bg-gold shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">{o === 'All' ? 'All OTTs' : o}</span>
                     </button>
                   );
                 })}
@@ -1355,21 +1394,37 @@ export default function CineMateApp() {
                     type="button"
                     onClick={() => changeViewMode('grid')}
                     aria-label="Poster grid view"
-                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                      viewMode === 'grid' ? 'bg-gold text-obsidian' : 'text-zinc-400 hover:text-white'
+                    className={`relative inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                      viewMode === 'grid' ? 'text-obsidian' : 'text-zinc-400 hover:text-white'
                     }`}
                   >
-                    <LayoutGrid className="h-3.5 w-3.5" /> Gallery
+                    {viewMode === 'grid' && (
+                      <motion.span
+                        layoutId="viewModePill"
+                        transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                        className="absolute inset-0 rounded-lg bg-gold"
+                      />
+                    )}
+                    <LayoutGrid className="relative z-10 h-3.5 w-3.5" />
+                    <span className="relative z-10">Gallery</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => changeViewMode('list')}
                     aria-label="Detailed list view"
-                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                      viewMode === 'list' ? 'bg-gold text-obsidian' : 'text-zinc-400 hover:text-white'
+                    className={`relative inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                      viewMode === 'list' ? 'text-obsidian' : 'text-zinc-400 hover:text-white'
                     }`}
                   >
-                    <List className="h-3.5 w-3.5" /> List
+                    {viewMode === 'list' && (
+                      <motion.span
+                        layoutId="viewModePill"
+                        transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                        className="absolute inset-0 rounded-lg bg-gold"
+                      />
+                    )}
+                    <List className="relative z-10 h-3.5 w-3.5" />
+                    <span className="relative z-10">List</span>
                   </button>
                 </div>
               </div>
@@ -1381,7 +1436,7 @@ export default function CineMateApp() {
                       : 'grid grid-cols-1 gap-4'
                   }
                 >
-                  {filteredMovies.map((item) => (viewMode === 'grid' ? renderPosterTile(item) : renderCard(item)))}
+                  {filteredMovies.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, false, idx) : renderCard(item)))}
                 </div>
               ) : (
                 <p className="rounded-2xl border border-white/10 bg-surface/50 p-6 text-center text-sm text-zinc-400">
@@ -1404,7 +1459,7 @@ export default function CineMateApp() {
                       : 'grid grid-cols-1 gap-4'
                   }
                 >
-                  {filteredSeries.map((item) => (viewMode === 'grid' ? renderPosterTile(item) : renderCard(item)))}
+                  {filteredSeries.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, false, idx) : renderCard(item)))}
                 </div>
               ) : (
                 <p className="rounded-2xl border border-white/10 bg-surface/50 p-6 text-center text-sm text-zinc-400">
@@ -1454,7 +1509,7 @@ export default function CineMateApp() {
                         }
                       >
                         {futureMovies.length ? (
-                          futureMovies.map((item) => (viewMode === 'grid' ? renderPosterTile(item, true) : renderCard(item, true)))
+                          futureMovies.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, true, idx) : renderCard(item, true)))
                         ) : (
                           <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
                             No movies in Cinelounge right now.
@@ -1476,7 +1531,7 @@ export default function CineMateApp() {
                         }
                       >
                         {futureSeries.length ? (
-                          futureSeries.map((item) => (viewMode === 'grid' ? renderPosterTile(item, true) : renderCard(item, true)))
+                          futureSeries.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, true, idx) : renderCard(item, true)))
                         ) : (
                           <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
                             No web series in Cinelounge right now.
@@ -1488,19 +1543,22 @@ export default function CineMateApp() {
                 )}
               </div>
             )}
-          </section>
+          </motion.section>
         )}
 
-        {/* ==================== PAGE 2: RECOMMENDED ==================== */}
+        {/* ==================== PAGE 2: CINEPICKS ==================== */}
         {activePage === 'recommended' && (
-          <section aria-label="Recommended Picks" className="space-y-5">
+          <motion.section
+            key="page-recommended"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            aria-label="Cinepicks"
+            className="space-y-5"
+          >
             <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 sm:p-5">
-              <div>
-                <h2 className="font-display text-xl font-bold text-white">Recommended Approval Inbox</h2>
-                <p className="text-xs text-zinc-400">
-                  Powered by live TMDB India OTT discovery + Gemini Curator every 2 days.
-                </p>
-              </div>
+              <h2 className="font-display text-xl font-bold text-white">Cinepicks</h2>
               <button
                 type="button"
                 disabled={discoverBusy}
@@ -1649,12 +1707,20 @@ export default function CineMateApp() {
                 </p>
               </div>
             )}
-          </section>
+          </motion.section>
         )}
 
         {/* ==================== PAGE 3: CINEBELL ==================== */}
         {activePage === 'cinebell' && (
-          <section aria-label="Cinebell Alerts" className="space-y-6">
+          <motion.section
+            key="page-cinebell"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            aria-label="Cinebell Alerts"
+            className="space-y-6"
+          >
             <div className="glass-card relative z-20 flex items-center justify-between gap-3 rounded-2xl p-4 sm:p-5">
               <div>
                 <h2 className="font-display text-xl font-bold text-white">Cinebell Radar</h2>
@@ -1676,7 +1742,7 @@ export default function CineMateApp() {
                 >
                   {pushEnabled ? <BellRing className="h-4.5 w-4.5" /> : <BellOff className="h-4.5 w-4.5" />}
                   {pushEnabled && (
-                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#0B0D14]" />
+                    <span className="live-pulse absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#0B0D14]" />
                   )}
                 </button>
                 <AnimatePresence>
@@ -1876,7 +1942,7 @@ export default function CineMateApp() {
                       </div>
                     </div>
                     {info && (
-                      <span className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold ${info.tone}`}>{info.badge}</span>
+                      <span className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold ${info.tone} ${info.badge === 'Streaming Now' ? 'live-pulse' : ''}`}>{info.badge}</span>
                     )}
                   </div>
                 ))
@@ -1910,11 +1976,18 @@ export default function CineMateApp() {
                 ))}
               </div>
             )}
-          </section>
+          </motion.section>
         )}
 
         {/* ==================== PAGE 4: CHAT ✨ ==================== */}
         {activePage === 'chat' && (
+          <motion.div
+            key="page-chat"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          >
           <CuratorChat
             chatHistory={chatHistory}
             watchlist={watchlist}
@@ -1949,7 +2022,9 @@ export default function CineMateApp() {
             onOpenTrailer={(t) => setTrailerState(t)}
             showToast={showToast}
           />
+          </motion.div>
         )}
+        </AnimatePresence>
       </main>
 
       {/* Frosted-Glass Mobile Bottom Tab Bar (Lucide Icons + Framer Motion Sliding Pill) */}
