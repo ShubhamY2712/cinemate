@@ -947,19 +947,19 @@ export default function CineMateApp() {
                   type="button"
                   onClick={() => setExpandedReviewId((prev) => (prev === item.id ? null : item.id))}
                   title="Tap to view your written review"
-                  className={`mt-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold tabular-nums transition active:scale-95 ${
+                  className={`mt-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold tabular-nums transition duration-200 active:scale-95 ${
                     expandedReviewId === item.id
-                      ? 'text-gold drop-shadow-[0_0_10px_rgba(212,175,55,0.45)]'
-                      : 'text-gold/90 hover:text-gold'
+                      ? 'text-gold drop-shadow-[0_0_10px_rgba(212,175,55,0.55)]'
+                      : 'text-gold/90 hover:text-gold hover:drop-shadow-[0_0_8px_rgba(212,175,55,0.55)]'
                   }`}
                 >
                   <span className="tracking-tight">{formatStars(item.rating)}</span>
-                  <span className="text-[#f3df9e]">{item.rating}</span>
+                  <span className="text-[#f3df9e]">{Number(item.rating).toFixed(1)}</span>
                 </button>
               ) : (
-                <div className="mt-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold tabular-nums text-gold/95">
+                <div className="mt-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold tabular-nums text-gold/90 transition duration-200 hover:text-gold hover:drop-shadow-[0_0_8px_rgba(212,175,55,0.55)]">
                   <span className="tracking-tight">{formatStars(item.rating)}</span>
-                  <span className="text-[#f3df9e]">{item.rating}</span>
+                  <span className="text-[#f3df9e]">{Number(item.rating).toFixed(1)}</span>
                 </div>
               )
             ) : null}
@@ -992,17 +992,19 @@ export default function CineMateApp() {
                       type="button"
                       onClick={() => setExpandedReviewId((prev) => (prev === item.id ? null : item.id))}
                       title="Tap to view your written review"
-                      className={`mt-1.5 inline-flex items-center justify-center gap-1 text-xs font-bold tabular-nums transition active:scale-95 ${
-                        expandedReviewId === item.id ? 'text-gold' : 'text-gold/90 hover:text-gold'
+                      className={`mt-1.5 inline-flex items-center justify-center gap-1 text-xs font-bold tabular-nums transition duration-200 active:scale-95 ${
+                        expandedReviewId === item.id
+                          ? 'text-gold drop-shadow-[0_0_10px_rgba(212,175,55,0.55)]'
+                          : 'text-gold/90 hover:text-gold hover:drop-shadow-[0_0_8px_rgba(212,175,55,0.55)]'
                       }`}
                     >
                       <span>★</span>
-                      <span className="text-[#f3df9e]">{item.rating}</span>
+                      <span className="text-[#f3df9e]">{Number(item.rating).toFixed(1)}</span>
                     </button>
                   ) : (
-                    <div className="mt-1.5 inline-flex items-center justify-center gap-1 text-xs font-bold tabular-nums text-gold/95">
+                    <div className="mt-1.5 inline-flex items-center justify-center gap-1 text-xs font-bold tabular-nums text-gold/90 transition duration-200 hover:text-gold hover:drop-shadow-[0_0_8px_rgba(212,175,55,0.55)]">
                       <span>★</span>
-                      <span className="text-[#f3df9e]">{item.rating}</span>
+                      <span className="text-[#f3df9e]">{Number(item.rating).toFixed(1)}</span>
                     </div>
                   )
                 ) : null}
