@@ -201,6 +201,81 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, recommended: state.recommended });
     }
 
+    if (action === 'markWatchedFromChat') {
+      const rec = body.item || {};
+      const rating = Math.max(1, Math.min(5, Math.round(Number(body.rating || 5) * 2) / 2));
+      const cleanTitle = String(rec.title || '').trim();
+      if (!cleanTitle) return NextResponse.json({ ok: false, error: 'Missing title' }, { status: 400 });
+      const now = new Date().toISOString();
+      const watchedAt = now.slice(0, 10);
+      const existing = state.watchlist.find(
+        (x: any) => String(x.title || '').trim().toLowerCase() === cleanTitle.toLowerCase()
+      );
+      if (existing) {
+        existing.status = 'Watched';
+        existing.rating = rating;
+        existing.watchedAt = existing.watchedAt || watchedAt;
+        existing.updatedAt = now;
+      } else {
+        state.watchlist.push({
+          id: rec.id || 'chat_w_' + Math.random().toString(36).slice(2, 10),
+          type: rec.type || 'movie',
+          section: 'active',
+          title: cleanTitle,
+          year: String(rec.year || ''),
+          ott: rec.ott || 'Check OTT',
+          ottTag: rec.ottTag || 'Included',
+          runtime: rec.runtime || '',
+          genres: Array.isArray(rec.genres) ? rec.genres : [],
+          language: rec.language || 'English',
+          mood: Array.isArray(rec.mood) ? rec.mood : rec.mood ? [rec.mood] : [],
+          hook: rec.summary || rec.hook || '',
+          poster: rec.poster || '',
+          backdrop: rec.backdrop || '',
+          trailerKey: rec.trailerKey || '',
+          url: rec.url || '',
+          status: 'Watched',
+          rating,
+          watchedAt,
+          addedAt: now,
+          progressNote: '',
+          dropReason: '',
+          parts: []
+        });
+      }
+      await saveState(redis, state);
+      return NextResponse.json({ ok: true, watchlist: state.watchlist });
+    }
+
+    if (action === 'toggleFavourite') {
+      const title = String(body.title || '').trim();
+      const year = String(body.year || '').trim();
+      if (!title) return NextResponse.json({ ok: false, error: 'Missing title' }, { status: 400 });
+      const baseLow = title.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+      const label = year && !/\(\d{4}\)/.test(title) ? `${title} (${year})` : title;
+      const list = Array.isArray(state.profileMemory?.watchedAndLoved) ? [...state.profileMemory.watchedAndLoved] : [];
+      const idx = list.findIndex(
+        (x: string) => String(x || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === baseLow
+      );
+      let isFavourite = false;
+      if (idx >= 0) {
+        list.splice(idx, 1);
+        isFavourite = false;
+      } else {
+        list.push(label);
+        isFavourite = true;
+      }
+      state.profileMemory = {
+        watchedAndLoved: list,
+        watchedRatings: state.profileMemory?.watchedRatings || {},
+        extraGenres: state.profileMemory?.extraGenres || [],
+        extraMoods: state.profileMemory?.extraMoods || [],
+        tasteNotes: state.profileMemory?.tasteNotes || ''
+      };
+      await saveState(redis, state);
+      return NextResponse.json({ ok: true, isFavourite, profileMemory: state.profileMemory });
+    }
+
     if (action === 'updateProfile') {
       const pm = body.profileMemory || {};
       state.profileMemory = {

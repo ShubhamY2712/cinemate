@@ -741,18 +741,28 @@ export default function CineMateApp() {
     });
   };
 
-  const handleRateFromChat = (title: string, rating: number) => {
-    const item = watchlist.find((w) => String(w.title || '').toLowerCase() === title.toLowerCase());
-    if (!item) return;
+  const handleMarkWatchedFromChat = (rec: RecommendedItem, rating: number) => {
     requireUnlock(async (pin) => {
-      const watchedAt = item.watchedAt || new Date().toISOString().slice(0, 10);
-      const next = watchlist.map((x) =>
-        x.id === item.id ? { ...x, status: 'Watched' as const, rating, watchedAt } : x
-      );
-      setWatchlist(next);
-      persistCache(next, recommended);
-      await apiPost({ action: 'updateStatus', id: item.id, status: 'Watched', rating, watchedAt }, pin);
-      showToast(`Rated ${item.title} ★ ${rating} in Watched Vault!`);
+      const res = await apiPost({ action: 'markWatchedFromChat', item: rec, rating }, pin);
+      if (res?.ok && Array.isArray(res.watchlist)) {
+        setWatchlist(res.watchlist);
+        persistCache(res.watchlist, recommended);
+        showToast(`Saved "${rec.title}" (★ ${rating.toFixed(1)}) to Watched Vault!`);
+      }
+    });
+  };
+
+  const handleToggleFavouriteFromChat = (rec: RecommendedItem) => {
+    requireUnlock(async (pin) => {
+      const res = await apiPost({ action: 'toggleFavourite', title: rec.title, year: rec.year || '' }, pin);
+      if (res?.ok && res.profileMemory) {
+        setProfileMemory(res.profileMemory);
+        showToast(
+          res.isFavourite
+            ? `Added "${rec.title}" to Favourites!`
+            : `Removed "${rec.title}" from Favourites.`
+        );
+      }
     });
   };
 
@@ -2576,6 +2586,7 @@ export default function CineMateApp() {
           <CuratorChat
             chatHistory={chatHistory}
             watchlist={watchlist}
+            profileMemory={profileMemory}
             pendingPrompt={pendingChatPrompt}
             onClearPendingPrompt={() => setPendingChatPrompt('')}
             sharedIncoming={sharedIncoming}
@@ -2603,7 +2614,8 @@ export default function CineMateApp() {
             }}
             onClearChat={handleClearChat}
             onAddRec={handleApproveRec}
-            onRateTitle={handleRateFromChat}
+            onMarkWatched={handleMarkWatchedFromChat}
+            onToggleFavourite={handleToggleFavouriteFromChat}
             onOpenTrailer={(t) => setTrailerState(t)}
             showToast={showToast}
           />

@@ -26,26 +26,13 @@ function formatInlineMarkdown(escaped: string): string {
 function getFieldTheme(label: string) {
   const l = label.toLowerCase();
   if (l.includes('verdict')) return { kind: 'verdict' as const };
-  if (l.includes('plot') || l.includes('summary') || l.includes('synopsis')) return { kind: 'plot' as const };
+  if (l.includes('plot') || l.includes('summary') || l.includes('synopsis') || l.includes('storyline')) {
+    return { kind: 'plot' as const };
+  }
   if (l.includes('where to watch') || l.includes('ott') || l.includes('platform') || l.includes('stream')) {
-    return { kind: 'badge' as const, pill: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300', val: 'text-emerald-100 font-medium' };
+    return { kind: 'badge' as const, pill: 'border-gold/35 bg-gold/10 text-gold', val: 'text-white font-medium' };
   }
-  if (l.includes('genre') || l.includes('mood')) {
-    return { kind: 'badge' as const, pill: 'border-amber-400/35 bg-amber-400/15 text-amber-200', val: 'text-zinc-200' };
-  }
-  if (l.includes('language') || l.includes('audio') || l.includes('dub')) {
-    return { kind: 'badge' as const, pill: 'border-sky-400/35 bg-sky-400/15 text-sky-300', val: 'text-zinc-200' };
-  }
-  if (l.includes('runtime') || l.includes('season') || l.includes('episode')) {
-    return { kind: 'badge' as const, pill: 'border-violet-400/35 bg-violet-400/15 text-violet-300', val: 'text-zinc-200' };
-  }
-  if (l.includes('binge') || l.includes('pacing')) {
-    return { kind: 'badge' as const, pill: 'border-cyan-400/35 bg-cyan-400/15 text-cyan-300', val: 'text-zinc-200' };
-  }
-  if (l.includes('watch order') || l.includes('sequel') || l.includes('franchise')) {
-    return { kind: 'badge' as const, pill: 'border-indigo-400/35 bg-indigo-400/15 text-indigo-300', val: 'text-zinc-200' };
-  }
-  return { kind: 'badge' as const, pill: 'border-gold/30 bg-gold/10 text-gold', val: 'text-zinc-200' };
+  return { kind: 'badge' as const, pill: 'border-white/12 bg-white/[0.04] text-zinc-300', val: 'text-zinc-200' };
 }
 
 export function formatChatReplyHtml(rawText: string): string {

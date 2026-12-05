@@ -1071,7 +1071,7 @@ export function SettingsModal({
               <div>
                 <div className="mb-2.5 flex items-center justify-between">
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-gold/90">
-                    Watched &amp; Loved
+                    Favourites
                   </p>
                   {lovedTitles.length > 0 && (
                     <span className="text-[11px] font-medium text-zinc-500 tabular-nums">

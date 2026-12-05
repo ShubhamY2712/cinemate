@@ -1,13 +1,25 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Paperclip, Send, Trash2, Play, ExternalLink, Plus, Clock, Sparkles, Check, Lock ,
-  X
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  Paperclip,
+  Send,
+  Trash2,
+  Play,
+  Sparkles,
+  Check,
+  Lock,
+  X,
+  BookmarkPlus,
+  BookmarkCheck,
+  Eye,
+  Heart,
+  Star
 } from 'lucide-react';
-import type { ChatMessage, RecommendedItem, WatchlistItem } from '@/lib/types';
+import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { FALLBACK_POSTER } from '@/lib/seed';
-import { formatChatReplyHtml } from '@/lib/formatChat';
+import { formatChatReplyHtml, ottBadgeClass } from '@/lib/formatChat';
 
 interface PendingMedia {
   name: string;
@@ -61,12 +73,14 @@ async function compressMediaFile(file: File): Promise<PendingMedia> {
 export default function CuratorChat({
   chatHistory,
   watchlist,
+  profileMemory,
   pendingPrompt,
   onClearPendingPrompt,
   onChatSuccess,
   onClearChat,
   onAddRec,
-  onRateTitle,
+  onMarkWatched,
+  onToggleFavourite,
   onOpenTrailer,
   showToast,
   sharedIncoming,
@@ -77,12 +91,14 @@ export default function CuratorChat({
 }: {
   chatHistory: ChatMessage[];
   watchlist: WatchlistItem[];
+  profileMemory: ProfileMemory;
   pendingPrompt: string;
   onClearPendingPrompt: () => void;
   onChatSuccess: (data: any, userText: string) => void;
   onClearChat: () => void;
   onAddRec: (rec: RecommendedItem, section: 'active' | 'future') => void;
-  onRateTitle: (title: string, rating: number) => void;
+  onMarkWatched: (rec: RecommendedItem, rating: number) => void;
+  onToggleFavourite: (rec: RecommendedItem) => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
   showToast: (msg: string) => void;
   sharedIncoming?: { text?: string; files?: File[] } | null;
@@ -93,6 +109,7 @@ export default function CuratorChat({
 }) {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [ratingPickerKey, setRatingPickerKey] = useState<string | null>(null);
   const [mediaList, setMediaList] = useState<PendingMedia[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -299,7 +316,7 @@ export default function CuratorChat({
                 What are we watching tonight?
               </h3>
               <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-zinc-400 sm:text-sm">
-                Ask for tailored India OTT picks, drop 1–5 Reel screenshots, or log what you watched &amp; loved.
+                Ask for tailored India OTT picks, drop 1–5 Reel screenshots, or save your favourites.
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-2">
                 {starterPrompts.map(([label, prompt]) => (
@@ -347,110 +364,255 @@ export default function CuratorChat({
                   )}
                 </div>
 
-                <div
-                  className="space-y-3"
-                  dangerouslySetInnerHTML={{ __html: formatChatReplyHtml(m.text) }}
-                />
-
-                {(m.recommendations || []).map((r) => {
-                  const matchedWl = watchlist.find(
-                    (w) => String(w.title || '').toLowerCase() === String(r.title || '').toLowerCase()
-                  );
-                  const isSaved = Boolean(r.alreadyWatched || matchedWl);
-                  const curRating = matchedWl?.rating ? Number(matchedWl.rating) : 5;
-                  return (
+                {(() => {
+                  const hasRecs = Array.isArray(m.recommendations) && m.recommendations.length > 0;
+                  let displayText = m.text || '';
+                  if (hasRecs && /\*\*(?:Storyline|Genres & Mood|Where to Watch|CineMate Verdict)/i.test(displayText)) {
+                    const firstHeadingIdx = displayText.search(/^\s*(?:[-*•]\s*)?\*\*[^*]+\*\*\s*(?:—|–|-)/m);
+                    displayText = firstHeadingIdx > 0 ? displayText.slice(0, firstHeadingIdx).trim() : '';
+                  }
+                  return displayText ? (
                     <div
-                      key={r.id || r.title}
-                      className="mt-4 flex flex-col gap-3.5 rounded-2xl border border-white/10 bg-[#0D101A]/90 p-3.5 transition hover:border-gold/35 sm:flex-row sm:items-center sm:justify-between sm:p-4"
-                    >
-                      <div className="flex items-start gap-3.5">
-                        <div className="poster-sheen aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-obsidian shadow-md sm:w-18">
-                          <img
-                            referrerPolicy="no-referrer"
-                            src={r.poster || FALLBACK_POSTER}
-                            onError={(e) => {
-                              e.currentTarget.src = FALLBACK_POSTER;
-                            }}
-                            alt={r.title}
-                            className="h-full w-full object-cover object-top"
-                          />
-                        </div>
-                        <div className="min-w-0 space-y-1">
-                          <p className="font-display text-[15px] font-bold leading-snug text-white">
-                            {r.title}{' '}
-                            {r.year && <span className="font-sans text-xs font-semibold text-gold/90">({r.year})</span>}
-                          </p>
-                          <p className="text-xs text-zinc-400">
-                            {r.ott || 'Check OTT'} • {r.language || 'English'} {r.runtime ? `• ${r.runtime}` : ''}
-                          </p>
-                          {r.summary && <p className="text-xs leading-relaxed text-zinc-300/95">{r.summary}</p>}
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap gap-2">
-                        {isSaved ? (
-                          <>
-                            <span className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300">
-                              <Check className="h-3.5 w-3.5" />
-                              {matchedWl?.status === 'Watched' || r.alreadyWatched ? 'Watched & Loved' : 'In Cinephile'}
-                            </span>
-                            <select
-                              value={curRating}
-                              onChange={(e) => onRateTitle(r.title, Number(e.target.value))}
-                              className="min-h-[36px] cursor-pointer rounded-xl border border-gold/35 bg-obsidian px-2.5 py-1.5 text-xs font-semibold text-gold"
-                            >
-                              {[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((v) => (
-                                <option key={v} value={v}>
-                                  Rate: {v} ★
-                                </option>
-                              ))}
-                            </select>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => onAddRec(r, 'active')}
-                              className="btn-gold-luxury inline-flex min-h-[36px] items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-bold"
-                            >
-                              <Plus className="h-3.5 w-3.5" /> Cinephile
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onAddRec(r, 'future')}
-                              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-gold/30 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-gold/15"
-                            >
-                              <Clock className="h-3.5 w-3.5" /> Cinelounge
-                            </button>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenTrailer({
-                              title: r.title,
-                              year: r.year,
-                              type: r.type,
-                              key: r.trailerKey
-                            })
-                          }
-                          className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-gold/40"
+                      className="space-y-2.5 text-[13.5px] leading-relaxed text-zinc-200/95"
+                      dangerouslySetInnerHTML={{ __html: formatChatReplyHtml(displayText) }}
+                    />
+                  ) : null;
+                })()}
+
+                {(m.recommendations || []).length > 0 && (
+                  <div className="mt-4 space-y-4">
+                    {(m.recommendations || []).map((r, rIdx) => {
+                      const normTitle = String(r.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+                      const matchedWl = watchlist.find(
+                        (w) => String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === normTitle
+                      );
+                      const inCinephile = Boolean(matchedWl && matchedWl.status !== 'Watched');
+                      const isWatched = Boolean(matchedWl && matchedWl.status === 'Watched');
+                      const isFavourite = (profileMemory?.watchedAndLoved || []).some(
+                        (f) => String(f || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === normTitle
+                      );
+                      const cardKey = `${idx}_${r.id || r.title}_${rIdx}`;
+                      const pickerOpen = ratingPickerKey === cardKey;
+                      const ottCls = ottBadgeClass(r.ott || '');
+                      const formatLabel = r.type === 'series' ? 'Web Series' : 'Movie';
+                      const genresList = (r.genres || []).filter((g) => g && g !== 'Watched & Loved').slice(0, 3);
+                      const moodsList = (Array.isArray(r.mood) ? r.mood : r.mood ? [String(r.mood)] : []).filter(Boolean).slice(0, 2);
+
+                      return (
+                        <motion.article
+                          key={cardKey}
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.28, delay: Math.min(rIdx * 0.05, 0.2), ease: [0.22, 1, 0.36, 1] }}
+                          className="group relative overflow-hidden rounded-3xl border border-gold/25 bg-gradient-to-br from-[#0e1513] via-[#0c0e14] to-[#11100d] shadow-[0_18px_46px_rgba(0,0,0,0.55)] ring-1 ring-inset ring-white/[0.04] transition duration-300 hover:border-gold/45"
                         >
-                          <Play className="h-3 w-3 fill-current" /> Trailer
-                        </button>
-                        {r.url && (
-                          <a
-                            href={r.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-gold/40"
-                          >
-                            OTT <ExternalLink className="h-3 w-3" />
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                          {(r.backdrop || r.poster) && (
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={r.backdrop || r.poster}
+                              alt=""
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.09] blur-2xl saturate-125"
+                            />
+                          )}
+                          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
+
+                          <div className="relative z-10 p-4 sm:flex sm:items-start sm:gap-5 sm:p-5">
+                            {/* Desktop Poster */}
+                            <div className="hidden w-28 shrink-0 sm:block">
+                              <div className="poster-sheen aspect-[2/3] w-28 overflow-hidden rounded-2xl border border-gold/30 bg-obsidian shadow-[0_12px_28px_rgba(0,0,0,0.65)]">
+                                <img
+                                  referrerPolicy="no-referrer"
+                                  src={r.poster || FALLBACK_POSTER}
+                                  onError={(e) => {
+                                    e.currentTarget.src = FALLBACK_POSTER;
+                                  }}
+                                  alt={r.title}
+                                  className="h-full w-full object-cover object-top"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Unified Editorial Body */}
+                            <div className="flex min-w-0 flex-1 flex-col gap-3">
+                              <div className="flex items-start gap-3.5 sm:block">
+                                <div className="aspect-[2/3] w-18 shrink-0 overflow-hidden rounded-xl border border-gold/30 bg-obsidian shadow-md sm:hidden">
+                                  <img
+                                    referrerPolicy="no-referrer"
+                                    src={r.poster || FALLBACK_POSTER}
+                                    onError={(e) => {
+                                      e.currentTarget.src = FALLBACK_POSTER;
+                                    }}
+                                    alt={r.title}
+                                    className="h-full w-full object-cover object-top"
+                                  />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <h4 className="font-display text-lg font-bold leading-snug tracking-tight text-white sm:text-xl">
+                                    {r.title}{' '}
+                                    {r.year && (
+                                      <span className="text-sm font-normal tabular-nums text-gold/90 sm:text-base">
+                                        ({r.year})
+                                      </span>
+                                    )}
+                                  </h4>
+                                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottCls}`}>
+                                      {r.ott || 'Check OTT'}
+                                      {r.ottTag ? ` • ${r.ottTag}` : ''}
+                                    </span>
+                                    <span className="text-xs font-medium text-zinc-400 tabular-nums">
+                                      {formatLabel}
+                                      {r.runtime ? ` • ${r.runtime}` : ''}
+                                      {r.language ? ` • ${r.language}` : ''}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Full Uncut Storyline */}
+                              {r.summary && (
+                                <p className="text-[13.5px] leading-relaxed text-zinc-200/95">
+                                  {r.summary}
+                                </p>
+                              )}
+
+                              {/* Refined Champagne & Monochrome Pills */}
+                              {(genresList.length > 0 || moodsList.length > 0) && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {genresList.map((g) => (
+                                    <span
+                                      key={g}
+                                      className="rounded-full border border-gold/25 bg-gold/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-[#ebd594]"
+                                    >
+                                      {g}
+                                    </span>
+                                  ))}
+                                  {moodsList.map((mood) => (
+                                    <span
+                                      key={mood}
+                                      className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300"
+                                    >
+                                      {mood}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+
+                              {/* Editorial Left-Gold-Accented CineMate Verdict */}
+                              {r.finalBossReason && (
+                                <div className="rounded-xl border border-white/[0.06] bg-black/25 px-3.5 py-2.5">
+                                  <p className="border-l-2 border-gold/60 pl-2.5 text-xs leading-relaxed text-zinc-300">
+                                    <span className="font-semibold text-gold">CineMate Verdict — </span>
+                                    {r.finalBossReason}
+                                  </p>
+                                </div>
+                              )}
+
+                              {/* 4-Icon Luxury Action Dock (OTT removed; Rating picker ONLY on Eye tap) */}
+                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                <button
+                                  type="button"
+                                  disabled={inCinephile}
+                                  onClick={() => onAddRec(r, 'active')}
+                                  title={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
+                                  aria-label={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
+                                  className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
+                                    inCinephile
+                                      ? 'border border-gold/50 bg-gold/18 text-gold'
+                                      : 'btn-gold-luxury shadow-[0_6px_18px_rgba(212,175,55,0.22)]'
+                                  }`}
+                                >
+                                  {inCinephile ? (
+                                    <BookmarkCheck className="h-4 w-4" />
+                                  ) : (
+                                    <BookmarkPlus className="h-4 w-4" />
+                                  )}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenTrailer({
+                                      title: r.title,
+                                      year: r.year,
+                                      type: r.type,
+                                      key: r.trailerKey
+                                    })
+                                  }
+                                  title="Watch Trailer"
+                                  aria-label="Watch Trailer"
+                                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gold/30 bg-white/[0.03] text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-95"
+                                >
+                                  <Play className="h-4 w-4 fill-current" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setRatingPickerKey((prev) => (prev === cardKey ? null : cardKey))}
+                                  title={isWatched ? `Watched (★ ${Number(matchedWl?.rating || 0).toFixed(1)}) — tap to update rating` : 'Mark as Watched'}
+                                  aria-label="Mark as Watched"
+                                  className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition active:scale-95 ${
+                                    isWatched || pickerOpen
+                                      ? 'border-emerald-400/55 bg-emerald-500/18 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.2)]'
+                                      : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:border-emerald-400/45 hover:text-emerald-300'
+                                  }`}
+                                >
+                                  <Eye className="h-4 w-4" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleFavourite(r)}
+                                  title={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
+                                  aria-label={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
+                                  className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition active:scale-95 ${
+                                    isFavourite
+                                      ? 'border-rose-400/55 bg-rose-500/18 text-rose-400 shadow-[0_0_16px_rgba(244,63,94,0.22)]'
+                                      : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:border-rose-400/45 hover:text-rose-300'
+                                  }`}
+                                >
+                                  <Heart className={`h-4 w-4 ${isFavourite ? 'fill-current' : ''}`} />
+                                </button>
+
+                                <AnimatePresence>
+                                  {pickerOpen && (
+                                    <motion.div
+                                      initial={{ opacity: 0, x: -6, scale: 0.96 }}
+                                      animate={{ opacity: 1, x: 0, scale: 1 }}
+                                      exit={{ opacity: 0, x: -6, scale: 0.96 }}
+                                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                                      className="flex flex-wrap items-center gap-1 rounded-xl border border-gold/35 bg-black/65 px-2.5 py-1.5 backdrop-blur-md"
+                                    >
+                                      <Star className="mr-0.5 h-3.5 w-3.5 fill-gold text-gold" />
+                                      {[1, 2, 3, 3.5, 4, 4.5, 5].map((val) => (
+                                        <button
+                                          key={val}
+                                          type="button"
+                                          onClick={() => {
+                                            onMarkWatched(r, val);
+                                            setRatingPickerKey(null);
+                                          }}
+                                          className={`rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums transition active:scale-95 ${
+                                            isWatched && Number(matchedWl?.rating) === val
+                                              ? 'bg-gold text-obsidian'
+                                              : 'text-gold/90 hover:bg-gold/20 hover:text-gold'
+                                          }`}
+                                        >
+                                          {val.toFixed(1)}
+                                        </button>
+                                      ))}
+                                    </motion.div>
+                                  )}
+                                </AnimatePresence>
+                              </div>
+                            </div>
+                          </div>
+                        </motion.article>
+                      );
+                    })}
+                  </div>
+                )}
               </motion.div>
             )
           )}
