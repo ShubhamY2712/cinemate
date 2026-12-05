@@ -1,4 +1,4 @@
-import { getRedis, loadState, saveState, syncWatchlistAndHealPosters } from './_lib/curator.js';
+import { getRedis, loadState, saveState, syncWatchlistAndHealPosters, fetchTmdbIndiaInfo } from './_lib/curator.js';
 import { runDiscoveryTask } from './discover.js';
 
 export default async function handler(req, res) {
@@ -7,6 +7,10 @@ export default async function handler(req, res) {
     const redis = getRedis();
 
     if (req.method === 'GET') {
+      if (req.query && req.query.action === 'details' && req.query.title) {
+        const info = await fetchTmdbIndiaInfo(String(req.query.title), String(req.query.year || ''), String(req.query.type || 'auto'));
+        return res.status(200).json({ ok: true, details: info });
+      }
       const state = await loadState(redis);
       const { mutated } = await syncWatchlistAndHealPosters(state);
       if (mutated) await saveState(redis, state);
