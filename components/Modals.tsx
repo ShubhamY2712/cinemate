@@ -151,18 +151,23 @@ export function DetailDrawer({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-md sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/82 backdrop-blur-md sm:items-center sm:p-4"
         >
           <motion.div
-            initial={{ y: 40, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 40, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+            initial={{ y: 36, opacity: 0, scale: 0.98 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: 28, opacity: 0, scale: 0.98 }}
+            transition={{ type: 'spring', stiffness: 340, damping: 32 }}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-gold/25 bg-elevated shadow-2xl sm:rounded-3xl"
+            className="relative max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-gold/30 bg-gradient-to-b from-[#0d1412] via-[#0c0d11] to-[#0a0b0f] shadow-[0_30px_80px_rgba(0,0,0,0.85)] ring-1 ring-inset ring-white/[0.05] sm:rounded-3xl"
           >
-            <div className="relative aspect-[16/9] min-h-[225px] max-h-[330px] w-full overflow-hidden bg-obsidian">
+            {/* Top champagne-gold hairline */}
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-gold/65 to-transparent" />
+
+            {/* Uncropped 16:9 Widescreen Backdrop Header (exact overlay layout preserved) */}
+            <div className="relative aspect-[16/9] min-h-[230px] max-h-[330px] w-full overflow-hidden bg-obsidian">
               {(() => {
                 const hasDetailBackdrop = Boolean(live?.backdrop || item.backdrop);
                 return (
@@ -178,64 +183,106 @@ export function DetailDrawer({
                   />
                 );
               })()}
-              <div className="absolute inset-0 bg-gradient-to-t from-elevated via-elevated/45 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0c0d11] via-[#0c0d11]/45 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#0c0d11]/65 via-transparent to-transparent" />
+
               <button
                 onClick={onClose}
                 aria-label="Close details"
-                className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-obsidian/80 text-white hover:border-gold"
+                className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/65 text-zinc-100 backdrop-blur-md transition hover:border-gold/60 hover:text-gold active:scale-95"
               >
                 <X className="h-5 w-5" />
               </button>
+
               <div className="absolute bottom-4 left-5 right-5 flex items-end gap-4">
                 <img
                   referrerPolicy="no-referrer"
                   src={item.poster || live?.poster || FALLBACK_POSTER}
                   alt={item.title}
-                  className="h-28 w-20 shrink-0 rounded-xl border border-gold/30 bg-obsidian object-cover shadow-xl"
+                  className="h-28 w-20 shrink-0 rounded-xl border border-gold/40 bg-obsidian object-cover object-top shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-white/10"
                 />
-                <div className="min-w-0">
-                  <span className="inline-block rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold">
-                    {item.type === 'series' ? 'Web Series' : 'Movie'}
-                  </span>
-                  <h3 className="mt-1 font-display text-xl font-bold text-white sm:text-2xl">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center rounded-full border border-gold/40 bg-black/55 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-gold backdrop-blur-md">
+                      {item.type === 'series' ? 'Web Series' : 'Movie'}
+                    </span>
+                    {(item.ott || live?.ott) && (
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-md ${ottBadgeClass(
+                          item.ott || live?.ott || ''
+                        )}`}
+                      >
+                        {item.ott || live?.ott}
+                      </span>
+                    )}
+                    {live?.voteAverage && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/55 px-2 py-0.5 text-[11px] font-bold tabular-nums text-amber-300 backdrop-blur-md">
+                        ★ {live.voteAverage}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-1.5 font-display text-xl font-bold leading-tight tracking-tight text-white drop-shadow-md sm:text-2xl">
                     {item.title}{' '}
-                    {item.year && <span className="text-base font-normal text-gold">({item.year})</span>}
+                    {item.year && <span className="text-base font-normal text-gold/90 sm:text-lg">({item.year})</span>}
                   </h3>
-                  <p className="mt-0.5 text-xs text-zinc-300">
-                    {live?.voteAverage ? `TMDB ★ ${live.voteAverage} • ` : ''}
-                    {item.ott || live?.ott || 'Check OTT'} • {item.runtime || live?.runtime || 'TBA'} •{' '}
-                    {item.language || 'English'}
+                  <p className="mt-1 text-xs font-medium text-zinc-300/95">
+                    {item.runtime || live?.runtime || 'TBA'} • {item.language || 'English'}
+                    {Number(item.rating) > 0 ? ` • Your Rating ★ ${Number(item.rating).toFixed(1)}` : ''}
                   </p>
                 </div>
               </div>
             </div>
-            <div className="space-y-4 p-5 sm:p-6">
-              <p className="text-sm leading-relaxed text-zinc-200">
-                {item.hook || item.summary || live?.overview || ''}
-              </p>
+
+            {/* Editorial Content Body */}
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.28, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-5 p-5 sm:p-6"
+            >
+              {(item.hook || item.summary || live?.overview) && (
+                <p className="text-[14px] leading-relaxed text-zinc-200/95">
+                  {item.hook || item.summary || live?.overview || ''}
+                </p>
+              )}
+
               {live?.cast && live.cast.length > 0 && (
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Top Cast</p>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-300">{live.cast.join(' • ')}</p>
+                <div className="border-t border-white/[0.07] pt-4">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/80">Top Cast</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {live.cast.map((actor) => (
+                      <span
+                        key={actor}
+                        className="rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 text-xs font-medium text-zinc-200"
+                      >
+                        {actor}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
-              <div className="flex flex-wrap gap-1.5">
-                {(item.genres || []).map((g) => (
-                  <span
-                    key={g}
-                    className="rounded-md border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-xs text-amber-200"
-                  >
-                    {g}
-                  </span>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-2.5 pt-2">
+
+              {(item.genres || []).length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(item.genres || []).map((g) => (
+                    <span
+                      key={g}
+                      className="rounded-full border border-gold/25 bg-gold/[0.07] px-3 py-1 text-[11px] font-medium text-[#ebd594]"
+                    >
+                      {g}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Action Bar */}
+              <div className="flex flex-wrap gap-2.5 border-t border-white/[0.07] pt-4">
                 {item.url && (
                   <a
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-[42px] items-center rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover"
+                    className="btn-gold-luxury inline-flex min-h-[42px] items-center justify-center rounded-xl px-5 py-2 text-xs font-bold tracking-wide shadow-[0_8px_24px_rgba(212,175,55,0.22)] transition active:scale-[0.98]"
                   >
                     Watch Now
                   </a>
@@ -250,7 +297,7 @@ export function DetailDrawer({
                       key: live?.trailerKey || item.trailerKey
                     })
                   }
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/40 bg-obsidian px-4 py-2 text-xs font-semibold text-gold hover:bg-gold/15"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/35 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-[0.98]"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
                 </button>
@@ -265,7 +312,7 @@ export function DetailDrawer({
                       setSharing(false);
                     }
                   }}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-zinc-100 hover:border-gold/45 hover:text-gold disabled:opacity-50"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-zinc-100 transition hover:border-gold/45 hover:text-gold active:scale-[0.98] disabled:opacity-50"
                 >
                   <Share2 className="h-3.5 w-3.5" /> {sharing ? 'Creating Card...' : 'Share Card'}
                 </button>
@@ -298,51 +345,66 @@ export function DetailDrawer({
                       setVerdictBusy(false);
                     }
                   }}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/45 bg-gold/15 px-4 py-2 text-xs font-bold text-gold hover:bg-gold/25 disabled:opacity-50"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/40 bg-gradient-to-r from-[#0e231c] via-[#121c18] to-gold/15 px-4 py-2 text-xs font-bold text-gold transition hover:border-gold/70 hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> {verdictBusy ? 'Analyzing Your Taste...' : verdict ? 'Refresh Verdict' : 'Deep Verdict'}
                 </button>
               </div>
 
-              {verdictErr && <p className="mt-3 text-xs text-rose-400">{verdictErr}</p>}
+              {verdictErr && <p className="text-xs text-rose-400">{verdictErr}</p>}
 
-              {verdict && (
-                <div className="mt-5 rounded-2xl border border-gold/30 bg-gradient-to-br from-gold/10 via-[#121521]/90 to-[#0B0D14] p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-gold">Personal Match Verdict</p>
-                      <p className="mt-0.5 text-sm font-bold text-white">{verdict.matchLabel || 'Curated Match'}</p>
+              <AnimatePresence>
+                {verdict && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 8 }}
+                    transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+                    className="relative overflow-hidden rounded-2xl border border-gold/30 bg-gradient-to-br from-[#0e1b16] via-[#0e1017] to-[#13110d] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.5)] ring-1 ring-inset ring-white/[0.04]"
+                  >
+                    <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/85">
+                          Personal Match Verdict
+                        </p>
+                        <p className="mt-0.5 font-display text-base font-bold text-white">
+                          {verdict.matchLabel || 'Curated Match'}
+                        </p>
+                      </div>
+                      <div className="flex items-baseline gap-1 rounded-2xl border border-gold/45 bg-gold/15 px-3.5 py-1.5 shadow-[0_4px_16px_rgba(212,175,55,0.14)]">
+                        <span className="font-display text-2xl font-bold tabular-nums text-gold">{verdict.matchScore}%</span>
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-gold/85">Match</span>
+                      </div>
                     </div>
-                    <div className="flex items-baseline gap-1 rounded-2xl border border-gold/45 bg-gold/15 px-3.5 py-1.5">
-                      <span className="font-display text-2xl font-bold text-gold tabular-nums">{verdict.matchScore}%</span>
-                      <span className="text-[10px] font-semibold uppercase text-gold/80">Match</span>
-                    </div>
-                  </div>
 
-                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
-                      <p className="text-[10px] uppercase tracking-wider text-zinc-400">Hook Speed</p>
-                      <p className="mt-0.5 text-xs font-semibold text-white">{verdict.hookSpeed}</p>
+                    <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      <div className="rounded-xl border border-white/[0.07] bg-black/35 px-3 py-2.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Hook Speed</p>
+                        <p className="mt-1 text-xs font-semibold text-white">{verdict.hookSpeed}</p>
+                      </div>
+                      <div className="rounded-xl border border-white/[0.07] bg-black/35 px-3 py-2.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Ending Payoff</p>
+                        <p className="mt-1 text-xs font-semibold text-emerald-300">{verdict.endingPayoff}</p>
+                      </div>
+                      <div className="rounded-xl border border-white/[0.07] bg-black/35 px-3 py-2.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Best Watch Mode</p>
+                        <p className="mt-1 text-xs font-semibold text-[#ebd594]">{verdict.bestWatchMode}</p>
+                      </div>
                     </div>
-                    <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
-                      <p className="text-[10px] uppercase tracking-wider text-zinc-400">Ending Payoff</p>
-                      <p className="mt-0.5 text-xs font-semibold text-emerald-300">{verdict.endingPayoff}</p>
-                    </div>
-                    <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
-                      <p className="text-[10px] uppercase tracking-wider text-zinc-400">Best Watch Mode</p>
-                      <p className="mt-0.5 text-xs font-semibold text-amber-200">{verdict.bestWatchMode}</p>
-                    </div>
-                  </div>
 
-                  <p className="mt-3 text-xs leading-relaxed text-zinc-200">{verdict.whyItFits}</p>
-                  {verdict.watchOut && (
-                    <p className="mt-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[11px] text-zinc-300">
-                      <span className="font-semibold text-amber-300">Heads-up:</span> {verdict.watchOut}
+                    <p className="mt-3.5 border-l-2 border-gold/55 pl-3 text-xs leading-relaxed text-zinc-200">
+                      {verdict.whyItFits}
                     </p>
-                  )}
-                </div>
-              )}
-            </div>
+                    {verdict.watchOut && (
+                      <p className="mt-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-zinc-300">
+                        <span className="font-semibold text-gold">Heads-up:</span> {verdict.watchOut}
+                      </p>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
           </motion.div>
         </motion.div>
       )}
