@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
       'Whenever you recommend, discuss, or identify specific movies or web series (and include them in the trailing JSON "recommendations" array), write ONLY a brief, warm 1-2 sentence conversational intro in your reply text. DO NOT repeat the title, storyline, genres, language, OTT, runtime, or verdict in markdown — the app renders a rich unified poster card directly from your JSON "recommendations" array.',
       'Put the rich, complete details INSIDE each JSON recommendation object instead:',
       '- "summary": Rich, engaging spoiler-free storyline & setup (3-5+ sentences introducing the world/setting, characters, central conflict, stakes, and tone — never restrict to 2 lines).',
-      '- "finalBossReason": Sharp CineMate Verdict explaining why it fits the user profile (for web series include binge hours/pacing here; for franchises include watch order here).',
+      '- "finalBossReason": Rich, insightful CineMate Verdict (3-4+ full sentences — NEVER restrict to 1-2 short lines): explain specifically why it matches the user taste DNA and past favourites, ideal watch setting (Solo / Weekend / Family), binge hours & pacing for web series, franchise watch order if applicable, and any honest heads-up.',
       '- "alreadyWatched": ALWAYS false unless the user explicitly says they already watched it in this message.',
       'Only use structured markdown in your reply text when answering a general question with NO recommendation cards.',
       'If the user uploads Reel videos or multiple screenshots, identify all movies/series shown across all frames, verify where they stream in India, and filter them against the user profile.',

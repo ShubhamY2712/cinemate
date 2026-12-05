@@ -418,8 +418,8 @@ export default function CuratorChat({
                           <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
 
                           <div className="relative z-10 p-4 sm:flex sm:items-start sm:gap-5 sm:p-5">
-                            {/* Desktop Poster */}
-                            <div className="hidden w-28 shrink-0 sm:block">
+                            {/* Desktop Left Column: Poster + Matching 2x2 Smoked-Glass Icon Pad */}
+                            <div className="hidden w-28 shrink-0 sm:flex sm:flex-col sm:gap-2.5">
                               <div className="poster-sheen aspect-[2/3] w-28 overflow-hidden rounded-2xl border border-gold/30 bg-obsidian shadow-[0_12px_28px_rgba(0,0,0,0.65)]">
                                 <img
                                   referrerPolicy="no-referrer"
@@ -431,9 +431,72 @@ export default function CuratorChat({
                                   className="h-full w-full object-cover object-top"
                                 />
                               </div>
+
+                              {/* 2x2 Smoked-Glass Luxury Action Pad */}
+                              <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/[0.08] bg-black/45 p-1.5 backdrop-blur-md">
+                                <button
+                                  type="button"
+                                  disabled={inCinephile}
+                                  onClick={() => onAddRec(r, 'active')}
+                                  title={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
+                                  aria-label={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
+                                  className={`flex h-9 w-full items-center justify-center rounded-xl transition active:scale-95 ${
+                                    inCinephile
+                                      ? 'border border-gold/50 bg-gold/18 text-gold'
+                                      : 'btn-gold-luxury shadow-[0_4px_14px_rgba(212,175,55,0.22)]'
+                                  }`}
+                                >
+                                  {inCinephile ? <BookmarkCheck className="h-4 w-4" /> : <BookmarkPlus className="h-4 w-4" />}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenTrailer({
+                                      title: r.title,
+                                      year: r.year,
+                                      type: r.type,
+                                      key: r.trailerKey
+                                    })
+                                  }
+                                  title="Watch Trailer"
+                                  aria-label="Watch Trailer"
+                                  className="flex h-9 w-full items-center justify-center rounded-xl border border-gold/30 bg-white/[0.03] text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-95"
+                                >
+                                  <Play className="h-4 w-4 fill-current" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setRatingPickerKey((prev) => (prev === cardKey ? null : cardKey))}
+                                  title={isWatched ? `Watched (★ ${Number(matchedWl?.rating || 0).toFixed(1)}) — tap to update rating` : 'Mark as Watched'}
+                                  aria-label="Mark as Watched"
+                                  className={`flex h-9 w-full items-center justify-center rounded-xl border transition active:scale-95 ${
+                                    isWatched || pickerOpen
+                                      ? 'border-emerald-400/55 bg-emerald-500/18 text-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.2)]'
+                                      : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-emerald-400/45 hover:text-emerald-300'
+                                  }`}
+                                >
+                                  <Eye className="h-4 w-4" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleFavourite(r)}
+                                  title={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
+                                  aria-label={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
+                                  className={`flex h-9 w-full items-center justify-center rounded-xl border transition active:scale-95 ${
+                                    isFavourite
+                                      ? 'border-rose-400/55 bg-rose-500/18 text-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.22)]'
+                                      : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-rose-400/45 hover:text-rose-300'
+                                  }`}
+                                >
+                                  <Heart className={`h-4 w-4 ${isFavourite ? 'fill-current' : ''}`} />
+                                </button>
+                              </div>
                             </div>
 
-                            {/* Unified Editorial Body */}
+                            {/* Right Pure Editorial Column */}
                             <div className="flex min-w-0 flex-1 flex-col gap-3">
                               <div className="flex items-start gap-3.5 sm:block">
                                 <div className="aspect-[2/3] w-18 shrink-0 overflow-hidden rounded-xl border border-gold/30 bg-obsidian shadow-md sm:hidden">
@@ -461,10 +524,14 @@ export default function CuratorChat({
                                       {r.ott || 'Check OTT'}
                                       {r.ottTag ? ` • ${r.ottTag}` : ''}
                                     </span>
+                                    {r.language && (
+                                      <span className="inline-flex items-center rounded-full border border-white/20 bg-white/[0.07] px-2.5 py-0.5 text-[11px] font-medium text-zinc-100">
+                                        {r.language}
+                                      </span>
+                                    )}
                                     <span className="text-xs font-medium text-zinc-400 tabular-nums">
                                       {formatLabel}
                                       {r.runtime ? ` • ${r.runtime}` : ''}
-                                      {r.language ? ` • ${r.language}` : ''}
                                     </span>
                                   </div>
                                 </div>
@@ -477,13 +544,13 @@ export default function CuratorChat({
                                 </p>
                               )}
 
-                              {/* Refined Champagne & Monochrome Pills */}
+                              {/* Genres (Champagne Gold) & Moods/Tones (Deep British Racing Emerald & Sage) */}
                               {(genresList.length > 0 || moodsList.length > 0) && (
                                 <div className="flex flex-wrap gap-1.5">
                                   {genresList.map((g) => (
                                     <span
                                       key={g}
-                                      className="rounded-full border border-gold/25 bg-gold/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-[#ebd594]"
+                                      className="rounded-full border border-gold/30 bg-gold/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-[#ebd594]"
                                     >
                                       {g}
                                     </span>
@@ -491,7 +558,7 @@ export default function CuratorChat({
                                   {moodsList.map((mood) => (
                                     <span
                                       key={mood}
-                                      className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300"
+                                      className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-2.5 py-0.5 text-[11px] font-medium text-[#a7e3cb]"
                                     >
                                       {mood}
                                     </span>
@@ -499,35 +566,31 @@ export default function CuratorChat({
                                 </div>
                               )}
 
-                              {/* Editorial Left-Gold-Accented CineMate Verdict */}
+                              {/* Rich Unrestricted Editorial CineMate Verdict */}
                               {r.finalBossReason && (
-                                <div className="rounded-xl border border-white/[0.06] bg-black/25 px-3.5 py-2.5">
-                                  <p className="border-l-2 border-gold/60 pl-2.5 text-xs leading-relaxed text-zinc-300">
+                                <div className="rounded-xl border border-white/[0.06] bg-black/25 px-3.5 py-3">
+                                  <p className="border-l-2 border-gold/60 pl-3 text-[12.5px] leading-relaxed text-zinc-200/95">
                                     <span className="font-semibold text-gold">CineMate Verdict — </span>
                                     {r.finalBossReason}
                                   </p>
                                 </div>
                               )}
 
-                              {/* 4-Icon Luxury Action Dock (OTT removed; Rating picker ONLY on Eye tap) */}
-                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              {/* Mobile Full-Width 4-Column Smoked-Glass Action Bar */}
+                              <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-white/[0.08] bg-black/45 p-1.5 backdrop-blur-md sm:hidden">
                                 <button
                                   type="button"
                                   disabled={inCinephile}
                                   onClick={() => onAddRec(r, 'active')}
                                   title={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
                                   aria-label={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
-                                  className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition active:scale-95 ${
+                                  className={`flex h-10 w-full items-center justify-center rounded-xl transition active:scale-95 ${
                                     inCinephile
                                       ? 'border border-gold/50 bg-gold/18 text-gold'
-                                      : 'btn-gold-luxury shadow-[0_6px_18px_rgba(212,175,55,0.22)]'
+                                      : 'btn-gold-luxury shadow-[0_4px_14px_rgba(212,175,55,0.22)]'
                                   }`}
                                 >
-                                  {inCinephile ? (
-                                    <BookmarkCheck className="h-4 w-4" />
-                                  ) : (
-                                    <BookmarkPlus className="h-4 w-4" />
-                                  )}
+                                  {inCinephile ? <BookmarkCheck className="h-4 w-4" /> : <BookmarkPlus className="h-4 w-4" />}
                                 </button>
 
                                 <button
@@ -542,7 +605,7 @@ export default function CuratorChat({
                                   }
                                   title="Watch Trailer"
                                   aria-label="Watch Trailer"
-                                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gold/30 bg-white/[0.03] text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-95"
+                                  className="flex h-10 w-full items-center justify-center rounded-xl border border-gold/30 bg-white/[0.03] text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-95"
                                 >
                                   <Play className="h-4 w-4 fill-current" />
                                 </button>
@@ -552,10 +615,10 @@ export default function CuratorChat({
                                   onClick={() => setRatingPickerKey((prev) => (prev === cardKey ? null : cardKey))}
                                   title={isWatched ? `Watched (★ ${Number(matchedWl?.rating || 0).toFixed(1)}) — tap to update rating` : 'Mark as Watched'}
                                   aria-label="Mark as Watched"
-                                  className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition active:scale-95 ${
+                                  className={`flex h-10 w-full items-center justify-center rounded-xl border transition active:scale-95 ${
                                     isWatched || pickerOpen
-                                      ? 'border-emerald-400/55 bg-emerald-500/18 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.2)]'
-                                      : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:border-emerald-400/45 hover:text-emerald-300'
+                                      ? 'border-emerald-400/55 bg-emerald-500/18 text-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.2)]'
+                                      : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-emerald-400/45 hover:text-emerald-300'
                                   }`}
                                 >
                                   <Eye className="h-4 w-4" />
@@ -566,25 +629,30 @@ export default function CuratorChat({
                                   onClick={() => onToggleFavourite(r)}
                                   title={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
                                   aria-label={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
-                                  className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border transition active:scale-95 ${
+                                  className={`flex h-10 w-full items-center justify-center rounded-xl border transition active:scale-95 ${
                                     isFavourite
-                                      ? 'border-rose-400/55 bg-rose-500/18 text-rose-400 shadow-[0_0_16px_rgba(244,63,94,0.22)]'
-                                      : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:border-rose-400/45 hover:text-rose-300'
+                                      ? 'border-rose-400/55 bg-rose-500/18 text-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.22)]'
+                                      : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-rose-400/45 hover:text-rose-300'
                                   }`}
                                 >
                                   <Heart className={`h-4 w-4 ${isFavourite ? 'fill-current' : ''}`} />
                                 </button>
+                              </div>
 
-                                <AnimatePresence>
-                                  {pickerOpen && (
-                                    <motion.div
-                                      initial={{ opacity: 0, x: -6, scale: 0.96 }}
-                                      animate={{ opacity: 1, x: 0, scale: 1 }}
-                                      exit={{ opacity: 0, x: -6, scale: 0.96 }}
-                                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                                      className="flex flex-wrap items-center gap-1 rounded-xl border border-gold/35 bg-black/65 px-2.5 py-1.5 backdrop-blur-md"
-                                    >
-                                      <Star className="mr-0.5 h-3.5 w-3.5 fill-gold text-gold" />
+                              {/* On-Tap Star Rating Strip (ONLY visible when Eye is tapped; never auto-selects 5★) */}
+                              <AnimatePresence>
+                                {pickerOpen && (
+                                  <motion.div
+                                    initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gold/35 bg-black/65 px-3.5 py-2 backdrop-blur-md"
+                                  >
+                                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gold/85">
+                                      <Star className="h-3.5 w-3.5 fill-gold text-gold" /> Rate for Watched Vault
+                                    </span>
+                                    <div className="flex flex-wrap items-center gap-1">
                                       {[1, 2, 3, 3.5, 4, 4.5, 5].map((val) => (
                                         <button
                                           key={val}
@@ -602,10 +670,10 @@ export default function CuratorChat({
                                           {val.toFixed(1)}
                                         </button>
                                       ))}
-                                    </motion.div>
-                                  )}
-                                </AnimatePresence>
-                              </div>
+                                    </div>
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
                             </div>
                           </div>
                         </motion.article>
