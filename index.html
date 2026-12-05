@@ -4,10 +4,116 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CineMate — Luxury OTT Watchlist &amp; Curator</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#070709" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CineMate" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+
+  <!-- Frosted-Glass Mobile Bottom Tab Bar -->
+  <nav aria-label="Mobile pages" class="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-obsidian/90 px-2 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] backdrop-blur-2xl sm:hidden">
+    <div class="mx-auto grid max-w-md grid-cols-4 gap-1">
+      <button data-mobnav="watchlist" type="button" class="mob-nav-btn flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold transition">
+        <span class="relative text-base leading-none">&#127916;<span id="mobBadgeWl" class="absolute -right-3 -top-1.5 rounded-full bg-white/15 px-1 text-[9px] font-bold tabular-nums">0</span></span>
+        <span>Watchlist</span>
+      </button>
+      <button data-mobnav="recommended" type="button" class="mob-nav-btn flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold transition">
+        <span class="relative text-base leading-none">&#10024;<span id="mobBadgeRec" class="absolute -right-3 -top-1.5 rounded-full bg-gold/25 px-1 text-[9px] font-bold text-gold tabular-nums">0</span></span>
+        <span>Picks</span>
+      </button>
+      <button data-mobnav="cinebell" type="button" class="mob-nav-btn flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold transition">
+        <span class="relative text-base leading-none">&#128276;<span id="mobBadgeBell" class="absolute -right-3 -top-1.5 rounded-full bg-amber-500/25 px-1 text-[9px] font-bold text-amber-300 tabular-nums">0</span></span>
+        <span>Cinebell</span>
+      </button>
+      <button data-mobnav="chat" type="button" class="mob-nav-btn flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold transition">
+        <span class="text-base leading-none">&#128172;</span>
+        <span>Chat &#10024;</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- In-App Cinema Trailer Lightbox Modal -->
+  <div id="modalTrailer" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 p-3 backdrop-blur-md sm:p-6" role="dialog" aria-modal="true" aria-labelledby="modalTrailerTitle">
+    <div class="w-full max-w-3xl overflow-hidden rounded-2xl border border-gold/30 bg-obsidian shadow-2xl">
+      <div class="flex items-center justify-between border-b border-white/10 px-4 py-3">
+        <h3 id="modalTrailerTitle" class="font-display text-base font-bold text-gold truncate">Official Trailer</h3>
+        <div class="flex items-center gap-2">
+          <a id="trailerFallbackLink" href="#" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-white/15 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:border-gold/40">Open YouTube &#8599;</a>
+          <button id="btnCloseTrailer" type="button" class="min-h-[36px] min-w-[36px] cursor-pointer rounded-lg border border-white/15 text-sm font-bold text-zinc-300 hover:border-gold/40 hover:text-white">&times;</button>
+        </div>
+      </div>
+      <div id="trailerBody" class="relative aspect-video w-full bg-black flex items-center justify-center">
+        <p class="text-sm text-zinc-400">Loading official trailer...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Luxury Cinema Detail Drawer -->
+  <div id="modalDetail" class="fixed inset-0 z-50 hidden items-end justify-center bg-black/80 backdrop-blur-md sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <div class="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-gold/25 bg-elevated shadow-2xl sm:rounded-3xl">
+      <div id="detailHero" class="relative h-48 w-full overflow-hidden bg-obsidian sm:h-56">
+        <img id="detailBackdrop" referrerpolicy="no-referrer" src="" alt="" class="h-full w-full object-cover opacity-55" />
+        <div class="absolute inset-0 bg-gradient-to-t from-elevated via-elevated/60 to-transparent"></div>
+        <button id="btnCloseDetail" type="button" class="absolute right-4 top-4 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-obsidian/80 text-lg text-white hover:border-gold">&times;</button>
+        <div class="absolute bottom-4 left-5 right-5 flex items-end gap-4">
+          <img id="detailPoster" referrerpolicy="no-referrer" src="" alt="" class="h-28 w-20 shrink-0 rounded-xl border border-gold/30 bg-obsidian object-cover shadow-xl" />
+          <div class="min-w-0">
+            <span id="detailBadge" class="inline-block rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold">Movie</span>
+            <h3 id="detailTitle" class="mt-1 font-display text-xl font-bold text-white sm:text-2xl"></h3>
+            <p id="detailMeta" class="mt-0.5 text-xs text-zinc-300"></p>
+          </div>
+        </div>
+      </div>
+      <div class="space-y-4 p-5 sm:p-6">
+        <p id="detailSynopsis" class="text-sm leading-relaxed text-zinc-200"></p>
+        <div id="detailCastWrap" class="hidden">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-gold">Top Cast</p>
+          <p id="detailCast" class="mt-1 text-xs leading-relaxed text-zinc-300"></p>
+        </div>
+        <div id="detailGenres" class="flex flex-wrap gap-1.5"></div>
+        <div id="detailActions" class="flex flex-wrap gap-2.5 pt-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Decide in 15 Seconds (Pick for Me 2.0) Modal -->
+  <div id="modalPick2" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="modalPick2Title">
+    <div class="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-gold/30 bg-elevated p-5 shadow-2xl sm:p-6">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 id="modalPick2Title" class="font-display text-lg font-bold text-gold">Decide in 15 Seconds</h3>
+          <p class="text-xs text-zinc-400">Pick your time &amp; vibe for tonight's instant match.</p>
+        </div>
+        <button id="btnClosePick2" type="button" class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-white/15 text-zinc-300 hover:border-gold">&times;</button>
+      </div>
+      <div class="mt-4 space-y-3.5">
+        <div>
+          <p class="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">Time Available</p>
+          <div class="flex flex-wrap gap-2">
+            <button data-p2time="any" type="button" class="p2-time-btn min-h-[36px] cursor-pointer rounded-xl border border-gold bg-gold px-3 py-1 text-xs font-bold text-obsidian">Any Time</button>
+            <button data-p2time="short" type="button" class="p2-time-btn min-h-[36px] cursor-pointer rounded-xl border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-300">&lt; 45m / Ep</button>
+            <button data-p2time="movie" type="button" class="p2-time-btn min-h-[36px] cursor-pointer rounded-xl border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-300">~2 Hr Movie</button>
+            <button data-p2time="binge" type="button" class="p2-time-btn min-h-[36px] cursor-pointer rounded-xl border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-300">Weekend Binge</button>
+          </div>
+        </div>
+        <div>
+          <p class="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">Watching With</p>
+          <div class="flex flex-wrap gap-2">
+            <button data-p2vibe="any" type="button" class="p2-vibe-btn min-h-[36px] cursor-pointer rounded-xl border border-gold bg-gold px-3 py-1 text-xs font-bold text-obsidian">Any Vibe</button>
+            <button data-p2vibe="solo" type="button" class="p2-vibe-btn min-h-[36px] cursor-pointer rounded-xl border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-300">Solo / Intense</button>
+            <button data-p2vibe="family" type="button" class="p2-vibe-btn min-h-[36px] cursor-pointer rounded-xl border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-300">Family / Parents-Safe</button>
+          </div>
+        </div>
+        <button id="btnRunPick2" type="button" class="w-full min-h-[44px] cursor-pointer rounded-xl bg-gold px-4 py-2.5 text-sm font-bold text-obsidian hover:bg-goldHover">&#9889; Reveal Tonight's Pick</button>
+      </div>
+      <div id="pick2Result" class="mt-4 hidden rounded-2xl border border-gold/30 bg-obsidian/90 p-4"></div>
+    </div>
+  </div>
+
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -38,6 +144,16 @@
       -webkit-tap-highlight-color: transparent;
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
+    .cinema-grain::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 60;
+      opacity: 0.025;
+      background-image: radial-gradient(rgba(255,255,255,0.8) 0.5px, transparent 0.5px);
+      background-size: 3px 3px;
+    }
     .cinema-ambient {
       background:
         radial-gradient(ellipse 75% 40% at 50% -5%, rgba(230, 184, 79, 0.14), transparent 70%),
@@ -66,7 +182,7 @@
     }
   </style>
 </head>
-<body class="min-h-dvh cinema-ambient text-[16px] leading-relaxed selection:bg-gold/30 selection:text-white">
+<body class="min-h-dvh cinema-ambient cinema-grain text-[16px] leading-relaxed selection:bg-gold/30 selection:text-white">
 
   <!-- Luxury Sticky Header -->
   <header class="sticky top-0 z-30 border-b border-white/10 bg-obsidian/88 backdrop-blur-xl">
@@ -104,7 +220,7 @@
       </div>
 
       <!-- 3-Page Navigation -->
-      <nav aria-label="Primary pages" class="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-surface p-1 sm:flex sm:items-center">
+      <nav aria-label="Primary pages" class="hidden items-center gap-1 rounded-xl border border-white/10 bg-surface p-1 sm:flex">
         <button id="navWatchlist" type="button" class="min-h-[42px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:text-sm">
           Watchlist <span id="badgeWatchlistCount" class="ml-1 rounded-full bg-white/15 px-1.5 py-0.5 text-[11px] tabular-nums">0</span>
         </button>
@@ -138,7 +254,7 @@
     </div>
   </header>
 
-  <main class="mx-auto max-w-5xl px-3 py-5 sm:px-6 sm:py-7">
+  <main class="mx-auto max-w-5xl px-3 pt-5 pb-28 sm:px-6 sm:py-7">
 
     <!-- ==================== PAGE 1: WATCHLIST ==================== -->
     <section id="pageWatchlist" aria-label="My Watchlist">
@@ -216,9 +332,10 @@
       <div id="vaultSummaryBar" class="glass-card mb-6 hidden items-center justify-between gap-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4">
         <div class="flex items-center gap-3">
           <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/20 text-lg text-emerald-300">&#9733;</span>
-          <div>
+          <div class="min-w-0 flex-1">
             <h3 class="font-display text-base font-bold text-white">Watched History &amp; Rating Vault</h3>
             <p id="vaultSummaryText" class="text-xs text-zinc-300">Your completed titles, star ratings, and personal notes.</p>
+            <div id="vaultTasteDna" class="mt-2.5 flex flex-wrap gap-1.5"></div>
           </div>
         </div>
       </div>
@@ -350,8 +467,8 @@
         </div>
         <form id="chatForm" class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <label for="chatFileInput" class="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/50">
-            <span>📎 Upload Reel / Image</span>
-            <input id="chatFileInput" type="file" accept="video/*,image/*" class="hidden" />
+            <span>📎 Upload Reel / Photos (1–5)</span>
+            <input id="chatFileInput" type="file" accept="video/*,image/*" multiple class="hidden" />
           </label>
           <input id="chatInput" type="text" placeholder="Ask CineMate or paste Reel details..." class="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold" />
           <button id="btnSendChat" type="submit" class="min-h-[44px] shrink-0 cursor-pointer rounded-xl bg-gold px-5 py-2 text-sm font-bold text-obsidian hover:bg-goldHover">Send</button>
@@ -838,21 +955,27 @@
       }
       state.spotlightId = spot.id;
       const ottCls = ottBadgeClass(spot.ott);
+      const bgImg = spot.backdrop || spot.poster || '';
       el.innerHTML = `
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div class="relative aspect-[2/3] w-28 shrink-0 overflow-hidden rounded-xl border border-gold/30 bg-obsidian sm:w-32">
-            ${posterMarkup(spot)}
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="rounded-full bg-gold px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-obsidian">Tonight's Spotlight</span>
-              <span class="rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottCls}">${spot.ott} • ${spot.ottTag || 'Included'}</span>
-            </div>
-            <h2 class="mt-2 font-display text-xl font-bold text-white sm:text-2xl">${spot.title} <span class="text-base font-normal text-gold tabular-nums">(${spot.year})</span></h2>
-            <p class="mt-1.5 line-clamp-2 text-sm text-zinc-200">${spot.hook || ''}</p>
-            <div class="mt-4 flex flex-wrap gap-2">
-              ${spot.url ? `<a href="${spot.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover">Watch Now</a>` : ''}
-              <button id="btnShuffleSpotlight" type="button" class="min-h-[42px] cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">Shuffle Spotlight</button>
+        <div class="relative overflow-hidden rounded-2xl">
+          ${bgImg ? `<div class="pointer-events-none absolute -inset-4 bg-cover bg-center opacity-20 blur-md" style="background-image:url('${bgImg}')"></div><div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-obsidian/95 via-obsidian/80 to-obsidian/60"></div>` : ''}
+          <div class="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center">
+            <button type="button" data-detail-id="${spot.id}" class="btn-open-detail group relative aspect-[2/3] w-28 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-gold/40 bg-obsidian shadow-xl sm:w-32">
+              ${posterMarkup(spot)}
+            </button>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-full bg-gold px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-obsidian">Tonight's Spotlight</span>
+                <span class="rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottCls}">${spot.ott} • ${spot.ottTag || 'Included'}</span>
+                ${spot.runtime ? `<span class="text-xs font-medium text-amber-200/90 tabular-nums">${spot.runtime}</span>` : ''}
+              </div>
+              <h2 class="mt-2 font-display text-xl font-bold text-white sm:text-2xl">${spot.title} <span class="text-base font-normal text-gold tabular-nums">(${spot.year})</span></h2>
+              <p class="mt-1.5 line-clamp-2 text-sm text-zinc-200">${spot.hook || ''}</p>
+              <div class="mt-4 flex flex-wrap gap-2">
+                ${spot.url ? `<a href="${spot.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover">Watch Now</a>` : ''}
+                <button type="button" data-trailer-title="${escapeHtml(spot.title)}" data-trailer-year="${escapeHtml(spot.year || '')}" data-trailer-type="${spot.type || 'movie'}" data-trailer-key="${spot.trailerKey || ''}" class="btn-open-trailer inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-xl border border-gold/35 bg-obsidian/80 px-3.5 py-2 text-xs font-semibold text-gold hover:bg-gold/15">&#9654; Watch Trailer</button>
+                <button id="btnShuffleSpotlight" type="button" class="min-h-[42px] cursor-pointer rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">Shuffle</button>
+              </div>
             </div>
           </div>
         </div>`;
@@ -906,10 +1029,10 @@
       return `
         <article id="card_${item.id}" class="glass-card ${isHi} ${dimCls} overflow-hidden rounded-2xl">
           <div class="flex flex-row items-stretch">
-            <!-- Left Official Poster (Full 2:3 uncropped) -->
-            <div class="relative aspect-[2/3] w-32 shrink-0 overflow-hidden bg-obsidian sm:w-44">
+            <!-- Left Official Poster (Tap for Cinema Detail Drawer) -->
+            <button type="button" data-detail-id="${item.id}" class="btn-open-detail relative aspect-[2/3] w-32 shrink-0 cursor-pointer overflow-hidden bg-obsidian text-left sm:w-44">
               ${posterMarkup(item)}
-            </div>
+            </button>
 
             <!-- Right Info -->
             <div class="flex min-w-0 flex-1 flex-col p-3.5 sm:p-5">
@@ -950,7 +1073,7 @@
 
               <div class="mt-auto flex flex-wrap gap-2 pt-4">
                 ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover">Watch Now</a>` : `<span class="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-white/10 px-3 text-xs text-zinc-500">Check ${item.ott}</span>`}
-                <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(item.title + ' ' + (item.year || '') + ' official trailer')}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">&#9654; Trailer</a>
+                <button type="button" data-trailer-title="${escapeHtml(item.title)}" data-trailer-year="${escapeHtml(item.year || '')}" data-trailer-type="${item.type || 'movie'}" data-trailer-key="${item.trailerKey || ''}" class="btn-open-trailer inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">&#9654; Trailer</button>
                 ${item.status !== 'Watched' ? `<button data-action="watched" data-id="${item.id}" type="button" class="btn-wl-action min-h-[42px] cursor-pointer rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20">Watched</button>
                 <button data-action="half" data-id="${item.id}" type="button" class="btn-wl-action min-h-[42px] cursor-pointer rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20">Watched Half</button>` : ''}
                 ${(item.status === 'Watched' && Number(item.rating) >= 4) ? `<button data-action="similar" data-id="${item.id}" type="button" class="btn-wl-action min-h-[42px] cursor-pointer rounded-xl border border-gold/45 bg-gold/15 px-3.5 py-2 text-xs font-bold text-gold hover:bg-gold/25">&#10024; Find Similar</button>` : ''}
@@ -1000,7 +1123,7 @@
                 <button data-rec="approve" data-id="${item.id}" type="button" class="btn-rec-action min-h-[44px] flex-1 cursor-pointer rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover sm:text-sm">Approve (+ Watchlist)</button>
                 <button data-rec="park" data-id="${item.id}" type="button" class="btn-rec-action min-h-[44px] cursor-pointer rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/20 sm:text-sm">Park for Later</button>
                 <button data-rec="dismiss" data-id="${item.id}" type="button" class="btn-rec-action min-h-[44px] cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 sm:text-sm">Not Approved</button>
-                <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(item.title + ' ' + (item.year || '') + ' official trailer')}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">&#9654; Trailer</a>
+                <button type="button" data-trailer-title="${escapeHtml(item.title)}" data-trailer-year="${escapeHtml(item.year || '')}" data-trailer-type="${item.type || 'movie'}" data-trailer-key="${item.trailerKey || ''}" class="btn-open-trailer inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">&#9654; Trailer</button>
                 ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40">Open OTT</a>` : ''}
               </div>
             </div>
@@ -1090,16 +1213,46 @@
       document.getElementById('statHalf').textContent = activePool.filter(x => x.status === 'Half-Watched').length;
       document.getElementById('statWatched').textContent = activePool.filter(x => x.status === 'Watched').length;
 
+      const seasonAlerts = state.watchlist.filter(x => x.status === 'Watched' && x.nextSeasonAlert);
+      const totalBellCount = bellItems.length + releaseAlerts.length + seasonAlerts.length;
       document.getElementById('badgeWatchlistCount').textContent = activePool.length;
       document.getElementById('badgeRecCount').textContent = state.recommended.length;
-      document.getElementById('badgeBellCount').textContent = bellItems.length + releaseAlerts.length;
+      document.getElementById('badgeBellCount').textContent = totalBellCount;
+      const mWl = document.getElementById('mobBadgeWl');
+      const mRec = document.getElementById('mobBadgeRec');
+      const mBell = document.getElementById('mobBadgeBell');
+      if (mWl) mWl.textContent = activePool.length;
+      if (mRec) mRec.textContent = state.recommended.length;
+      if (mBell) mBell.textContent = totalBellCount;
+      document.querySelectorAll('.mob-nav-btn').forEach(b => {
+        const on = b.dataset.mobnav === p;
+        b.classList.toggle('bg-gold/15', on);
+        b.classList.toggle('text-gold', on);
+        b.classList.toggle('text-zinc-400', !on);
+      });
 
       const vaultBar = document.getElementById('vaultSummaryBar');
       if (state.filters.status === 'Watched') {
         const watchedList = state.watchlist.filter(x => x.status === 'Watched');
         const rated = watchedList.filter(x => Number(x.rating) > 0);
         const avg = rated.length ? (rated.reduce((a, b) => a + Number(b.rating), 0) / rated.length).toFixed(1) : '—';
-        document.getElementById('vaultSummaryText').textContent = `${watchedList.length} titles completed • ${rated.length} rated • Average ★ ${avg}`;
+        const movCount = watchedList.filter(x => x.type !== 'series').length;
+        const serCount = watchedList.filter(x => x.type === 'series').length;
+        document.getElementById('vaultSummaryText').textContent = `${watchedList.length} titles (${movCount} Movies • ${serCount} Series) • Average ★ ${avg}`;
+        const gCounts = {}, oCounts = {};
+        watchedList.forEach(w => {
+          (w.genres || []).forEach(g => { if (g && g !== 'Watched & Loved') gCounts[g] = (gCounts[g] || 0) + 1; });
+          if (w.ott && w.ott !== 'Check OTT') oCounts[w.ott] = (oCounts[w.ott] || 0) + 1;
+        });
+        const topGenres = Object.entries(gCounts).sort((a,b) => b[1]-a[1]).slice(0, 3).map(e => e[0]);
+        const topOtt = Object.entries(oCounts).sort((a,b) => b[1]-a[1])[0]?.[0];
+        const dnaEl = document.getElementById('vaultTasteDna');
+        if (dnaEl) {
+          dnaEl.innerHTML = [
+            topOtt ? `<span class="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">Top OTT: ${topOtt}</span>` : '',
+            ...topGenres.map(g => `<span class="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-0.5 text-[11px] font-medium text-gold">${g}</span>`)
+          ].filter(Boolean).join('');
+        }
         vaultBar.classList.remove('hidden');
         vaultBar.classList.add('flex');
       } else {
@@ -1169,15 +1322,143 @@
     document.getElementById('filterMood').addEventListener('change', e => { state.filters.mood = e.target.value; renderAll(); });
     document.getElementById('filterStatus').addEventListener('change', e => { state.filters.status = e.target.value; renderAll(); });
 
+    let pick2Time = 'any';
+    let pick2Vibe = 'any';
     document.getElementById('btnPickForMe').addEventListener('click', () => {
-      const pool = state.watchlist.filter(x => x.section !== 'future' && !isStaleForBell(x) && (x.status || 'To Watch') === 'To Watch' && matchesFilters(x));
-      if (!pool.length) { showToast('No matching To Watch titles left in this filter.'); return; }
+      document.getElementById('pick2Result').classList.add('hidden');
+      openModal('modalPick2', 'btnRunPick2');
+    });
+    document.getElementById('btnClosePick2').addEventListener('click', () => closeModal('modalPick2'));
+    document.querySelectorAll('.p2-time-btn').forEach(b => b.addEventListener('click', () => {
+      pick2Time = b.dataset.p2time;
+      document.querySelectorAll('.p2-time-btn').forEach(x => {
+        const on = x === b;
+        x.className = `p2-time-btn min-h-[36px] cursor-pointer rounded-xl border px-3 py-1 text-xs ${on ? 'border-gold bg-gold font-bold text-obsidian' : 'border-white/15 bg-obsidian font-semibold text-zinc-300'}`;
+      });
+    }));
+    document.querySelectorAll('.p2-vibe-btn').forEach(b => b.addEventListener('click', () => {
+      pick2Vibe = b.dataset.p2vibe;
+      document.querySelectorAll('.p2-vibe-btn').forEach(x => {
+        const on = x === b;
+        x.className = `p2-vibe-btn min-h-[36px] cursor-pointer rounded-xl border px-3 py-1 text-xs ${on ? 'border-gold bg-gold font-bold text-obsidian' : 'border-white/15 bg-obsidian font-semibold text-zinc-300'}`;
+      });
+    }));
+    document.getElementById('btnRunPick2').addEventListener('click', () => {
+      let pool = state.watchlist.filter(x => x.section !== 'future' && !isStaleForBell(x) && (x.status || 'To Watch') === 'To Watch');
+      if (pick2Time === 'movie') pool = pool.filter(x => x.type !== 'series');
+      else if (pick2Time === 'binge' || pick2Time === 'short') pool = pool.filter(x => x.type === 'series' || /min|4\dm|3\dm/i.test(x.runtime || ''));
+      if (pick2Vibe === 'family') pool = pool.filter(x => /family|cozy|comfort|comedy|feel-good|heartwarming|holiday/i.test(`${(x.genres||[]).join(' ')} ${x.mood||''}`));
+      if (!pool.length) pool = state.watchlist.filter(x => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
+      if (!pool.length) { showToast('No To Watch titles left!'); return; }
       const pick = pool[Math.floor(Math.random() * pool.length)];
       state.highlightedId = pick.id;
-      renderAll();
-      const el = document.getElementById('card_' + pick.id);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      showToast(`Tonight's Pick: ${pick.title} (${pick.ott})`);
+      const box = document.getElementById('pick2Result');
+      box.innerHTML = `
+        <div class="flex items-center gap-3.5">
+          <img referrerpolicy="no-referrer" src="${pick.poster || FALLBACK_POSTER}" onerror="this.onerror=null;this.src=FALLBACK_POSTER;" alt="${escapeHtml(pick.title)}" class="h-24 w-16 shrink-0 rounded-xl border border-gold/30 object-cover" />
+          <div class="min-w-0 flex-1">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-gold">Tonight's Match</p>
+            <h4 class="font-display text-base font-bold text-white">${escapeHtml(pick.title)} <span class="text-xs text-gold">(${escapeHtml(pick.year || '')})</span></h4>
+            <p class="text-xs text-zinc-400">${escapeHtml(pick.ott)} • ${escapeHtml(pick.runtime || '')}</p>
+            <p class="mt-1 line-clamp-2 text-xs text-zinc-300">${escapeHtml(pick.hook || '')}</p>
+          </div>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-2">
+          ${pick.url ? `<a href="${pick.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[38px] items-center rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-goldHover">Watch Now</a>` : ''}
+          <button type="button" data-trailer-title="${escapeHtml(pick.title)}" data-trailer-year="${escapeHtml(pick.year || '')}" data-trailer-type="${pick.type || 'movie'}" data-trailer-key="${pick.trailerKey || ''}" class="btn-open-trailer inline-flex min-h-[38px] cursor-pointer items-center rounded-xl border border-gold/35 bg-obsidian px-3.5 py-1.5 text-xs font-semibold text-gold">&#9654; Watch Trailer</button>
+        </div>`;
+      box.classList.remove('hidden');
+    });
+
+    // Mobile Bottom Nav clicks
+    document.querySelectorAll('.mob-nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activePage = btn.dataset.mobnav;
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    // Global In-App Cinema Trailer Lightbox + Luxury Detail Drawer handlers
+    const detailsCache = new Map();
+    async function fetchTitleDetailsCached(title, year, type) {
+      const key = `${title}|${year}|${type}`.toLowerCase();
+      if (detailsCache.has(key)) return detailsCache.get(key);
+      try {
+        const res = await fetch(`/api/state?action=details&title=${encodeURIComponent(title)}&year=${encodeURIComponent(year || '')}&type=${encodeURIComponent(type || 'auto')}`);
+        const data = await res.json();
+        if (data && data.ok && data.details) {
+          detailsCache.set(key, data.details);
+          return data.details;
+        }
+      } catch {}
+      return null;
+    }
+
+    async function openTrailerLightbox(title, year, type, existingKey) {
+      const ytSearch = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${title} ${year || ''} official trailer`)}`;
+      document.getElementById('modalTrailerTitle').textContent = `${title} ${year ? '(' + year + ')' : ''} — Official Trailer`;
+      document.getElementById('trailerFallbackLink').href = ytSearch;
+      const body = document.getElementById('trailerBody');
+      body.innerHTML = '<p class="text-sm text-zinc-400">Fetching official trailer from TMDB...</p>';
+      openModal('modalTrailer', 'btnCloseTrailer');
+      let key = existingKey;
+      if (!key) {
+        const info = await fetchTitleDetailsCached(title, year, type);
+        if (info && info.trailerKey) key = info.trailerKey;
+      }
+      if (key) {
+        body.innerHTML = `<iframe class="h-full w-full" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}?autoplay=1&rel=0" title="Official Trailer" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+      } else {
+        body.innerHTML = `<div class="p-6 text-center"><p class="text-sm text-zinc-300">Official embed unavailable for this title.</p><a href="${ytSearch}" target="_blank" rel="noopener noreferrer" class="mt-3 inline-flex min-h-[40px] items-center rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian">Watch on YouTube &#8599;</a></div>`;
+      }
+    }
+
+    document.getElementById('btnCloseTrailer').addEventListener('click', () => {
+      document.getElementById('trailerBody').innerHTML = '';
+      closeModal('modalTrailer');
+    });
+
+    async function openDetailDrawer(itemId) {
+      const item = (state.watchlist || []).find(x => String(x.id) === String(itemId)) || (state.recommended || []).find(x => String(x.id) === String(itemId));
+      if (!item) return;
+      document.getElementById('detailBadge').textContent = item.type === 'series' ? 'Web Series' : 'Movie';
+      document.getElementById('detailTitle').textContent = `${item.title} ${item.year ? '(' + item.year + ')' : ''}`;
+      document.getElementById('detailMeta').textContent = `${item.ott || 'Check OTT'} • ${item.runtime || 'TBA'} • ${item.language || 'English'}`;
+      document.getElementById('detailPoster').src = item.poster || FALLBACK_POSTER;
+      document.getElementById('detailBackdrop').src = item.backdrop || item.poster || FALLBACK_POSTER;
+      document.getElementById('detailSynopsis').textContent = item.hook || item.summary || '';
+      document.getElementById('detailCastWrap').classList.add('hidden');
+      document.getElementById('detailGenres').innerHTML = (item.genres || []).map(g => `<span class="rounded-md border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-xs text-amber-200">${escapeHtml(g)}</span>`).join('');
+      document.getElementById('detailActions').innerHTML = `
+        ${item.url ? `<a href="${item.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[42px] items-center rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover">Watch Now</a>` : ''}
+        <button type="button" data-trailer-title="${escapeHtml(item.title)}" data-trailer-year="${escapeHtml(item.year || '')}" data-trailer-type="${item.type || 'movie'}" data-trailer-key="${item.trailerKey || ''}" class="btn-open-trailer inline-flex min-h-[42px] cursor-pointer items-center rounded-xl border border-gold/40 bg-obsidian px-4 py-2 text-xs font-semibold text-gold">&#9654; Watch Trailer</button>`;
+      openModal('modalDetail', 'btnCloseDetail');
+
+      const info = await fetchTitleDetailsCached(item.title, item.year, item.type);
+      if (info) {
+        if (info.backdrop) document.getElementById('detailBackdrop').src = info.backdrop;
+        if (info.voteAverage) {
+          document.getElementById('detailMeta').textContent = `TMDB ★ ${info.voteAverage} • ${item.ott || info.ott || 'Check OTT'} • ${item.runtime || info.runtime || 'TBA'} • ${item.language || 'English'}`;
+        }
+        if (Array.isArray(info.cast) && info.cast.length) {
+          document.getElementById('detailCast').textContent = info.cast.join(' • ');
+          document.getElementById('detailCastWrap').classList.remove('hidden');
+        }
+      }
+    }
+    document.getElementById('btnCloseDetail').addEventListener('click', () => closeModal('modalDetail'));
+
+    document.addEventListener('click', e => {
+      const tr = e.target.closest('.btn-open-trailer');
+      if (tr) {
+        openTrailerLightbox(tr.dataset.trailerTitle || '', tr.dataset.trailerYear || '', tr.dataset.trailerType || 'auto', tr.dataset.trailerKey || '');
+        return;
+      }
+      const dt = e.target.closest('.btn-open-detail');
+      if (dt) {
+        openDetailDrawer(dt.dataset.detailId);
+      }
     });
 
     document.getElementById('btnToggleFutureUnlock').addEventListener('click', () => {
@@ -1584,24 +1865,58 @@
     let chatPendingMedia = null;
     const chatRecsMap = new Map();
 
-    document.getElementById('chatFileInput').addEventListener('change', e => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      if (file.size > 4 * 1024 * 1024) {
-        showToast('Please upload a Reel/image under 4 MB.');
-        e.target.value = '';
-        return;
+    async function compressImageToBase64(file) {
+      return new Promise((resolve, reject) => {
+        if (!file.type.startsWith('image/')) {
+          const r = new FileReader();
+          r.onload = () => {
+            const s = String(r.result || '');
+            resolve({ name: file.name, mimeType: file.type || 'video/mp4', dataBase64: s.includes(',') ? s.split(',')[1] : s });
+          };
+          r.onerror = reject;
+          r.readAsDataURL(file);
+          return;
+        }
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          const maxDim = 1080;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          const dataUrl = c.toDataURL('image/jpeg', 0.8);
+          resolve({ name: file.name, mimeType: 'image/jpeg', dataBase64: dataUrl.split(',')[1] });
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
+        img.src = url;
+      });
+    }
+
+    document.getElementById('chatFileInput').addEventListener('change', async e => {
+      const files = Array.from(e.target.files || []).slice(0, 5);
+      if (!files.length) return;
+      const list = [];
+      for (const file of files) {
+        if (!file.type.startsWith('image/') && file.size > 4 * 1024 * 1024) {
+          showToast(`Skipped ${file.name} (video must be under 4 MB).`);
+          continue;
+        }
+        try {
+          list.push(await compressImageToBase64(file));
+        } catch {}
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        const res = String(reader.result || '');
-        const b64 = res.includes(',') ? res.split(',')[1] : res;
-        chatPendingMedia = { name: file.name, mimeType: file.type || 'video/mp4', dataBase64: b64 };
-        document.getElementById('chatMediaName').textContent = `Attached: ${file.name}`;
-        document.getElementById('chatMediaPreview').classList.remove('hidden');
-        document.getElementById('chatMediaPreview').classList.add('flex');
-      };
-      reader.readAsDataURL(file);
+      if (!list.length) return;
+      chatPendingMedia = list;
+      document.getElementById('chatMediaName').textContent = `Attached (${list.length}): ${list.map(x => x.name).join(', ')}`;
+      document.getElementById('chatMediaPreview').classList.remove('hidden');
+      document.getElementById('chatMediaPreview').classList.add('flex');
     });
 
     document.getElementById('btnClearChatMedia').addEventListener('click', () => {
@@ -1836,7 +2151,7 @@
               </div>
               <div class="flex shrink-0 flex-wrap gap-2">
                 ${actionBtns}
-                <a href="https://www.youtube.com/results?search_query=${encodeURIComponent((r.title || '') + ' ' + (r.year || '') + ' official trailer')}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[38px] items-center rounded-xl border border-white/15 bg-obsidian px-3.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-gold/40">&#9654; Trailer</a>
+                <button type="button" data-trailer-title="${escapeHtml(r.title || '')}" data-trailer-year="${escapeHtml(r.year || '')}" data-trailer-type="${r.type || 'movie'}" data-trailer-key="${r.trailerKey || ''}" class="btn-open-trailer inline-flex min-h-[38px] cursor-pointer items-center rounded-xl border border-white/15 bg-obsidian px-3.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-gold/40">&#9654; Trailer</button>
                 ${r.url ? `<a href="${r.url}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[38px] items-center rounded-xl border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-gold/40">Open OTT</a>` : ''}
               </div>
             </div>`;
@@ -1914,10 +2229,10 @@
       const msg = input.value.trim();
       if (!msg && !chatPendingMedia) return;
 
-      const mediaToSend = chatPendingMedia;
-      appendChatBubble('user', msg + (mediaToSend ? `
-[Attached: ${mediaToSend.name}]` : ''));
-      chatHistory.push({ role: 'user', text: msg || `Uploaded ${mediaToSend.name}` });
+      const mediaList = Array.isArray(chatPendingMedia) ? chatPendingMedia : (chatPendingMedia ? [chatPendingMedia] : []);
+      const mediaLabel = mediaList.length ? `\n[Attached (${mediaList.length}): ${mediaList.map(m => m.name).join(', ')}]` : '';
+      appendChatBubble('user', msg + mediaLabel);
+      chatHistory.push({ role: 'user', text: msg || `Uploaded ${mediaList.map(m => m.name).join(', ')}` });
       input.value = '';
       document.getElementById('btnClearChatMedia').click();
 
@@ -1928,7 +2243,7 @@
         const res = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: msg, history: chatHistory, media: mediaToSend })
+          body: JSON.stringify({ message: msg, history: chatHistory, mediaList })
         });
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || 'Chat backend unavailable (deploy on Vercel with GEMINI_API_KEY).');
