@@ -26,7 +26,7 @@ export function getRedis() {
 }
 
 function emptyProfileMemory() {
-  return { watchedAndLoved: [], extraGenres: [], extraMoods: [], tasteNotes: '' };
+  return { watchedAndLoved: [], watchedRatings: {}, extraGenres: [], extraMoods: [], tasteNotes: '' };
 }
 
 export async function loadState(redis) {
@@ -50,6 +50,7 @@ export async function loadState(redis) {
     chatHistory: Array.isArray(data.chatHistory) ? data.chatHistory : [],
     profileMemory: {
       watchedAndLoved: Array.isArray(pm.watchedAndLoved) ? pm.watchedAndLoved : [],
+      watchedRatings: (pm.watchedRatings && typeof pm.watchedRatings === 'object') ? pm.watchedRatings : {},
       extraGenres: Array.isArray(pm.extraGenres) ? pm.extraGenres : [],
       extraMoods: Array.isArray(pm.extraMoods) ? pm.extraMoods : [],
       tasteNotes: typeof pm.tasteNotes === 'string' ? pm.tasteNotes : ''
@@ -201,7 +202,12 @@ function formatRuntime(mins) {
 
 export async function fetchTmdbIndiaInfo(title, year = '', type = 'auto') {
   const tmdbKey = process.env.TMDB_API_KEY;
-  const empty = { poster: '', ott: '', ottTag: '', tmdbLink: '', year: '', runtime: '', seasons: '', overview: '', mediaType: type === 'series' ? 'series' : 'movie' };
+  const empty = {
+    poster: '', backdrop: '', trailerKey: '', voteAverage: '', cast: [],
+    ott: '', ottTag: '', tmdbLink: '', year: '', runtime: '', seasons: '',
+    overview: '', mediaType: type === 'series' ? 'series' : 'movie',
+    nextEpisodeDate: '', nextSeasonNumber: 0
+  };
   if (!tmdbKey || !title) return empty;
   try {
     let media = type === 'series' ? 'tv' : (type === 'movie' ? 'movie' : 'multi');
@@ -222,20 +228,35 @@ export async function fetchTmdbIndiaInfo(title, year = '', type = 'auto') {
     if (media === 'multi') media = hit.media_type === 'tv' ? 'tv' : 'movie';
 
     const poster = hit.poster_path ? `https://image.tmdb.org/t/p/w500${hit.poster_path}` : '';
+    const backdrop = hit.backdrop_path ? `https://image.tmdb.org/t/p/w1280${hit.backdrop_path}` : '';
     const relYear = String((hit.release_date || hit.first_air_date || '')).slice(0, 4);
     let runtime = '';
     let seasons = '';
     let ott = '';
     let ottTag = '';
     let tmdbLink = '';
+    let trailerKey = '';
+    let voteAverage = hit.vote_average ? Number(hit.vote_average).toFixed(1) : '';
+    let cast = [];
+    let nextEpisodeDate = '';
+    let nextSeasonNumber = 0;
 
     try {
       const [detRes, pRes] = await Promise.all([
-        fetch(`https://api.themoviedb.org/3/${media}/${hit.id}?api_key=${encodeURIComponent(tmdbKey)}`),
+        fetch(`https://api.themoviedb.org/3/${media}/${hit.id}?api_key=${encodeURIComponent(tmdbKey)}&append_to_response=videos,credits`),
         fetch(`https://api.themoviedb.org/3/${media}/${hit.id}/watch/providers?api_key=${encodeURIComponent(tmdbKey)}`)
       ]);
       if (detRes.ok) {
         const det = await detRes.json();
+        if (det.vote_average) voteAverage = Number(det.vote_average).toFixed(1);
+        const vids = (det.videos?.results || []).filter(v => v.site === 'YouTube');
+        const bestVid = vids.find(v => v.type === 'Trailer' && v.official)
+          || vids.find(v => v.type === 'Trailer')
+          || vids.find(v => v.type === 'Teaser')
+          || vids[0];
+        if (bestVid && bestVid.key) trailerKey = bestVid.key;
+        cast = (det.credits?.cast || []).slice(0, 5).map(c => c.name).filter(Boolean);
+
         if (media === 'movie' && det.runtime) {
           runtime = formatRuntime(det.runtime);
         } else if (media === 'tv') {
@@ -244,6 +265,10 @@ export async function fetchTmdbIndiaInfo(title, year = '', type = 'auto') {
           const epMin = (det.episode_run_time && det.episode_run_time[0]) || 0;
           seasons = sCount ? `${sCount} Season${sCount > 1 ? 's' : ''}${eCount ? ` (${eCount} Eps)` : ''}` : '';
           runtime = epMin ? `~${epMin}m/ep` : '';
+          if (det.next_episode_to_air && det.next_episode_to_air.air_date) {
+            nextEpisodeDate = det.next_episode_to_air.air_date;
+            nextSeasonNumber = det.next_episode_to_air.season_number || sCount;
+          }
         }
       }
       if (pRes.ok) {
@@ -264,10 +289,56 @@ export async function fetchTmdbIndiaInfo(title, year = '', type = 'auto') {
       }
     } catch {}
 
-    return { poster, ott, ottTag, tmdbLink, year: relYear, runtime, seasons, overview: hit.overview || '', mediaType: media === 'tv' ? 'series' : 'movie' };
+    return {
+      poster, backdrop, trailerKey, voteAverage, cast,
+      ott, ottTag, tmdbLink, year: relYear, runtime, seasons,
+      overview: hit.overview || '', mediaType: media === 'tv' ? 'series' : 'movie',
+      nextEpisodeDate, nextSeasonNumber
+    };
   } catch {
     return empty;
   }
+}
+
+export async function fetchTmdbIndiaLiveCatalog(excludeSet = new Set()) {
+  const tmdbKey = process.env.TMDB_API_KEY;
+  if (!tmdbKey) return [];
+  const providers = '8|119|122|237|232|350';
+  const urls = [
+    `https://api.themoviedb.org/3/discover/movie?api_key=${encodeURIComponent(tmdbKey)}&watch_region=IN&with_watch_providers=${providers}&without_genres=878,27&sort_by=popularity.desc&vote_count.gte=25`,
+    `https://api.themoviedb.org/3/discover/tv?api_key=${encodeURIComponent(tmdbKey)}&watch_region=IN&with_watch_providers=${providers}&without_genres=10765,27&sort_by=popularity.desc&vote_count.gte=15`,
+    `https://api.themoviedb.org/3/trending/all/week?api_key=${encodeURIComponent(tmdbKey)}`
+  ];
+  const seen = new Set();
+  const out = [];
+  try {
+    const responses = await Promise.all(urls.map(u => fetch(u).then(r => r.ok ? r.json() : { results: [] }).catch(() => ({ results: [] }))));
+    for (let i = 0; i < responses.length; i++) {
+      const list = responses[i].results || [];
+      for (const item of list.slice(0, 12)) {
+        const title = (item.title || item.name || '').trim();
+        if (!title) continue;
+        const low = title.toLowerCase();
+        if (seen.has(low) || excludeSet.has(low)) continue;
+        const gids = item.genre_ids || [];
+        if (gids.includes(878) || gids.includes(27)) continue;
+        seen.add(low);
+        const type = item.media_type === 'tv' || i === 1 ? 'series' : 'movie';
+        const year = String(item.release_date || item.first_air_date || '').slice(0, 4);
+        out.push({
+          title,
+          year,
+          type,
+          rating: item.vote_average ? Number(item.vote_average).toFixed(1) : '',
+          lang: item.original_language || '',
+          overview: String(item.overview || '').slice(0, 160)
+        });
+      }
+    }
+  } catch {
+    return [];
+  }
+  return out.slice(0, 24);
 }
 
 export async function lookupTmdbFromQuery(message) {
