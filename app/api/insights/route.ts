@@ -108,8 +108,40 @@ export async function GET(req: NextRequest) {
         'language (e.g. "Hindi" or "Tamil (Hindi Dubbed)"), genres (array of strings), hook (2-3 sentence spoiler-free storyline), whyWaitForIt (1 crisp sentence).'
       ].join('\n');
 
-      const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.4, jsonMode: true });
-      const picks = parseJsonArray(raw).slice(0, 6);
+      let picks: any[] = [];
+      try {
+        const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.4, jsonMode: true });
+        picks = parseJsonArray(raw).slice(0, 6);
+      } catch {
+        // Graceful fallback to live TMDB India theatrical releases with 6-week OTT window estimate
+        const langMap: Record<string, string> = {
+          hi: 'Hindi',
+          en: 'English',
+          ta: 'Tamil (Hindi Dubbed)',
+          te: 'Telugu (Hindi Dubbed)',
+          ml: 'Malayalam (Hindi Dubbed)',
+          kn: 'Kannada (Hindi Dubbed)',
+          mr: 'Marathi'
+        };
+        picks = tmdbMovies.slice(0, 5).map((m: any) => {
+          const relMs = m.releaseDate ? new Date(m.releaseDate).getTime() : Date.now();
+          const estOttMs = relMs + 45 * 86400000;
+          const daysLeft = Math.round((estOttMs - Date.now()) / 86400000);
+          const estDate = new Date(estOttMs).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+          return {
+            title: m.title,
+            year: m.year,
+            theatricalDate: m.releaseDate,
+            expectedOtt: 'Netflix / Prime Video',
+            ottWindow: daysLeft <= 0 ? 'OTT Window Open' : `Expected ${estDate}`,
+            countdownLabel: daysLeft <= 0 ? 'Dropping Any Day' : `~${Math.max(1, Math.ceil(daysLeft / 7))} Weeks to OTT`,
+            language: langMap[m.lang] || 'Hindi / English',
+            genres: ['Theatrical Hit'],
+            hook: m.overview || 'Major theatrical release heading to Indian OTT platforms.',
+            whyWaitForIt: m.rating ? `Rated ★ ${m.rating} on TMDB during its Indian theatrical run.` : 'Trending Indian theatrical release.'
+          };
+        });
+      }
 
       const enriched = await Promise.all(
         picks.map(async (p: any) => {
