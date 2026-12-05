@@ -2,7 +2,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Paperclip, Send, Trash2, Play, ExternalLink, Plus, Clock, Sparkles, Check, Lock } from 'lucide-react';
+import { Paperclip, Send, Trash2, Play, ExternalLink, Plus, Clock, Sparkles, Check, Lock ,
+  X
+} from 'lucide-react';
 import type { ChatMessage, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { FALLBACK_POSTER } from '@/lib/seed';
 import { formatChatReplyHtml } from '@/lib/formatChat';
@@ -230,271 +232,272 @@ export default function CuratorChat({
     );
   }
 
+  const starterPrompts = [
+    ['3 hidden gems for tonight', 'Suggest 3 hidden gem movies or series streaming in India right now that match my profile.'],
+    ['Light feel-good comedy', 'Suggest a light feel-good Hindi or Marathi comedy movie on my active OTTs.'],
+    ['Trending on Reels & New', 'What is trending on Instagram Reels or newly released in India this week for my profile?']
+  ];
+
   return (
-    <section aria-label="CineMate Curator Chat" className="space-y-4">
-      <div className="glass-card rounded-2xl p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-lg font-bold text-white sm:text-xl">CineMate Curator Chat</h2>
-            <p className="text-xs text-zinc-400">
-              Ask for picks, upload up to 5 Reel screenshots, or log Watched &amp; Loved titles.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-[11px] font-semibold text-emerald-300">
-              Live AI + Upstash Connected
-            </span>
-            <button
-              type="button"
-              onClick={onClearChat}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-white/15 bg-obsidian px-3 py-1 text-xs font-semibold text-zinc-300 hover:border-gold/40"
-            >
-              <Trash2 className="h-3.5 w-3.5" /> New Chat
-            </button>
-          </div>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {[
-            ['3 hidden gems for tonight', 'Suggest 3 hidden gem movies or series streaming in India right now that match my profile.'],
-            ['Light feel-good comedy', 'Suggest a light feel-good Hindi or Marathi comedy movie on my active OTTs.'],
-            ['Trending on Reels & New', 'What is trending on Instagram Reels or newly released in India this week for my profile?']
-          ].map(([label, prompt]) => (
-            <button
-              key={label}
-              type="button"
-              onClick={() => sendChat(prompt, [])}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-xs font-medium text-gold hover:bg-gold/20"
-            >
-              <Sparkles className="h-3 w-3" /> {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Chat Messages */}
-      <div
-        ref={scrollRef}
-        className="glass-card max-h-[65dvh] min-h-[300px] space-y-6 overflow-y-auto rounded-2xl p-4 sm:p-6"
-      >
-        {chatLocked && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold/30 bg-gold/10 px-3.5 py-2.5">
-            <div className="flex items-center gap-2 text-xs text-zinc-200">
-              <Lock className="h-3.5 w-3.5 shrink-0 text-gold" />
-              <span>CineMate Chat is locked. Unlock with your PIN to view history &amp; chat.</span>
+    <section aria-label="CineMate Curator Chat">
+      {/* Unified Cinema Concierge Lounge */}
+      <div className="glass-card flex h-[calc(100dvh-11.5rem)] min-h-[480px] max-h-[820px] flex-col overflow-hidden rounded-3xl border border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.5)] sm:h-[calc(100dvh-10.5rem)]">
+        {/* Slim Concierge Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] bg-white/[0.02] px-4 py-3 sm:px-5 sm:py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <img
+              src="/icon-192.png?v=a3"
+              alt="CineMate"
+              className="h-8 w-8 shrink-0 rounded-lg border border-gold/30 object-cover shadow-sm"
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="font-display text-base font-bold tracking-tight text-white sm:text-lg">
+                  Curator
+                </h2>
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-300">
+                  <span className="live-pulse h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  Online
+                </span>
+              </div>
             </div>
-            {onRequestUnlock && (
-              <button
-                type="button"
-                onClick={onRequestUnlock}
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-gold px-3 py-1 text-xs font-bold text-obsidian hover:bg-goldHover"
-              >
-                Unlock
-              </button>
-            )}
           </div>
-        )}
-        {!chatHistory.length && (
-          <div className="rounded-2xl border border-gold/25 bg-obsidian/80 p-5 text-sm text-zinc-200">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-gold">CineMate Curator</p>
-            <p className="mt-1.5 leading-relaxed text-zinc-300">
-              Ready when you are — ask for India OTT picks, drop 1–5 Reel screenshots, or tell me what you watched &amp; loved.
-            </p>
-          </div>
-        )}
+          <button
+            type="button"
+            onClick={onClearChat}
+            title="Start a new chat"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.03] px-3 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-gold/40 hover:text-gold"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>New Chat</span>
+          </button>
+        </div>
 
-        {chatHistory.map((m, idx) =>
-          m.role === 'user' ? (
-            <motion.div
-              key={idx}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="ml-auto max-w-xl rounded-2xl border border-gold/35 bg-gradient-to-br from-gold/20 to-gold/10 px-4 py-3.5 text-sm text-white shadow-sm"
-            >
-              <p className="text-[11px] font-bold uppercase tracking-wider text-gold">You</p>
-              <p className="mt-1.5 whitespace-pre-wrap leading-relaxed">{m.text}</p>
-            </motion.div>
-          ) : (
-            <motion.div
-              key={idx}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="rounded-2xl border border-white/10 bg-gradient-to-b from-elevated/90 to-obsidian/95 p-5 text-sm text-zinc-200 shadow-lg shadow-black/30 sm:p-6"
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
-                <div className="flex flex-wrap items-center gap-2">
+        {/* Seamless Conversation Stream */}
+        <div
+          ref={scrollRef}
+          className="flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6"
+        >
+          {!chatHistory.length && (
+            <div className="mx-auto flex max-w-lg flex-col items-center py-8 text-center sm:py-12">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-gold/35 bg-gold/10 text-gold shadow-[0_0_28px_rgba(230,184,79,0.16)]">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <h3 className="mt-4 font-display text-xl font-bold text-white">
+                What are we watching tonight?
+              </h3>
+              <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-zinc-400 sm:text-sm">
+                Ask for tailored India OTT picks, drop 1–5 Reel screenshots, or log what you watched &amp; loved.
+              </p>
+              <div className="mt-6 flex flex-wrap justify-center gap-2">
+                {starterPrompts.map(([label, prompt]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => sendChat(prompt, [])}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-gold/30 bg-gold/[0.08] px-3.5 py-1.5 text-xs font-medium text-gold transition hover:border-gold/55 hover:bg-gold/15"
+                  >
+                    <Sparkles className="h-3 w-3" /> {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {chatHistory.map((m, idx) =>
+            m.role === 'user' ? (
+              <motion.div
+                key={idx}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="ml-auto max-w-[85%] rounded-2xl rounded-br-md border border-gold/30 bg-gradient-to-br from-gold/20 via-gold/12 to-gold/[0.06] px-4 py-3 text-sm text-white shadow-sm sm:max-w-lg"
+              >
+                <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
+              </motion.div>
+            ) : (
+              <motion.div
+                key={idx}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-sm text-zinc-200 sm:p-5"
+              >
+                <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-white/[0.06] pb-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-gold">CineMate Curator</span>
                   {m.profileSaved && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
                       <Check className="h-3 w-3" /> Saved to Profile
                     </span>
                   )}
                   {m.vaultSaved && (
-                    <span className="inline-block rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-[10px] font-bold text-gold">
+                    <span className="inline-block rounded-full border border-gold/35 bg-gold/12 px-2.5 py-0.5 text-[10px] font-bold text-gold">
                       ★ Saved to Watched Vault
                     </span>
                   )}
                 </div>
-              </div>
 
-              <div
-                className="space-y-3"
-                dangerouslySetInnerHTML={{ __html: formatChatReplyHtml(m.text) }}
-              />
+                <div
+                  className="space-y-3"
+                  dangerouslySetInnerHTML={{ __html: formatChatReplyHtml(m.text) }}
+                />
 
-              {(m.recommendations || []).map((r) => {
-                const matchedWl = watchlist.find(
-                  (w) => String(w.title || '').toLowerCase() === String(r.title || '').toLowerCase()
-                );
-                const isSaved = Boolean(r.alreadyWatched || matchedWl);
-                const curRating = matchedWl?.rating ? Number(matchedWl.rating) : 5;
-                return (
-                  <div
-                    key={r.id || r.title}
-                    className="mt-5 flex flex-col gap-4 rounded-2xl border border-gold/30 bg-elevated/95 p-4 shadow-md sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="h-24 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-obsidian">
-                        <img
-                          referrerPolicy="no-referrer"
-                          src={r.poster || FALLBACK_POSTER}
-                          onError={(e) => {
-                            e.currentTarget.src = FALLBACK_POSTER;
-                          }}
-                          alt={r.title}
-                          className="h-full w-full object-cover"
-                        />
+                {(m.recommendations || []).map((r) => {
+                  const matchedWl = watchlist.find(
+                    (w) => String(w.title || '').toLowerCase() === String(r.title || '').toLowerCase()
+                  );
+                  const isSaved = Boolean(r.alreadyWatched || matchedWl);
+                  const curRating = matchedWl?.rating ? Number(matchedWl.rating) : 5;
+                  return (
+                    <div
+                      key={r.id || r.title}
+                      className="mt-4 flex flex-col gap-3.5 rounded-2xl border border-white/10 bg-[#0D101A]/90 p-3.5 transition hover:border-gold/35 sm:flex-row sm:items-center sm:justify-between sm:p-4"
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <div className="poster-sheen aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-obsidian shadow-md sm:w-18">
+                          <img
+                            referrerPolicy="no-referrer"
+                            src={r.poster || FALLBACK_POSTER}
+                            onError={(e) => {
+                              e.currentTarget.src = FALLBACK_POSTER;
+                            }}
+                            alt={r.title}
+                            className="h-full w-full object-cover object-top"
+                          />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <p className="font-display text-[15px] font-bold leading-snug text-white">
+                            {r.title}{' '}
+                            {r.year && <span className="font-sans text-xs font-semibold text-gold/90">({r.year})</span>}
+                          </p>
+                          <p className="text-xs text-zinc-400">
+                            {r.ott || 'Check OTT'} • {r.language || 'English'} {r.runtime ? `• ${r.runtime}` : ''}
+                          </p>
+                          {r.summary && <p className="line-clamp-2 text-xs leading-relaxed text-zinc-300/90">{r.summary}</p>}
+                        </div>
                       </div>
-                      <div className="space-y-1">
-                        <p className="font-display text-[15px] font-bold text-white">
-                          {r.title}{' '}
-                          {r.year && <span className="text-xs font-semibold text-gold">({r.year})</span>}
-                        </p>
-                        <p className="text-xs text-zinc-400">
-                          {r.ott || 'Check OTT'} • {r.language || 'English'} {r.runtime ? `• ${r.runtime}` : ''}
-                        </p>
-                        {r.summary && <p className="line-clamp-2 text-xs leading-relaxed text-zinc-300">{r.summary}</p>}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                      {isSaved ? (
-                        <>
-                          <span className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300">
-                            <Check className="h-3.5 w-3.5" />
-                            {matchedWl?.status === 'Watched' || r.alreadyWatched ? 'Watched & Loved' : 'In Watchlist'}
-                          </span>
-                          <select
-                            value={curRating}
-                            onChange={(e) => onRateTitle(r.title, Number(e.target.value))}
-                            className="min-h-[38px] cursor-pointer rounded-xl border border-gold/40 bg-obsidian px-2.5 py-1.5 text-xs font-semibold text-gold"
-                          >
-                            {[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((v) => (
-                              <option key={v} value={v}>
-                                Rate: {v} ★
-                              </option>
-                            ))}
-                          </select>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onAddRec(r, 'active')}
-                            className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-goldHover"
-                          >
-                            <Plus className="h-3.5 w-3.5" /> Add to Watchlist
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onAddRec(r, 'future')}
-                            className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-400/20"
-                          >
-                            <Clock className="h-3.5 w-3.5" /> Add to Cinelounge
-                          </button>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenTrailer({
-                            title: r.title,
-                            year: r.year,
-                            type: r.type,
-                            key: r.trailerKey
-                          })
-                        }
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-white/15 bg-obsidian px-3.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-gold/40"
-                      >
-                        <Play className="h-3 w-3 fill-current" /> Trailer
-                      </button>
-                      {r.url && (
-                        <a
-                          href={r.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-gold/40"
+                      <div className="flex shrink-0 flex-wrap gap-2">
+                        {isSaved ? (
+                          <>
+                            <span className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300">
+                              <Check className="h-3.5 w-3.5" />
+                              {matchedWl?.status === 'Watched' || r.alreadyWatched ? 'Watched & Loved' : 'In Cinephile'}
+                            </span>
+                            <select
+                              value={curRating}
+                              onChange={(e) => onRateTitle(r.title, Number(e.target.value))}
+                              className="min-h-[36px] cursor-pointer rounded-xl border border-gold/35 bg-obsidian px-2.5 py-1.5 text-xs font-semibold text-gold"
+                            >
+                              {[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((v) => (
+                                <option key={v} value={v}>
+                                  Rate: {v} ★
+                                </option>
+                              ))}
+                            </select>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onAddRec(r, 'active')}
+                              className="btn-gold-luxury inline-flex min-h-[36px] items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Cinephile
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onAddRec(r, 'future')}
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-gold/30 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-gold/15"
+                            >
+                              <Clock className="h-3.5 w-3.5" /> Cinelounge
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenTrailer({
+                              title: r.title,
+                              year: r.year,
+                              type: r.type,
+                              key: r.trailerKey
+                            })
+                          }
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-gold/40"
                         >
-                          OTT <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
+                          <Play className="h-3 w-3 fill-current" /> Trailer
+                        </button>
+                        {r.url && (
+                          <a
+                            href={r.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-gold/40"
+                          >
+                            OTT <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </motion.div>
+            )
+          )}
+
+          {/* Animated Concierge Thinking Indicator */}
+          {sending && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="inline-flex items-center gap-3 rounded-2xl border border-gold/25 bg-gold/[0.06] px-4 py-3 text-xs font-medium text-gold"
+            >
+              <span className="flex items-center gap-1">
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gold [animation-delay:-0.25s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gold [animation-delay:-0.12s]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gold" />
+              </span>
+              <span>Curator is checking TMDB India &amp; crafting your pick…</span>
             </motion.div>
-          )
-        )}
+          )}
+        </div>
 
-        {sending && (
-          <div className="rounded-2xl border border-gold/20 bg-obsidian/80 p-4 text-xs font-medium text-gold">
-            CineMate Curator is verifying TMDB India data &amp; crafting your reply...
-          </div>
-        )}
-      </div>
-
-      {/* Input Bar */}
-      <div className="glass-card rounded-2xl p-3.5 sm:p-4">
-        {mediaList.length > 0 && (
-          <div className="mb-2.5 flex items-center justify-between rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-xs text-gold">
-            <span className="truncate font-medium">
-              Attached ({mediaList.length}): {mediaList.map((m) => m.name).join(', ')}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setMediaList([]);
-                if (fileRef.current) fileRef.current.value = '';
-              }}
-              className="ml-3 font-bold text-rose-300 hover:text-rose-200"
-            >
-              Remove
-            </button>
-          </div>
-        )}
-        {chatLocked ? (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-obsidian/70 px-4 py-3">
-            <div className="flex items-center gap-2 text-xs text-zinc-400">
-              <Lock className="h-4 w-4 shrink-0 text-gold" />
-              <span>Enter your 4-digit PIN to send messages or upload Reels.</span>
+        {/* Sleek Single-Row Floating Composer */}
+        <div className="border-t border-white/[0.08] bg-[#090B12]/90 p-3 sm:p-4">
+          {mediaList.length > 0 && (
+            <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-xs text-gold">
+              <span className="truncate font-medium">
+                Attached ({mediaList.length}): {mediaList.map((m) => m.name).join(', ')}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setMediaList([]);
+                  if (fileRef.current) fileRef.current.value = '';
+                }}
+                aria-label="Remove attachments"
+                className="shrink-0 rounded-lg p-1 text-rose-300 transition hover:bg-rose-500/15 hover:text-rose-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onRequestUnlock?.()}
-              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-gold px-4 py-1.5 text-xs font-bold text-obsidian hover:bg-goldHover"
-            >
-              <Lock className="h-3.5 w-3.5" /> Unlock Chat
-            </button>
-          </div>
-        ) : (
+          )}
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void sendChat();
             }}
-            className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
+            className="flex items-center gap-2 rounded-2xl border border-white/12 bg-obsidian/90 p-1.5 transition focus-within:border-gold/50"
           >
-            <label className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/50">
-              <Paperclip className="h-4 w-4 text-gold" />
-              <span>Upload Reel / Photos (1–5)</span>
+            <label
+              title="Upload 1–5 Reels or screenshots"
+              className="relative flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-zinc-300 transition hover:bg-white/[0.06] hover:text-gold"
+            >
+              <Paperclip className="h-4.5 w-4.5" />
+              {mediaList.length > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-gold px-1 text-[10px] font-bold text-obsidian">
+                  {mediaList.length}
+                </span>
+              )}
               <input
                 ref={fileRef}
                 type="file"
@@ -504,22 +507,25 @@ export default function CuratorChat({
                 className="hidden"
               />
             </label>
+
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask CineMate or log a Watched & Loved title..."
-              className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold"
+              placeholder="Ask Curator or drop Reels…"
+              className="min-h-[40px] min-w-0 flex-1 bg-transparent px-1.5 text-sm text-white placeholder-zinc-500 focus:outline-none"
             />
+
             <button
               type="submit"
-              disabled={sending}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gold px-5 py-2 text-sm font-bold text-obsidian hover:bg-goldHover disabled:opacity-50"
+              disabled={sending || (!input.trim() && !mediaList.length)}
+              aria-label="Send message"
+              className="btn-gold-luxury inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-bold disabled:opacity-45 sm:px-4"
             >
-              <Send className="h-4 w-4" />
-              <span>{sending ? 'Thinking...' : 'Send'}</span>
+              <Send className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{sending ? 'Sending…' : 'Send'}</span>
             </button>
           </form>
-        )}
+        </div>
       </div>
     </section>
   );

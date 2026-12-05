@@ -1143,7 +1143,7 @@ export default function CineMateApp() {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-3 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <img
-              src="/icon-192.png"
+              src="/icon-192.png?v=a3"
               alt="CineMate"
               className="h-10 w-10 shrink-0 rounded-xl border border-gold/45 object-cover shadow-[0_0_20px_rgba(230,184,79,0.22)]"
             />
