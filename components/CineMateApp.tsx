@@ -127,6 +127,7 @@ export default function CineMateApp() {
   const [pick2Open, setPick2Open] = useState(false);
   const [trailerState, setTrailerState] = useState<{ title: string; year?: string; type?: string; key?: string } | null>(null);
   const [detailItem, setDetailItem] = useState<WatchlistItem | null>(null);
+  const [expandedReviewId, setExpandedReviewId] = useState<string | null>(null);
   const [postWatchItem, setPostWatchItem] = useState<WatchlistItem | null>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [watchedModalItem, setWatchedModalItem] = useState<WatchlistItem | null>(null);
@@ -919,7 +920,7 @@ export default function CineMateApp() {
 
         <div className="relative z-10 p-4 sm:flex sm:items-start sm:gap-5 sm:p-5">
           {/* Desktop Left Poster Column */}
-          <div className="hidden shrink-0 sm:block">
+          <div className="hidden w-36 shrink-0 sm:flex sm:flex-col sm:items-center">
             <button
               type="button"
               onClick={() => setDetailItem(item)}
@@ -940,28 +941,74 @@ export default function CineMateApp() {
                 <Play className="h-2.5 w-2.5 fill-current" /> Details
               </span>
             </button>
+            {item.rating ? (
+              item.userReview ? (
+                <button
+                  type="button"
+                  onClick={() => setExpandedReviewId((prev) => (prev === item.id ? null : item.id))}
+                  title="Tap to view your written review"
+                  className={`mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border px-2 py-1.5 text-[11px] font-bold tabular-nums transition active:scale-[0.97] ${
+                    expandedReviewId === item.id
+                      ? 'border-gold/70 bg-gold/22 text-gold shadow-[0_0_16px_rgba(212,175,55,0.22)]'
+                      : 'border-gold/40 bg-gold/12 text-gold hover:border-gold/65 hover:bg-gold/18'
+                  }`}
+                >
+                  <span>{formatStars(item.rating)}</span>
+                  <span className="text-[#f3df9e]">{item.rating}</span>
+                </button>
+              ) : (
+                <div className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-gold/35 bg-gold/10 px-2 py-1.5 text-[11px] font-bold tabular-nums text-gold">
+                  <span>{formatStars(item.rating)}</span>
+                  <span className="text-[#f3df9e]">{item.rating}</span>
+                </div>
+              )
+            ) : null}
           </div>
 
           {/* Right Editorial Column (Full-width body on mobile!) */}
           <div className="flex min-w-0 flex-1 flex-col">
             {/* Header Row: compact mobile poster + title + badges */}
             <div className="flex items-start gap-3.5 sm:block">
-              <button
-                type="button"
-                onClick={() => setDetailItem(item)}
-                className="relative block aspect-[2/3] w-20 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-gold/30 bg-obsidian text-left shadow-lg sm:hidden"
-              >
-                <img
-                  referrerPolicy="no-referrer"
-                  src={item.poster || FALLBACK_POSTER}
-                  onError={(e) => {
-                    e.currentTarget.src = FALLBACK_POSTER;
-                  }}
-                  alt={item.title}
-                  loading="lazy"
-                  className="h-full w-full object-cover object-top"
-                />
-              </button>
+              <div className="flex w-20 shrink-0 flex-col items-center sm:hidden">
+                <button
+                  type="button"
+                  onClick={() => setDetailItem(item)}
+                  className="relative block aspect-[2/3] w-20 cursor-pointer overflow-hidden rounded-xl border border-gold/30 bg-obsidian text-left shadow-lg"
+                >
+                  <img
+                    referrerPolicy="no-referrer"
+                    src={item.poster || FALLBACK_POSTER}
+                    onError={(e) => {
+                      e.currentTarget.src = FALLBACK_POSTER;
+                    }}
+                    alt={item.title}
+                    loading="lazy"
+                    className="h-full w-full object-cover object-top"
+                  />
+                </button>
+                {item.rating ? (
+                  item.userReview ? (
+                    <button
+                      type="button"
+                      onClick={() => setExpandedReviewId((prev) => (prev === item.id ? null : item.id))}
+                      title="Tap to view your written review"
+                      className={`mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-[11px] font-bold tabular-nums transition active:scale-95 ${
+                        expandedReviewId === item.id
+                          ? 'border-gold/70 bg-gold/22 text-gold'
+                          : 'border-gold/40 bg-gold/12 text-gold'
+                      }`}
+                    >
+                      <span>★</span>
+                      <span>{item.rating}</span>
+                    </button>
+                  ) : (
+                    <div className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg border border-gold/35 bg-gold/10 px-1.5 py-1 text-[11px] font-bold tabular-nums text-gold">
+                      <span>★</span>
+                      <span>{item.rating}</span>
+                    </div>
+                  )
+                ) : null}
+              </div>
 
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1041,18 +1088,25 @@ export default function CineMateApp() {
               </p>
             )}
 
-            {/* Personal Rating & Editorial Review */}
-            {item.rating ? (
-              <div className="mt-3 flex flex-wrap items-center gap-2.5 border-l-2 border-gold/55 pl-3">
-                <span className="inline-flex items-center gap-1 rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold tabular-nums text-gold">
-                  {formatStars(item.rating)}
-                  <span className="ml-0.5 text-[11px] text-[#f3df9e]">{item.rating}</span>
-                </span>
-                {item.userReview && (
-                  <span className="text-xs italic leading-relaxed text-zinc-300">&ldquo;{item.userReview}&rdquo;</span>
-                )}
-              </div>
-            ) : null}
+            {/* Written Review (revealed ONLY when tapping the rating pill below the poster) */}
+            <AnimatePresence>
+              {item.userReview && expandedReviewId === item.id && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0, marginTop: 0 }}
+                  animate={{ opacity: 1, height: 'auto', marginTop: 12 }}
+                  exit={{ opacity: 0, height: 0, marginTop: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="overflow-hidden"
+                >
+                  <div className="rounded-xl border border-gold/25 bg-gold/[0.05] px-3.5 py-2.5">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-gold/80">Your Review</p>
+                    <p className="mt-1 border-l-2 border-gold/55 pl-2.5 text-xs italic leading-relaxed text-zinc-200">
+                      &ldquo;{item.userReview}&rdquo;
+                    </p>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Tactile Action Bar */}
             <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-3.5 mt-4">
