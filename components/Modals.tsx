@@ -1289,14 +1289,32 @@ export function WrappedModal({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 16 }}
+            initial={{ opacity: 0, scale: 0.95, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="hero-stage relative flex min-h-[540px] w-full max-w-md flex-col justify-between overflow-hidden rounded-3xl p-6"
+            className="relative flex min-h-[560px] w-full max-w-md flex-col justify-between overflow-hidden rounded-3xl border border-gold/30 bg-[#0A0C13] p-6 shadow-[0_32px_90px_rgba(0,0,0,0.95)]"
           >
-            {/* Top Progress Bars */}
-            <div>
+            {/* Atmospheric Crown Jewel Wash + British Racing Emerald / Gold Ambient Depth */}
+            {summary.crownJewel?.poster && (
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.14]">
+                <img
+                  referrerPolicy="no-referrer"
+                  src={summary.crownJewel.poster}
+                  alt=""
+                  className="h-full w-full scale-110 object-cover blur-3xl saturate-150"
+                />
+                <div className="absolute inset-0 bg-gradient-to-b from-[#081510]/85 via-[#0A0C13]/88 to-[#0A0C13]/96" />
+              </div>
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(circle_at_50%_0%,rgba(230,184,79,0.16),transparent_72%)]"
+            />
+
+            {/* Top Progress Bars + A3 CM Crest */}
+            <div className="relative z-10">
               <div className="flex items-center gap-1.5">
                 {Array.from({ length: totalSlides }).map((_, idx) => (
                   <button
@@ -1304,83 +1322,113 @@ export function WrappedModal({
                     type="button"
                     onClick={() => setSlide(idx)}
                     aria-label={`Slide ${idx + 1}`}
-                    className={`h-1 flex-1 rounded-full transition ${
-                      idx <= slide ? 'bg-gold' : 'bg-white/15'
-                    }`}
-                  />
+                    className="h-1 flex-1 overflow-hidden rounded-full bg-white/15"
+                  >
+                    <motion.div
+                      initial={false}
+                      animate={{ width: idx <= slide ? '100%' : '0%' }}
+                      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                      className="h-full rounded-full bg-gold"
+                    />
+                  </button>
                 ))}
                 <button
                   type="button"
                   onClick={onClose}
-                  className="ml-2 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-zinc-300 hover:border-gold hover:text-white"
+                  aria-label="Close Wrapped"
+                  className="ml-2 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-black/45 text-zinc-300 transition hover:border-gold/50 hover:text-gold"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <p className="mt-4 text-center text-[10px] font-bold uppercase tracking-[0.22em] text-gold">
-                CineMate Wrapped • {slide + 1} / {totalSlides}
-              </p>
+              <div className="mt-4 flex items-center justify-center gap-2">
+                <img
+                  src="/icon-192.png?v=a3"
+                  alt="CineMate"
+                  className="h-5 w-5 rounded-md border border-gold/40 object-cover"
+                />
+                <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-gold">
+                  CineMate Wrapped • {slide + 1} / {totalSlides}
+                </p>
+              </div>
             </div>
 
-            {/* Slide Content */}
+            {/* Slide Content with Smooth Cinematic Transitions */}
             <AnimatePresence mode="wait">
               <motion.div
                 key={slide}
-                initial={{ opacity: 0, x: 24 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -24 }}
-                transition={{ duration: 0.25 }}
-                className="my-6 flex flex-1 flex-col items-center justify-center text-center"
+                initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.98 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="relative z-10 my-6 flex flex-1 flex-col items-center justify-center text-center"
               >
                 {slide === 0 && (
                   <>
-                    <Flame className="h-10 w-10 text-gold" />
-                    <h3 className="mt-3 font-display text-3xl font-bold text-white">Your Cinema Footprint</h3>
-                    <p className="mt-1 text-xs text-zinc-400">Compiled live from your Watched Vault</p>
+                    <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gold">
+                      Watched Vault
+                    </span>
+                    <h3 className="mt-3 font-display text-3xl font-bold tracking-tight text-white">
+                      Your Cinema Footprint
+                    </h3>
                     <div className="mt-6 grid w-full grid-cols-2 gap-3">
-                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                        <p className="text-[10px] uppercase tracking-wider text-zinc-400">Completed</p>
-                        <p className="mt-1 font-display text-3xl font-bold text-white tabular-nums">{summary.totalTitles}</p>
-                      </div>
-                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                        <p className="text-[10px] uppercase tracking-wider text-zinc-400">Est. Watch Time</p>
-                        <p className="mt-1 font-display text-3xl font-bold text-gold tabular-nums">{summary.estHours}h</p>
-                      </div>
-                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                        <p className="text-[10px] uppercase tracking-wider text-zinc-400">Mix</p>
-                        <p className="mt-1 text-sm font-bold text-zinc-100">
-                          {summary.moviesCount} Movies • {summary.seriesCount} Series
-                        </p>
-                      </div>
-                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                        <p className="text-[10px] uppercase tracking-wider text-zinc-400">Avg Rating</p>
-                        <p className="mt-1 font-display text-2xl font-bold text-emerald-300 tabular-nums">★ {summary.avgRating}</p>
-                      </div>
+                      {[
+                        { label: 'Completed', value: String(summary.totalTitles), cls: 'font-display text-3xl text-white' },
+                        { label: 'Est. Watch Time', value: `${summary.estHours}h`, cls: 'font-display text-3xl text-gold' },
+                        { label: 'Mix', value: `${summary.moviesCount}M • ${summary.seriesCount}S`, cls: 'font-display text-2xl text-zinc-100' },
+                        { label: 'Avg Rating', value: `★ ${summary.avgRating}`, cls: 'font-display text-2xl text-emerald-300' }
+                      ].map((st, idx) => (
+                        <motion.div
+                          key={st.label}
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.26, delay: idx * 0.06 }}
+                          className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur-sm"
+                        >
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">{st.label}</p>
+                          <p className={`mt-1.5 font-bold tabular-nums ${st.cls}`}>{st.value}</p>
+                        </motion.div>
+                      ))}
                     </div>
                   </>
                 )}
 
                 {slide === 1 && (
                   <>
-                    <Award className="h-9 w-9 text-gold" />
-                    <p className="mt-2 text-xs uppercase tracking-widest text-zinc-400">Your Crown Jewel</p>
+                    <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gold">
+                      ★ Crown Jewel
+                    </span>
                     {summary.crownJewel ? (
                       <>
-                        <div className="mt-4 aspect-[2/3] w-40 overflow-hidden rounded-2xl border border-gold/50 shadow-2xl">
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.92 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                          className="poster-sheen relative mt-4 aspect-[2/3] w-40 overflow-hidden rounded-2xl border border-gold/55 shadow-[0_20px_50px_rgba(0,0,0,0.8)]"
+                        >
                           <img
                             referrerPolicy="no-referrer"
                             src={summary.crownJewel.poster || FALLBACK_POSTER}
                             alt={summary.crownJewel.title}
-                            className="h-full w-full object-cover"
+                            className="h-full w-full object-cover object-top"
                           />
-                        </div>
+                        </motion.div>
                         <h3 className="mt-4 font-display text-2xl font-bold text-white">
                           {summary.crownJewel.title}{' '}
-                          {summary.crownJewel.year && <span className="text-gold">({summary.crownJewel.year})</span>}
+                          {summary.crownJewel.year && (
+                            <span className="font-sans text-base font-semibold text-gold">({summary.crownJewel.year})</span>
+                          )}
                         </h3>
-                        <p className="mt-1 text-xs font-semibold text-emerald-300">
-                          ★ {summary.crownJewel.rating || 5} / 5 • {summary.crownJewel.ott}
-                        </p>
+                        <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                          <span className="rounded-full border border-gold/40 bg-gold/15 px-3 py-0.5 text-xs font-bold text-gold tabular-nums">
+                            ★ {summary.crownJewel.rating || 5} / 5
+                          </span>
+                          {summary.crownJewel.ott && (
+                            <span className={`rounded-full border px-3 py-0.5 text-xs font-semibold ${ottBadgeClass(summary.crownJewel.ott)}`}>
+                              {summary.crownJewel.ott}
+                            </span>
+                          )}
+                        </div>
                       </>
                     ) : (
                       <p className="mt-4 text-sm text-zinc-400">Mark titles as Watched to reveal your Crown Jewel.</p>
@@ -1390,18 +1438,27 @@ export function WrappedModal({
 
                 {slide === 2 && (
                   <>
-                    <Sparkles className="h-9 w-9 text-gold" />
-                    <p className="mt-2 text-xs uppercase tracking-widest text-zinc-400">Your #1 OTT Home</p>
-                    <h3 className="mt-2 font-display text-3xl font-bold text-gold">{summary.topOtt}</h3>
-                    <p className="mt-5 text-xs uppercase tracking-widest text-zinc-400">Signature Genre Blend</p>
+                    <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gold">
+                      Taste Signature
+                    </span>
+                    <p className="mt-4 text-xs uppercase tracking-widest text-zinc-400">Your #1 OTT Home</p>
+                    <div className="mt-2.5">
+                      <span className={`inline-flex rounded-full border px-5 py-1.5 font-display text-2xl font-bold ${ottBadgeClass(summary.topOtt)}`}>
+                        {summary.topOtt}
+                      </span>
+                    </div>
+                    <p className="mt-6 text-xs uppercase tracking-widest text-zinc-400">Signature Genres</p>
                     <div className="mt-3 flex flex-wrap justify-center gap-2">
-                      {(summary.topGenres.length ? summary.topGenres : ['Curated Cinema']).map((g) => (
-                        <span
+                      {(summary.topGenres.length ? summary.topGenres : ['Curated Cinema']).map((g, idx) => (
+                        <motion.span
                           key={g}
-                          className="rounded-full border border-gold/40 bg-gold/15 px-4 py-1.5 text-xs font-bold text-gold"
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.25, delay: idx * 0.06 }}
+                          className="rounded-full border border-gold/35 bg-gold/10 px-4 py-1.5 text-xs font-semibold text-amber-100"
                         >
                           {g}
-                        </span>
+                        </motion.span>
                       ))}
                     </div>
                   </>
@@ -1409,10 +1466,12 @@ export function WrappedModal({
 
                 {slide === 3 && (
                   <>
-                    <span className="rounded-full border border-gold/45 bg-gold/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-gold">
+                    <span className="rounded-full border border-gold/40 bg-gold/12 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-gold">
                       Cinema Persona
                     </span>
-                    <h3 className="mt-4 font-display text-3xl font-bold text-white">{summary.personaTitle}</h3>
+                    <h3 className="mt-4 font-display text-3xl font-bold tracking-tight text-white">
+                      {summary.personaTitle}
+                    </h3>
                     <p className="mt-3 max-w-xs text-sm leading-relaxed text-zinc-300">{summary.personaTagline}</p>
                     <button
                       type="button"
@@ -1425,9 +1484,9 @@ export function WrappedModal({
                           setSharing(false);
                         }
                       }}
-                      className="btn-gold-luxury mt-7 inline-flex min-h-[48px] items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold disabled:opacity-50"
+                      className="btn-gold-luxury mt-7 inline-flex min-h-[46px] items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold disabled:opacity-50"
                     >
-                      <Share2 className="h-4 w-4" /> {sharing ? 'Rendering Story Card...' : 'Share Wrapped Card'}
+                      <Share2 className="h-4 w-4" /> {sharing ? 'Rendering Story Card…' : 'Share Wrapped Card'}
                     </button>
                   </>
                 )}
@@ -1435,19 +1494,19 @@ export function WrappedModal({
             </AnimatePresence>
 
             {/* Bottom Controls */}
-            <div className="flex items-center justify-between pt-2">
+            <div className="relative z-10 flex items-center justify-between pt-2">
               <button
                 type="button"
                 disabled={slide === 0}
                 onClick={() => setSlide((s) => Math.max(0, s - 1))}
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200 disabled:opacity-30"
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/35 disabled:opacity-30"
               >
                 <ChevronLeft className="h-4 w-4" /> Prev
               </button>
               <button
                 type="button"
                 onClick={() => (slide < totalSlides - 1 ? setSlide((s) => s + 1) : onClose())}
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-gold/40 bg-gold/15 px-4 py-2 text-xs font-bold text-gold hover:bg-gold/25"
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-gold/40 bg-gold/15 px-4 py-2 text-xs font-bold text-gold transition hover:bg-gold/25"
               >
                 {slide < totalSlides - 1 ? (
                   <>
