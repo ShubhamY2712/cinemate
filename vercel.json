@@ -1,12 +1,4 @@
 {
-  "functions": {
-    "api/chat.js": {
-      "maxDuration": 60
-    },
-    "api/discover.js": {
-      "maxDuration": 60
-    }
-  },
   "crons": [
     {
       "path": "/api/discover",

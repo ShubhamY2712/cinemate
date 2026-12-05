@@ -1,14 +1,29 @@
-import { getRedis, loadState, saveState, buildProfilePrompt, callGemini, fetchTmdbIndiaInfo, fetchTmdbIndiaLiveCatalog } from './_lib/curator.js';
+import {
+  loadState,
+  saveState,
+  buildProfilePrompt,
+  callGemini,
+  fetchTmdbIndiaInfo,
+  fetchTmdbIndiaLiveCatalog
+} from './curator.js';
 
-export async function runDiscoveryTask(redis) {
+export async function runDiscoveryTask(redis: any) {
   const state = await loadState(redis);
   const existingTitles = new Set(
-    [...state.watchlist, ...state.recommended, ...state.dismissed].map(x => String(x.title || '').toLowerCase().trim())
+    [...state.watchlist, ...state.recommended, ...state.dismissed].map((x: any) =>
+      String(x.title || '').toLowerCase().trim()
+    )
   );
 
   const liveCatalog = await fetchTmdbIndiaLiveCatalog(existingTitles);
   const catalogBlock = liveCatalog.length
-    ? `LIVE VERIFIED TMDB INDIA OTT CATALOG (active Indian providers, Sci-Fi & Horror excluded):\n` + liveCatalog.map(c => `- ${c.title} (${c.year}) [${c.type}, lang=${c.lang}, TMDB ${c.rating}]: ${c.overview}`).join('\n')
+    ? `LIVE VERIFIED TMDB INDIA OTT CATALOG (active Indian providers, Sci-Fi & Horror excluded):\n` +
+      liveCatalog
+        .map(
+          (c: any) =>
+            `- ${c.title} (${c.year}) [${c.type}, lang=${c.lang}, TMDB ${c.rating}]: ${c.overview}`
+        )
+        .join('\n')
     : '';
 
   const prompt = [
@@ -66,18 +81,4 @@ export async function runDiscoveryTask(redis) {
   state.lastDiscoveryAt = new Date().toISOString();
   await saveState(redis, state);
   return { added };
-}
-
-export default async function handler(req, res) {
-  try {
-    const authHeader = req.headers.authorization || '';
-    if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-      return res.status(401).json({ ok: false, error: 'Unauthorized' });
-    }
-    const redis = getRedis();
-    const result = await runDiscoveryTask(redis);
-    return res.status(200).json({ ok: true, ...result });
-  } catch (err) {
-    return res.status(500).json({ ok: false, error: String(err.message || err) });
-  }
 }

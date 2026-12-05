@@ -1,0 +1,193 @@
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  getRedis,
+  loadState,
+  saveState,
+  syncWatchlistAndHealPosters,
+  fetchTmdbIndiaInfo
+} from '@/lib/curator.js';
+import { runDiscoveryTask } from '@/lib/discoverTask';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const action = searchParams.get('action');
+    const title = searchParams.get('title');
+    if (action === 'details' && title) {
+      const info = await fetchTmdbIndiaInfo(
+        title,
+        searchParams.get('year') || '',
+        searchParams.get('type') || 'auto'
+      );
+      return NextResponse.json({ ok: true, details: info }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    const redis = getRedis();
+    const state = await loadState(redis);
+    const { mutated } = await syncWatchlistAndHealPosters(state);
+    if (mutated) await saveState(redis, state);
+
+    return NextResponse.json(
+      {
+        ok: true,
+        backend: 'nextjs-vercel-upstash',
+        initialized: state.initialized,
+        watchlist: state.watchlist,
+        recommended: state.recommended,
+        dismissed: state.dismissed,
+        chatHistory: state.chatHistory,
+        profileMemory: state.profileMemory,
+        lastDiscoveryAt: state.lastDiscoveryAt
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, error: String(err?.message || err) }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json().catch(() => ({}));
+    const expectedPin = String(process.env.EDIT_PIN || '1234');
+    if (String(body.pin || '') !== expectedPin) {
+      return NextResponse.json({ ok: false, error: 'Invalid 4-digit edit PIN.' }, { status: 401 });
+    }
+
+    if (body.action === 'verifyPin') {
+      return NextResponse.json({ ok: true });
+    }
+
+    const redis = getRedis();
+    const state = await loadState(redis);
+    const action = body.action;
+
+    if (action === 'seedBatch') {
+      const existing = new Set(state.watchlist.map((x: any) => String(x.id)));
+      let added = 0;
+      for (const item of body.items || []) {
+        if (!existing.has(String(item.id))) {
+          state.watchlist.push(item);
+          existing.add(String(item.id));
+          added++;
+        }
+      }
+      if (Array.isArray(body.recommended) && !state.initialized) {
+        state.recommended = body.recommended;
+      }
+      await saveState(redis, state);
+      return NextResponse.json({ ok: true, added });
+    }
+
+    if (action === 'updateStatus') {
+      const item = state.watchlist.find((x: any) => String(x.id) === String(body.id));
+      if (!item) return NextResponse.json({ ok: false, error: 'Title not found in Watchlist' }, { status: 404 });
+      if (body.status !== undefined) item.status = body.status;
+      if (body.progressNote !== undefined) item.progressNote = body.progressNote;
+      if (body.dropReason !== undefined) item.dropReason = body.dropReason;
+      if (body.parts !== undefined) item.parts = body.parts;
+      if (body.addedAt !== undefined) item.addedAt = body.addedAt;
+      if (body.rating !== undefined) item.rating = body.rating;
+      if (body.userReview !== undefined) item.userReview = body.userReview;
+      if (body.watchedAt !== undefined) item.watchedAt = body.watchedAt;
+      item.updatedAt = new Date().toISOString();
+      await saveState(redis, state);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'approve') {
+      const idx = state.recommended.findIndex((x: any) => String(x.id) === String(body.id));
+      let rec: any = null;
+      if (idx >= 0) {
+        rec = state.recommended.splice(idx, 1)[0];
+      } else if (body.item) {
+        rec = body.item;
+      }
+      if (!rec) return NextResponse.json({ ok: false, error: 'Recommended item not found' }, { status: 404 });
+
+      if (
+        !state.watchlist.some(
+          (x: any) =>
+            String(x.id) === String(rec.id) ||
+            String(x.title || '').toLowerCase() === String(rec.title || '').toLowerCase()
+        )
+      ) {
+        state.watchlist.push({
+          id: rec.id,
+          type: rec.type || 'movie',
+          section: body.section === 'future' ? 'future' : 'active',
+          title: rec.title,
+          year: rec.year || '',
+          ott: rec.ott || '',
+          ottTag: rec.ottTag || 'Included',
+          runtime: rec.runtime || '',
+          genres: rec.genres || [],
+          language: rec.language || 'English',
+          mood: rec.mood || [rec.setting || 'Solo Watch'],
+          hook: rec.summary || rec.hook || '',
+          poster: rec.poster || '',
+          backdrop: rec.backdrop || '',
+          trailerKey: rec.trailerKey || '',
+          url: rec.url || '',
+          status: 'To Watch',
+          progressNote: '',
+          dropReason: '',
+          parts: [],
+          releaseDate: rec.releaseDate || '',
+          addedAt: new Date().toISOString()
+        });
+      }
+      await saveState(redis, state);
+      return NextResponse.json({ ok: true, watchlist: state.watchlist, recommended: state.recommended });
+    }
+
+    if (action === 'dismiss') {
+      const idx = state.recommended.findIndex((x: any) => String(x.id) === String(body.id));
+      const rec = idx >= 0 ? state.recommended.splice(idx, 1)[0] : body.item;
+      if (rec) {
+        state.dismissed.push({
+          id: rec.id,
+          title: rec.title,
+          year: rec.year || '',
+          reason: body.reason || 'Skip',
+          dismissedAt: new Date().toISOString()
+        });
+      }
+      await saveState(redis, state);
+      return NextResponse.json({ ok: true, recommended: state.recommended });
+    }
+
+    if (action === 'updateProfile') {
+      const pm = body.profileMemory || {};
+      state.profileMemory = {
+        watchedAndLoved: Array.isArray(pm.watchedAndLoved) ? pm.watchedAndLoved : state.profileMemory?.watchedAndLoved || [],
+        watchedRatings: pm.watchedRatings && typeof pm.watchedRatings === 'object' ? pm.watchedRatings : state.profileMemory?.watchedRatings || {},
+        extraGenres: Array.isArray(pm.extraGenres) ? pm.extraGenres : state.profileMemory?.extraGenres || [],
+        extraMoods: Array.isArray(pm.extraMoods) ? pm.extraMoods : state.profileMemory?.extraMoods || [],
+        tasteNotes: typeof pm.tasteNotes === 'string' ? pm.tasteNotes : state.profileMemory?.tasteNotes || ''
+      };
+      await syncWatchlistAndHealPosters(state);
+      await saveState(redis, state);
+      return NextResponse.json({ ok: true, profileMemory: state.profileMemory, watchlist: state.watchlist });
+    }
+
+    if (action === 'clearChat') {
+      state.chatHistory = [];
+      await saveState(redis, state);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'triggerDiscovery') {
+      const result = await runDiscoveryTask(redis);
+      const refreshed = await loadState(redis);
+      return NextResponse.json({ ok: true, ...result, recommended: refreshed.recommended });
+    }
+
+    return NextResponse.json({ ok: false, error: 'Unknown action' }, { status: 400 });
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, error: String(err?.message || err) }, { status: 500 });
+  }
+}

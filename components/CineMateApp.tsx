@@ -1,0 +1,1264 @@
+'use client';
+
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Film,
+  Sparkles,
+  Bell,
+  MessageSquare,
+  Lock,
+  Unlock,
+  Settings,
+  Play,
+  Shuffle,
+  Zap,
+  Search,
+  Check,
+  Clock,
+  RefreshCw,
+  ExternalLink,
+  Calendar,
+  Star,
+  Tv
+} from 'lucide-react';
+import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
+import { FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
+import { formatStars, getReleaseAlertInfo, isStaleForBell, ottBadgeClass } from '@/lib/formatChat';
+import CuratorChat from './CuratorChat';
+import {
+  DetailDrawer,
+  HalfWatchedModal,
+  PickForMeModal,
+  PinModal,
+  SettingsModal,
+  TrailerModal,
+  WatchedRatingModal
+} from './Modals';
+
+type PageTab = 'watchlist' | 'recommended' | 'cinebell' | 'chat';
+
+const STORAGE_KEY = 'cinemate_v3_cache';
+const PIN_SESSION_KEY = 'cinemate_pin_v3';
+
+export default function CineMateApp() {
+  const [activePage, setActivePage] = useState<PageTab>('watchlist');
+  const [watchlist, setWatchlist] = useState<WatchlistItem[]>(SEED_WATCHLIST as WatchlistItem[]);
+  const [recommended, setRecommended] = useState<RecommendedItem[]>([]);
+  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
+  const [profileMemory, setProfileMemory] = useState<ProfileMemory>({
+    watchedAndLoved: [],
+    watchedRatings: {},
+    extraGenres: [],
+    extraMoods: [],
+    tasteNotes: ''
+  });
+
+  const [spotlightId, setSpotlightId] = useState<string>('');
+  const [search, setSearch] = useState('');
+  const [ottFilter, setOttFilter] = useState('All');
+  const [genreFilter, setGenreFilter] = useState('All');
+  const [moodFilter, setMoodFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [showFuture, setShowFuture] = useState(false);
+
+  const [unlockedPin, setUnlockedPin] = useState<string>('');
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const pendingActionRef = useRef<((pin: string) => void) | null>(null);
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pick2Open, setPick2Open] = useState(false);
+  const [trailerState, setTrailerState] = useState<{ title: string; year?: string; type?: string; key?: string } | null>(null);
+  const [detailItem, setDetailItem] = useState<WatchlistItem | null>(null);
+  const [watchedModalItem, setWatchedModalItem] = useState<WatchlistItem | null>(null);
+  const [halfModalItem, setHalfModalItem] = useState<WatchlistItem | null>(null);
+  const [pendingChatPrompt, setPendingChatPrompt] = useState('');
+  const [discoverBusy, setDiscoverBusy] = useState(false);
+  const [toast, setToast] = useState('');
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3200);
+  };
+
+  // Load cache + live Upstash state
+  useEffect(() => {
+    try {
+      const savedPin = sessionStorage.getItem(PIN_SESSION_KEY);
+      if (savedPin) setUnlockedPin(savedPin);
+      const cached = localStorage.getItem(STORAGE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed.watchlist) && parsed.watchlist.length) setWatchlist(parsed.watchlist);
+        if (Array.isArray(parsed.recommended)) setRecommended(parsed.recommended);
+      }
+    } catch {}
+
+    fetch('/api/state', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d?.ok) return;
+        if (Array.isArray(d.watchlist) && d.watchlist.length) {
+          setWatchlist(d.watchlist);
+          try {
+            localStorage.setItem(
+              STORAGE_KEY,
+              JSON.stringify({ watchlist: d.watchlist, recommended: d.recommended || [] })
+            );
+          } catch {}
+        }
+        if (Array.isArray(d.recommended)) setRecommended(d.recommended);
+        if (Array.isArray(d.chatHistory)) setChatHistory(d.chatHistory);
+        if (d.profileMemory) setProfileMemory(d.profileMemory);
+      })
+      .catch(() => {});
+  }, []);
+
+  const persistCache = (wl: WatchlistItem[], recs: RecommendedItem[]) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ watchlist: wl, recommended: recs }));
+    } catch {}
+  };
+
+  const apiPost = async (payload: Record<string, any>, pinOverride?: string) => {
+    const res = await fetch('/api/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload, pin: pinOverride || unlockedPin })
+    });
+    return res.json();
+  };
+
+  const requireUnlock = (fn: (pin: string) => void) => {
+    if (unlockedPin) {
+      fn(unlockedPin);
+    } else {
+      pendingActionRef.current = fn;
+      setPinModalOpen(true);
+    }
+  };
+
+  const handleVerifyPin = async (pin: string) => {
+    const res = await apiPost({ action: 'verifyPin' }, pin);
+    if (res?.ok) {
+      setUnlockedPin(pin);
+      try {
+        sessionStorage.setItem(PIN_SESSION_KEY, pin);
+      } catch {}
+      showToast('Edit Mode unlocked!');
+      if (pendingActionRef.current) {
+        const cb = pendingActionRef.current;
+        pendingActionRef.current = null;
+        cb(pin);
+      }
+      return true;
+    }
+    return false;
+  };
+
+  // Accurate pools (Audit Fix #1: Watchlist badge & active pool exclude Watched Vault!)
+  const activePool = useMemo(
+    () => watchlist.filter((x) => x.section !== 'future' && !isStaleForBell(x) && x.status !== 'Watched'),
+    [watchlist]
+  );
+  const watchedVaultPool = useMemo(() => watchlist.filter((x) => x.status === 'Watched'), [watchlist]);
+  const futurePool = useMemo(() => watchlist.filter((x) => x.section === 'future'), [watchlist]);
+  const staleBellItems = useMemo(() => watchlist.filter(isStaleForBell), [watchlist]);
+  const releaseAlerts = useMemo(() => {
+    const wl = watchlist.map((item) => ({ item, source: 'watchlist' as const, info: getReleaseAlertInfo(item, 'watchlist') }));
+    const rc = recommended.map((item) => ({ item, source: 'recommended' as const, info: getReleaseAlertInfo(item, 'recommended') }));
+    return [...wl, ...rc].filter((x) => x.info !== null);
+  }, [watchlist, recommended]);
+  const seasonAlerts = useMemo(
+    () => watchedVaultPool.filter((x) => Boolean(x.nextSeasonAlert)),
+    [watchedVaultPool]
+  );
+
+  const totalBellCount = staleBellItems.length + releaseAlerts.length + seasonAlerts.length;
+
+  // Dynamic filter dropdown options
+  const ottOptions = useMemo(() => {
+    const s = new Set<string>();
+    watchlist.forEach((x) => {
+      if (x.ott && x.ott !== 'Check OTT') s.add(x.ott);
+    });
+    return ['All', ...Array.from(s).sort()];
+  }, [watchlist]);
+
+  const genreOptions = useMemo(() => {
+    const s = new Set<string>();
+    watchlist.forEach((x) => (x.genres || []).forEach((g) => { if (g && g !== 'Watched & Loved') s.add(g); }));
+    return ['All', ...Array.from(s).sort()];
+  }, [watchlist]);
+
+  const matchesFilters = (item: WatchlistItem) => {
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      const hay = `${item.title} ${item.hook || ''} ${(item.genres || []).join(' ')} ${Array.isArray(item.mood) ? item.mood.join(' ') : item.mood || ''} ${item.ott || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (ottFilter !== 'All' && !(item.ott || '').toLowerCase().includes(ottFilter.toLowerCase())) return false;
+    if (genreFilter !== 'All' && !(item.genres || []).some((g) => g.toLowerCase() === genreFilter.toLowerCase())) return false;
+    if (moodFilter !== 'All') {
+      const mStr = (Array.isArray(item.mood) ? item.mood.join(' ') : item.mood || '').toLowerCase();
+      if (!mStr.includes(moodFilter.split('/')[0].trim().toLowerCase())) return false;
+    }
+    const st = item.status || 'To Watch';
+    if (statusFilter === 'All') {
+      if (st === 'Watched') return false;
+    } else if (st !== statusFilter) {
+      return false;
+    }
+    return true;
+  };
+
+  const displayPool = statusFilter === 'Watched' ? watchedVaultPool : activePool;
+  const filteredMovies = useMemo(
+    () => displayPool.filter((x) => x.type !== 'series' && matchesFilters(x)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [displayPool, search, ottFilter, genreFilter, moodFilter, statusFilter]
+  );
+  const filteredSeries = useMemo(
+    () => displayPool.filter((x) => x.type === 'series' && matchesFilters(x)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [displayPool, search, ottFilter, genreFilter, moodFilter, statusFilter]
+  );
+
+  // Spotlight
+  const spotlightPool = useMemo(
+    () => activePool.filter((x) => (x.status || 'To Watch') === 'To Watch'),
+    [activePool]
+  );
+  const spotlight = useMemo(
+    () => spotlightPool.find((x) => x.id === spotlightId) || spotlightPool[0] || null,
+    [spotlightPool, spotlightId]
+  );
+
+  const shuffleSpotlight = () => {
+    if (spotlightPool.length <= 1) return;
+    const others = spotlightPool.filter((x) => x.id !== spotlight?.id);
+    setSpotlightId(others[Math.floor(Math.random() * others.length)].id);
+  };
+
+  // Taste DNA for Watched Vault
+  const vaultDna = useMemo(() => {
+    const mov = watchedVaultPool.filter((x) => x.type !== 'series').length;
+    const ser = watchedVaultPool.filter((x) => x.type === 'series').length;
+    const rated = watchedVaultPool.filter((x) => Number(x.rating) > 0);
+    const avg = rated.length ? (rated.reduce((a, b) => a + Number(b.rating), 0) / rated.length).toFixed(1) : '—';
+    const gCounts: Record<string, number> = {};
+    const oCounts: Record<string, number> = {};
+    watchedVaultPool.forEach((w) => {
+      (w.genres || []).forEach((g) => {
+        if (g && g !== 'Watched & Loved') gCounts[g] = (gCounts[g] || 0) + 1;
+      });
+      if (w.ott && w.ott !== 'Check OTT') oCounts[w.ott] = (oCounts[w.ott] || 0) + 1;
+    });
+    const topGenres = Object.entries(gCounts).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0]);
+    const topOtt = Object.entries(oCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+    return { mov, ser, avg, topGenres, topOtt };
+  }, [watchedVaultPool]);
+
+  // Actions
+  const handleSaveWatched = (rating: number, review: string) => {
+    if (!watchedModalItem) return;
+    const target = watchedModalItem;
+    setWatchedModalItem(null);
+    requireUnlock(async (pin) => {
+      const watchedAt = new Date().toISOString().slice(0, 10);
+      const next = watchlist.map((x) =>
+        x.id === target.id ? { ...x, status: 'Watched' as const, rating, userReview: review, watchedAt } : x
+      );
+      setWatchlist(next);
+      persistCache(next, recommended);
+      await apiPost({ action: 'updateStatus', id: target.id, status: 'Watched', rating, userReview: review, watchedAt }, pin);
+      showToast(`Saved ${target.title} (${rating}★) to Watched Vault!`);
+    });
+  };
+
+  const handleSaveHalf = (note: string) => {
+    if (!halfModalItem) return;
+    const target = halfModalItem;
+    setHalfModalItem(null);
+    requireUnlock(async (pin) => {
+      const next = watchlist.map((x) =>
+        x.id === target.id ? { ...x, status: 'Half-Watched' as const, progressNote: note } : x
+      );
+      setWatchlist(next);
+      persistCache(next, recommended);
+      await apiPost({ action: 'updateStatus', id: target.id, status: 'Half-Watched', progressNote: note }, pin);
+      showToast(`Marked ${target.title} as Half-Watched.`);
+    });
+  };
+
+  const handleApproveRec = (rec: RecommendedItem, section: 'active' | 'future') => {
+    requireUnlock(async (pin) => {
+      const res = await apiPost({ action: 'approve', id: rec.id, item: rec, section }, pin);
+      if (res?.ok) {
+        if (Array.isArray(res.watchlist)) setWatchlist(res.watchlist);
+        if (Array.isArray(res.recommended)) setRecommended(res.recommended);
+        if (Array.isArray(res.watchlist)) persistCache(res.watchlist, res.recommended || recommended);
+        showToast(section === 'future' ? `Parked ${rec.title} for later!` : `Added ${rec.title} to Watchlist!`);
+      }
+    });
+  };
+
+  const handleDismissRec = (rec: RecommendedItem) => {
+    requireUnlock(async (pin) => {
+      const res = await apiPost({ action: 'dismiss', id: rec.id, item: rec, reason: 'Not Approved' }, pin);
+      if (res?.ok && Array.isArray(res.recommended)) {
+        setRecommended(res.recommended);
+        persistCache(watchlist, res.recommended);
+        showToast(`Dismissed ${rec.title}.`);
+      }
+    });
+  };
+
+  const handleRunDiscovery = () => {
+    requireUnlock(async (pin) => {
+      setDiscoverBusy(true);
+      try {
+        const res = await apiPost({ action: 'triggerDiscovery' }, pin);
+        if (res?.ok && Array.isArray(res.recommended)) {
+          setRecommended(res.recommended);
+          persistCache(watchlist, res.recommended);
+          showToast(`Found ${res.added || 0} fresh India OTT picks!`);
+        } else {
+          showToast(res?.error || 'Discovery could not run right now.');
+        }
+      } finally {
+        setDiscoverBusy(false);
+      }
+    });
+  };
+
+  const handleRateFromChat = (title: string, rating: number) => {
+    const item = watchlist.find((w) => String(w.title || '').toLowerCase() === title.toLowerCase());
+    if (!item) return;
+    requireUnlock(async (pin) => {
+      const watchedAt = item.watchedAt || new Date().toISOString().slice(0, 10);
+      const next = watchlist.map((x) =>
+        x.id === item.id ? { ...x, status: 'Watched' as const, rating, watchedAt } : x
+      );
+      setWatchlist(next);
+      persistCache(next, recommended);
+      await apiPost({ action: 'updateStatus', id: item.id, status: 'Watched', rating, watchedAt }, pin);
+      showToast(`Rated ${item.title} ★ ${rating} in Watched Vault!`);
+    });
+  };
+
+  const handleSaveNotes = (tasteNotes: string) => {
+    requireUnlock(async (pin) => {
+      const pm = { ...profileMemory, tasteNotes };
+      setProfileMemory(pm);
+      const res = await apiPost({ action: 'updateProfile', profileMemory: pm }, pin);
+      if (res?.ok && Array.isArray(res.watchlist)) {
+        setWatchlist(res.watchlist);
+        persistCache(res.watchlist, recommended);
+      }
+      showToast('Saved Taste Notes to Upstash!');
+      setSettingsOpen(false);
+    });
+  };
+
+  const handleExportBackup = () => {
+    const blob = new Blob([JSON.stringify({ watchlist, recommended, profileMemory }, null, 2)], {
+      type: 'application/json'
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cinemate-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleClearChat = () => {
+    requireUnlock(async (pin) => {
+      const res = await apiPost({ action: 'clearChat' }, pin);
+      if (res?.ok) {
+        setChatHistory([]);
+        showToast('Started a fresh chat.');
+      }
+    });
+  };
+
+  const renderCard = (item: WatchlistItem, lockedFuture = false) => {
+    const isWatched = item.status === 'Watched';
+    const ottCls = ottBadgeClass(item.ott);
+    const formatLabel = item.type === 'series' ? 'Web Series' : 'Movie';
+    const genresList = (item.genres || []).slice(0, 4);
+    const moodsList = (Array.isArray(item.mood) ? item.mood : item.mood ? String(item.mood).split(',').map((s) => s.trim()) : [])
+      .filter(Boolean)
+      .slice(0, 3);
+    const relInfo = getReleaseAlertInfo(item, 'watchlist');
+
+    return (
+      <article
+        key={item.id}
+        className={`glass-card overflow-hidden rounded-2xl ${lockedFuture ? 'pointer-events-none select-none opacity-50 grayscale' : ''}`}
+      >
+        <div className="flex flex-row items-stretch">
+          <button
+            type="button"
+            onClick={() => setDetailItem(item)}
+            className="relative aspect-[2/3] w-32 shrink-0 cursor-pointer overflow-hidden bg-obsidian text-left sm:w-44"
+          >
+            <img
+              referrerPolicy="no-referrer"
+              src={item.poster || FALLBACK_POSTER}
+              onError={(e) => {
+                e.currentTarget.src = FALLBACK_POSTER;
+              }}
+              alt={item.title}
+              loading="lazy"
+              className="h-full w-full object-cover transition duration-300 hover:scale-105"
+            />
+          </button>
+
+          <div className="flex min-w-0 flex-1 flex-col p-3.5 sm:p-5">
+            {isWatched ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <h3 className="text-base font-bold leading-snug text-white sm:text-lg">
+                    {item.title}{' '}
+                    {item.year && <span className="text-sm font-semibold text-gold tabular-nums">({item.year})</span>}
+                  </h3>
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded-full border border-gold/35 bg-gold/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold">
+                      {formatLabel}
+                    </span>
+                    <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                      Watched
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottCls}`}>
+                    {item.ott} • {item.ottTag || 'Included'}
+                  </span>
+                  <span className="rounded-md border border-violet-400/30 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-200 tabular-nums">
+                    {item.runtime || 'TBA'}
+                  </span>
+                  <span className="rounded-md border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-200">
+                    {item.language || 'English'}
+                  </span>
+                </div>
+                <p className="mt-2.5 text-sm leading-relaxed text-zinc-200">{item.hook || item.summary || ''}</p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {genresList.map((g) => (
+                    <span key={g} className="rounded-md border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[11px] font-medium text-amber-200">
+                      {g}
+                    </span>
+                  ))}
+                  {moodsList.map((m) => (
+                    <span key={m} className="rounded-md border border-white/10 bg-obsidian px-2 py-0.5 text-[11px] text-zinc-300">
+                      {m}
+                    </span>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <h3 className="text-base font-bold leading-snug text-white sm:text-lg">
+                    {item.title}{' '}
+                    {item.year && <span className="text-sm font-semibold text-gold tabular-nums">({item.year})</span>}
+                  </h3>
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                      item.status === 'Half-Watched'
+                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                        : item.status === 'Dropped'
+                        ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                        : 'border-white/15 bg-white/5 text-zinc-300'
+                    }`}
+                  >
+                    {item.status || 'To Watch'}
+                  </span>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottCls}`}>
+                    {item.ott} • {item.ottTag || 'Included'}
+                  </span>
+                  {relInfo && (
+                    <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${relInfo.tone}`}>
+                      {relInfo.badge}
+                    </span>
+                  )}
+                  <span className="text-xs font-medium text-amber-200/90 tabular-nums">{item.runtime || ''}</span>
+                  <span className="text-xs text-zinc-400">• {item.language || 'English'}</span>
+                </div>
+                <p className="mt-2.5 text-sm leading-relaxed text-zinc-200">{item.hook || item.summary || ''}</p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {genresList.map((g) => (
+                    <span key={g} className="rounded-md border border-white/10 bg-obsidian px-2 py-0.5 text-[11px] text-zinc-300">
+                      {g}
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {item.progressNote && (
+              <p className="mt-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-300">
+                Note: {item.progressNote}
+              </p>
+            )}
+            {item.rating ? (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <span className="rounded-lg border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold">
+                  {formatStars(item.rating)} <span className="ml-1 text-[11px] text-amber-200">{item.rating}</span>
+                </span>
+                {item.userReview && <span className="text-xs text-emerald-200">&ldquo;{item.userReview}&rdquo;</span>}
+              </div>
+            ) : null}
+
+            <div className="mt-auto flex flex-wrap gap-2 pt-4">
+              {item.url ? (
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover"
+                >
+                  Watch Now
+                </a>
+              ) : (
+                <span className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-white/10 px-3 text-xs text-zinc-500">
+                  Check {item.ott}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setTrailerState({ title: item.title, year: item.year, type: item.type, key: item.trailerKey })
+                }
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" /> Trailer
+              </button>
+              {!isWatched && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setWatchedModalItem(item)}
+                    className="min-h-[42px] rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20"
+                  >
+                    Watched
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHalfModalItem(item)}
+                    className="min-h-[42px] rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/20"
+                  >
+                    Watched Half
+                  </button>
+                </>
+              )}
+              {isWatched && Number(item.rating) >= 4 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePage('chat');
+                    setPendingChatPrompt(
+                      `Suggest 3 movies or web series streaming in India similar to "${item.title}" (${item.year || ''}) which I rated ${item.rating}★.`
+                    );
+                  }}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/45 bg-gold/15 px-3.5 py-2 text-xs font-bold text-gold hover:bg-gold/25"
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> Find Similar
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  const navItems: Array<{ id: PageTab; label: string; shortLabel: string; icon: any; count?: number }> = [
+    { id: 'watchlist', label: 'Watchlist', shortLabel: 'Watchlist', icon: Film, count: activePool.length },
+    { id: 'recommended', label: 'Recommended', shortLabel: 'Picks', icon: Sparkles, count: recommended.length },
+    { id: 'cinebell', label: 'Cinebell', shortLabel: 'Cinebell', icon: Bell, count: totalBellCount },
+    { id: 'chat', label: 'Chat', shortLabel: 'Chat', icon: MessageSquare }
+  ];
+
+  return (
+    <>
+      {/* Sticky Luxury Header */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-obsidian/88 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-3 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gold/45 bg-gradient-to-br from-gold/20 to-transparent text-gold shadow-inner">
+              <Film className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="font-display text-lg font-bold tracking-wider text-white sm:text-xl">CINEMATE</h1>
+              <p className="text-[11px] tracking-wide text-zinc-400">Personal OTT Curator</p>
+            </div>
+          </div>
+
+          {/* Desktop Navigation */}
+          <nav aria-label="Primary pages" className="hidden items-center gap-1 rounded-xl border border-white/10 bg-surface p-1 sm:flex">
+            {navItems.map((n) => {
+              const Icon = n.icon;
+              const on = activePage === n.id;
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => setActivePage(n.id)}
+                  className={`relative inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
+                    on ? 'bg-gold text-obsidian' : 'text-zinc-300 hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{n.label}</span>
+                  {n.count !== undefined && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${
+                        on ? 'bg-obsidian/20 text-obsidian' : 'bg-white/10 text-zinc-300'
+                      }`}
+                    >
+                      {n.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Lock & Settings */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (unlockedPin) {
+                  setUnlockedPin('');
+                  sessionStorage.removeItem(PIN_SESSION_KEY);
+                  showToast('Locked (View Only)');
+                } else {
+                  setPinModalOpen(true);
+                }
+              }}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/10 bg-surface px-3 py-2 text-xs font-medium text-zinc-200 hover:border-gold/40"
+            >
+              {unlockedPin ? <Unlock className="h-4 w-4 text-emerald-400" /> : <Lock className="h-4 w-4 text-gold" />}
+              <span className="hidden sm:inline">{unlockedPin ? 'Unlocked' : 'Locked'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open settings"
+              className="inline-flex min-h-[42px] min-w-[42px] items-center justify-center rounded-xl border border-white/10 bg-surface text-zinc-300 hover:border-gold/40 hover:text-white"
+            >
+              <Settings className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-5xl px-3 pt-5 pb-28 sm:px-6 sm:py-7">
+        {/* ==================== PAGE 1: WATCHLIST ==================== */}
+        {activePage === 'watchlist' && (
+          <section aria-label="My Watchlist" className="space-y-6">
+            {/* Tonight's Spotlight Widescreen Hero */}
+            {spotlight && (
+              <div className="glass-card relative overflow-hidden rounded-3xl p-4 sm:p-6">
+                {(spotlight.backdrop || spotlight.poster) && (
+                  <>
+                    <div
+                      className="pointer-events-none absolute -inset-4 bg-cover bg-center opacity-20 blur-md"
+                      style={{ backgroundImage: `url('${spotlight.backdrop || spotlight.poster}')` }}
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-obsidian/95 via-obsidian/80 to-obsidian/60" />
+                  </>
+                )}
+                <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center">
+                  <button
+                    type="button"
+                    onClick={() => setDetailItem(spotlight)}
+                    className="relative aspect-[2/3] w-28 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-gold/40 bg-obsidian shadow-xl sm:w-32"
+                  >
+                    <img
+                      referrerPolicy="no-referrer"
+                      src={spotlight.poster || FALLBACK_POSTER}
+                      alt={spotlight.title}
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-gold px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-obsidian">
+                        Tonight&apos;s Spotlight
+                      </span>
+                      <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottBadgeClass(spotlight.ott)}`}>
+                        {spotlight.ott} • {spotlight.ottTag || 'Included'}
+                      </span>
+                      {spotlight.runtime && (
+                        <span className="text-xs font-medium text-amber-200/90 tabular-nums">{spotlight.runtime}</span>
+                      )}
+                    </div>
+                    <h2 className="mt-2 font-display text-xl font-bold text-white sm:text-2xl">
+                      {spotlight.title}{' '}
+                      {spotlight.year && <span className="text-base font-normal text-gold">({spotlight.year})</span>}
+                    </h2>
+                    <p className="mt-1.5 line-clamp-2 text-sm text-zinc-200">{spotlight.hook || ''}</p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {spotlight.url && (
+                        <a
+                          href={spotlight.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover"
+                        >
+                          Watch Now
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTrailerState({
+                            title: spotlight.title,
+                            year: spotlight.year,
+                            type: spotlight.type,
+                            key: spotlight.trailerKey
+                          })
+                        }
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/35 bg-obsidian/80 px-3.5 py-2 text-xs font-semibold text-gold hover:bg-gold/15"
+                      >
+                        <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={shuffleSpotlight}
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40"
+                      >
+                        <Shuffle className="h-3.5 w-3.5" /> Shuffle
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Stats + Pick for Me 2.0 */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <div className="glass-card rounded-2xl p-3.5">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Active Queue</p>
+                <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">{activePool.length}</p>
+              </div>
+              <div className="glass-card rounded-2xl p-3.5">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">To Watch</p>
+                <p className="mt-1 font-display text-2xl font-bold text-gold tabular-nums">
+                  {activePool.filter((x) => (x.status || 'To Watch') === 'To Watch').length}
+                </p>
+              </div>
+              <div className="glass-card rounded-2xl p-3.5">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Half-Watched</p>
+                <p className="mt-1 font-display text-2xl font-bold text-amber-300 tabular-nums">
+                  {activePool.filter((x) => x.status === 'Half-Watched').length}
+                </p>
+              </div>
+              <div className="glass-card rounded-2xl p-3.5">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Watched Vault</p>
+                <p className="mt-1 font-display text-2xl font-bold text-emerald-300 tabular-nums">
+                  {watchedVaultPool.length}
+                </p>
+              </div>
+              <div className="col-span-2 flex items-center sm:col-span-1">
+                <button
+                  type="button"
+                  onClick={() => setPick2Open(true)}
+                  className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gold px-4 py-2 text-sm font-bold text-obsidian shadow-lg shadow-gold/15 hover:bg-goldHover"
+                >
+                  <Zap className="h-4 w-4 fill-current" /> Pick for Me
+                </button>
+              </div>
+            </div>
+
+            {/* Filter Bar */}
+            <div className="glass-card space-y-3 rounded-2xl p-3.5 sm:p-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search title, genre, mood, or plot..."
+                  className="min-h-[44px] w-full rounded-xl border border-white/10 bg-obsidian pl-10 pr-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <select
+                  value={ottFilter}
+                  onChange={(e) => setOttFilter(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-white/10 bg-obsidian px-3 py-2 text-sm text-zinc-200 focus:border-gold"
+                >
+                  {ottOptions.map((o) => (
+                    <option key={o} value={o}>
+                      {o === 'All' ? 'All OTTs' : o}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={genreFilter}
+                  onChange={(e) => setGenreFilter(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-white/10 bg-obsidian px-3 py-2 text-sm text-zinc-200 focus:border-gold"
+                >
+                  {genreOptions.map((g) => (
+                    <option key={g} value={g}>
+                      {g === 'All' ? 'All Genres' : g}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={moodFilter}
+                  onChange={(e) => setMoodFilter(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-white/10 bg-obsidian px-3 py-2 text-sm text-zinc-200 focus:border-gold"
+                >
+                  <option value="All">All Moods</option>
+                  {PROFILE_MOODS.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-white/10 bg-obsidian px-3 py-2 text-sm text-zinc-200 focus:border-gold"
+                >
+                  <option value="All">All Statuses</option>
+                  <option value="To Watch">To Watch</option>
+                  <option value="Half-Watched">Half-Watched</option>
+                  <option value="Watched">★ Watched Vault</option>
+                  <option value="Dropped">Dropped</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Watched Vault Taste DNA Strip */}
+            {statusFilter === 'Watched' && (
+              <div className="glass-card flex items-start gap-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
+                  <Star className="h-5 w-5 fill-current" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-display text-base font-bold text-white">Watched History &amp; Taste DNA</h3>
+                  <p className="text-xs text-zinc-300">
+                    {watchedVaultPool.length} titles ({vaultDna.mov} Movies • {vaultDna.ser} Series) • Average ★ {vaultDna.avg}
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {vaultDna.topOtt && (
+                      <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                        Top OTT: {vaultDna.topOtt}
+                      </span>
+                    )}
+                    {vaultDna.topGenres.map((g) => (
+                      <span
+                        key={g}
+                        className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-0.5 text-[11px] font-medium text-gold"
+                      >
+                        {g}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Movies */}
+            <div>
+              <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-2.5">
+                <h2 className="font-display text-xl font-bold tracking-wide text-gold">Movies</h2>
+                <span className="text-xs font-medium text-zinc-400 tabular-nums">{filteredMovies.length} titles</span>
+              </div>
+              <div className="grid grid-cols-1 gap-4">
+                {filteredMovies.length ? (
+                  filteredMovies.map((item) => renderCard(item))
+                ) : (
+                  <p className="rounded-2xl border border-white/10 bg-surface/50 p-6 text-center text-sm text-zinc-400">
+                    No matching movies in this filter.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Web Series */}
+            <div>
+              <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-2.5">
+                <h2 className="font-display text-xl font-bold tracking-wide text-gold">Web Series</h2>
+                <span className="text-xs font-medium text-zinc-400 tabular-nums">{filteredSeries.length} titles</span>
+              </div>
+              <div className="grid grid-cols-1 gap-4">
+                {filteredSeries.length ? (
+                  filteredSeries.map((item) => renderCard(item))
+                ) : (
+                  <p className="rounded-2xl border border-white/10 bg-surface/50 p-6 text-center text-sm text-zinc-400">
+                    No matching web series in this filter.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Future Watch Parked Section */}
+            {statusFilter !== 'Watched' && futurePool.length > 0 && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowFuture((v) => !v)}
+                  className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-surface/60 px-4 py-3 text-left text-sm font-semibold text-zinc-300 hover:border-gold/30"
+                >
+                  <span>Parked for Later ({futurePool.length} titles)</span>
+                  <span className="text-xs text-gold">{showFuture ? 'Hide' : 'Show'}</span>
+                </button>
+                {showFuture && <div className="mt-4 grid grid-cols-1 gap-4">{futurePool.map((item) => renderCard(item, true))}</div>}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ==================== PAGE 2: RECOMMENDED ==================== */}
+        {activePage === 'recommended' && (
+          <section aria-label="Recommended Picks" className="space-y-5">
+            <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 sm:p-5">
+              <div>
+                <h2 className="font-display text-xl font-bold text-white">Recommended Approval Inbox</h2>
+                <p className="text-xs text-zinc-400">
+                  Powered by live TMDB India OTT discovery + Gemini Curator every 2 days.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={discoverBusy}
+                onClick={handleRunDiscovery}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover disabled:opacity-50"
+              >
+                <RefreshCw className={`h-4 w-4 ${discoverBusy ? 'animate-spin' : ''}`} />
+                {discoverBusy ? 'Discovering India OTTs...' : 'Run Live Discovery Now'}
+              </button>
+            </div>
+
+            {recommended.length ? (
+              <div className="grid grid-cols-1 gap-4">
+                {recommended.map((item) => (
+                  <article key={item.id} className="glass-card overflow-hidden rounded-2xl">
+                    <div className="flex flex-row items-stretch">
+                      <div className="relative aspect-[2/3] w-32 shrink-0 overflow-hidden bg-obsidian sm:w-44">
+                        <img
+                          referrerPolicy="no-referrer"
+                          src={item.poster || FALLBACK_POSTER}
+                          onError={(e) => {
+                            e.currentTarget.src = FALLBACK_POSTER;
+                          }}
+                          alt={item.title}
+                          className="h-full w-full object-cover"
+                        />
+                        <span className="absolute left-2 top-2 rounded-full bg-gold px-2.5 py-0.5 text-[10px] font-bold text-obsidian">
+                          {item.badge || 'Pick'}
+                        </span>
+                      </div>
+                      <div className="flex min-w-0 flex-1 flex-col p-3.5 sm:p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <h3 className="text-base font-bold text-white sm:text-lg">
+                            {item.title} <span className="text-sm font-semibold text-gold">({item.year})</span>
+                          </h3>
+                          <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottBadgeClass(item.ott)}`}>
+                            {item.ott} • {item.ottTag || 'Included'}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-sm leading-relaxed text-zinc-200">{item.summary}</p>
+                        {item.finalBossReason && (
+                          <div className="mt-3 rounded-xl border border-gold/30 bg-gold/10 p-3 text-xs leading-relaxed text-zinc-100">
+                            <span className="font-bold text-gold">CineMate Verdict:</span> {item.finalBossReason}
+                          </div>
+                        )}
+                        <div className="mt-auto flex flex-wrap gap-2 pt-4">
+                          <button
+                            type="button"
+                            onClick={() => handleApproveRec(item, 'active')}
+                            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover"
+                          >
+                            <Check className="h-4 w-4" /> Approve (+ Watchlist)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleApproveRec(item, 'future')}
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2 text-xs font-semibold text-amber-200"
+                          >
+                            <Clock className="h-3.5 w-3.5" /> Park
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDismissRec(item)}
+                            className="min-h-[42px] rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-300"
+                          >
+                            Not Approved
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTrailerState({
+                                title: item.title,
+                                year: item.year,
+                                type: item.type,
+                                key: item.trailerKey
+                              })
+                            }
+                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" /> Trailer
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="glass-card rounded-2xl p-8 text-center">
+                <p className="text-sm text-zinc-300">No pending picks right now.</p>
+                <p className="mt-1 text-xs text-zinc-400">
+                  Tap &ldquo;Run Live Discovery Now&rdquo; above to pull verified India OTT picks immediately.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ==================== PAGE 3: CINEBELL ==================== */}
+        {activePage === 'cinebell' && (
+          <section aria-label="Cinebell Alerts" className="space-y-6">
+            <div className="glass-card rounded-2xl p-4 sm:p-5">
+              <h2 className="font-display text-xl font-bold text-white">Cinebell Radar</h2>
+              <p className="text-xs text-zinc-400">
+                Upcoming OTT releases, Returning-Season alerts for your Watched Vault shows, and 60-day Watchlist nudges.
+              </p>
+            </div>
+
+            {/* Returning-Season Radar (Audit Fix #2!) */}
+            {seasonAlerts.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="flex items-center gap-2 font-display text-base font-bold text-gold">
+                  <Tv className="h-4 w-4" /> Returning-Season Radar
+                </h3>
+                {seasonAlerts.map((item) => (
+                  <div
+                    key={item.id}
+                    className="glass-card flex items-center justify-between gap-4 rounded-2xl border border-gold/30 p-4"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <img
+                        referrerPolicy="no-referrer"
+                        src={item.poster || FALLBACK_POSTER}
+                        alt={item.title}
+                        className="h-16 w-12 rounded-lg object-cover"
+                      />
+                      <div>
+                        <p className="font-bold text-white">{item.title}</p>
+                        <p className="text-xs text-gold">{item.nextSeasonAlert}</p>
+                      </div>
+                    </div>
+                    {item.url && (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian"
+                      >
+                        Open OTT <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Release Alerts */}
+            <div className="space-y-3">
+              <h3 className="flex items-center gap-2 font-display text-base font-bold text-gold">
+                <Calendar className="h-4 w-4" /> Upcoming &amp; New Releases ({releaseAlerts.length})
+              </h3>
+              {releaseAlerts.length ? (
+                releaseAlerts.map(({ item, info }) => (
+                  <div key={item.id} className="glass-card flex items-center justify-between gap-4 rounded-2xl p-4">
+                    <div className="flex items-center gap-3.5">
+                      <img
+                        referrerPolicy="no-referrer"
+                        src={item.poster || FALLBACK_POSTER}
+                        alt={item.title}
+                        className="h-16 w-12 rounded-lg object-cover"
+                      />
+                      <div>
+                        <p className="font-bold text-white">
+                          {item.title} <span className="text-xs text-gold">({item.year})</span>
+                        </p>
+                        <p className="text-xs text-zinc-400">
+                          {item.ott} • {item.releaseDate}
+                        </p>
+                      </div>
+                    </div>
+                    {info && (
+                      <span className={`rounded-full border px-3 py-1 text-xs font-bold ${info.tone}`}>{info.badge}</span>
+                    )}
+                  </div>
+                ))
+              ) : (
+                <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-sm text-zinc-400">
+                  No upcoming release alerts right now.
+                </p>
+              )}
+            </div>
+
+            {/* 60-Day Stale Nudges */}
+            {staleBellItems.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="font-display text-base font-bold text-amber-300">
+                  60-Day Watchlist Nudges ({staleBellItems.length})
+                </h3>
+                {staleBellItems.map((item) => (
+                  <div key={item.id} className="glass-card flex items-center justify-between gap-3 rounded-2xl p-4">
+                    <div>
+                      <p className="font-bold text-white">{item.title}</p>
+                      <p className="text-xs text-zinc-400">Waiting in your queue for 60+ days ({item.ott})</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setWatchedModalItem(item)}
+                      className="rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300"
+                    >
+                      Mark Watched
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ==================== PAGE 4: CHAT ✨ ==================== */}
+        {activePage === 'chat' && (
+          <CuratorChat
+            chatHistory={chatHistory}
+            watchlist={watchlist}
+            pendingPrompt={pendingChatPrompt}
+            onClearPendingPrompt={() => setPendingChatPrompt('')}
+            onChatSuccess={(data, userText) => {
+              setChatHistory((prev) => [
+                ...prev,
+                { role: 'user', text: userText },
+                {
+                  role: 'assistant',
+                  text: data.reply,
+                  recommendations: data.recommendations || [],
+                  profileSaved: Boolean(data.profileSaved),
+                  vaultSaved: Boolean(data.vaultSaved)
+                }
+              ]);
+              if (data.profileMemory) setProfileMemory(data.profileMemory);
+              if (Array.isArray(data.watchlist)) {
+                setWatchlist(data.watchlist);
+                persistCache(data.watchlist, recommended);
+              }
+            }}
+            onClearChat={handleClearChat}
+            onAddRec={handleApproveRec}
+            onRateTitle={handleRateFromChat}
+            onOpenTrailer={(t) => setTrailerState(t)}
+            showToast={showToast}
+          />
+        )}
+      </main>
+
+      {/* Frosted-Glass Mobile Bottom Tab Bar (Lucide Icons + Framer Motion Sliding Pill) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-obsidian/92 px-2 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] backdrop-blur-2xl sm:hidden"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
+          {navItems.map((n) => {
+            const Icon = n.icon;
+            const on = activePage === n.id;
+            return (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => {
+                  setActivePage(n.id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`relative flex min-h-[50px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold transition ${
+                  on ? 'text-gold' : 'text-zinc-400'
+                }`}
+              >
+                {on && (
+                  <motion.span
+                    layoutId="mobActivePill"
+                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                    className="absolute inset-0 rounded-xl border border-gold/25 bg-gold/12"
+                  />
+                )}
+                <span className="relative z-10 flex items-center justify-center">
+                  <Icon className="h-5 w-5" />
+                  {n.count !== undefined && n.count > 0 && (
+                    <span className="absolute -right-3.5 -top-1.5 rounded-full bg-gold/25 px-1.5 text-[9px] font-bold text-gold tabular-nums">
+                      {n.count}
+                    </span>
+                  )}
+                </span>
+                <span className="relative z-10">{n.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Modals */}
+      <TrailerModal trailer={trailerState} onClose={() => setTrailerState(null)} />
+      <DetailDrawer
+        item={detailItem}
+        onClose={() => setDetailItem(null)}
+        onOpenTrailer={(t) => {
+          setDetailItem(null);
+          setTrailerState(t);
+        }}
+      />
+      <WatchedRatingModal item={watchedModalItem} onClose={() => setWatchedModalItem(null)} onSave={handleSaveWatched} />
+      <HalfWatchedModal item={halfModalItem} onClose={() => setHalfModalItem(null)} onSave={handleSaveHalf} />
+      <PickForMeModal
+        open={pick2Open}
+        watchlist={watchlist}
+        onClose={() => setPick2Open(false)}
+        onOpenTrailer={(t) => {
+          setPick2Open(false);
+          setTrailerState(t);
+        }}
+      />
+      <PinModal open={pinModalOpen} onClose={() => setPinModalOpen(false)} onVerify={handleVerifyPin} />
+      <SettingsModal
+        open={settingsOpen}
+        profileMemory={profileMemory}
+        onClose={() => setSettingsOpen(false)}
+        onSaveNotes={handleSaveNotes}
+        onExportBackup={handleExportBackup}
+      />
+
+      {/* Toast */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 18 }}
+            className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full border border-gold/40 bg-elevated/95 px-4 py-2 text-xs font-semibold text-gold shadow-2xl backdrop-blur-md sm:bottom-6"
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}

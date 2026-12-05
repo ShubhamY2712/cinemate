@@ -1,0 +1,783 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save } from 'lucide-react';
+import type { ProfileMemory, WatchlistItem } from '@/lib/types';
+import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
+import { formatStars } from '@/lib/formatChat';
+
+export function TrailerModal({
+  trailer,
+  onClose
+}: {
+  trailer: { title: string; year?: string; type?: string; key?: string } | null;
+  onClose: () => void;
+}) {
+  const [resolvedKey, setResolvedKey] = useState<string>('');
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!trailer) return;
+    if (trailer.key) {
+      setResolvedKey(trailer.key);
+      setLoading(false);
+      return;
+    }
+    setResolvedKey('');
+    setLoading(true);
+    fetch(
+      `/api/state?action=details&title=${encodeURIComponent(trailer.title)}&year=${encodeURIComponent(trailer.year || '')}&type=${encodeURIComponent(trailer.type || 'auto')}`
+    )
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok && d?.details?.trailerKey) setResolvedKey(d.details.trailerKey);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [trailer]);
+
+  const ytSearch = trailer
+    ? `https://www.youtube.com/results?search_query=${encodeURIComponent(`${trailer.title} ${trailer.year || ''} official trailer`)}`
+    : '#';
+
+  return (
+    <AnimatePresence>
+      {trailer && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md sm:p-6"
+        >
+          <motion.div
+            initial={{ scale: 0.94, opacity: 0, y: 12 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.96, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl overflow-hidden rounded-2xl border border-gold/30 bg-obsidian shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+              <h3 className="truncate font-display text-base font-bold text-gold">
+                {trailer.title} {trailer.year ? `(${trailer.year})` : ''} — Official Trailer
+              </h3>
+              <div className="flex items-center gap-2">
+                <a
+                  href={ytSearch}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:border-gold/40"
+                >
+                  YouTube <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                <button
+                  onClick={onClose}
+                  aria-label="Close trailer"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 text-zinc-300 hover:border-gold/40 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="relative flex aspect-video w-full items-center justify-center bg-black">
+              {loading ? (
+                <p className="text-sm text-zinc-400">Fetching official trailer from TMDB...</p>
+              ) : resolvedKey ? (
+                <iframe
+                  className="h-full w-full"
+                  src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(resolvedKey)}?autoplay=1&rel=0`}
+                  title="Official Trailer"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : (
+                <div className="p-6 text-center">
+                  <p className="text-sm text-zinc-300">Official embed unavailable for this title.</p>
+                  <a
+                    href={ytSearch}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover"
+                  >
+                    Watch on YouTube <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function DetailDrawer({
+  item,
+  onClose,
+  onOpenTrailer
+}: {
+  item: WatchlistItem | null;
+  onClose: () => void;
+  onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
+}) {
+  const [live, setLive] = useState<any>(null);
+
+  useEffect(() => {
+    if (!item) return;
+    setLive(null);
+    fetch(
+      `/api/state?action=details&title=${encodeURIComponent(item.title)}&year=${encodeURIComponent(item.year || '')}&type=${encodeURIComponent(item.type || 'auto')}`
+    )
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok && d?.details) setLive(d.details);
+      })
+      .catch(() => {});
+  }, [item]);
+
+  return (
+    <AnimatePresence>
+      {item && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-md sm:items-center sm:p-4"
+        >
+          <motion.div
+            initial={{ y: 40, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 40, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-gold/25 bg-elevated shadow-2xl sm:rounded-3xl"
+          >
+            <div className="relative h-48 w-full overflow-hidden bg-obsidian sm:h-56">
+              <img
+                referrerPolicy="no-referrer"
+                src={live?.backdrop || item.backdrop || item.poster || FALLBACK_POSTER}
+                alt={item.title}
+                className="h-full w-full object-cover opacity-55"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-elevated via-elevated/60 to-transparent" />
+              <button
+                onClick={onClose}
+                aria-label="Close details"
+                className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-obsidian/80 text-white hover:border-gold"
+              >
+                <X className="h-5 w-5" />
+              </button>
+              <div className="absolute bottom-4 left-5 right-5 flex items-end gap-4">
+                <img
+                  referrerPolicy="no-referrer"
+                  src={item.poster || live?.poster || FALLBACK_POSTER}
+                  alt={item.title}
+                  className="h-28 w-20 shrink-0 rounded-xl border border-gold/30 bg-obsidian object-cover shadow-xl"
+                />
+                <div className="min-w-0">
+                  <span className="inline-block rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold">
+                    {item.type === 'series' ? 'Web Series' : 'Movie'}
+                  </span>
+                  <h3 className="mt-1 font-display text-xl font-bold text-white sm:text-2xl">
+                    {item.title}{' '}
+                    {item.year && <span className="text-base font-normal text-gold">({item.year})</span>}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-zinc-300">
+                    {live?.voteAverage ? `TMDB ★ ${live.voteAverage} • ` : ''}
+                    {item.ott || live?.ott || 'Check OTT'} • {item.runtime || live?.runtime || 'TBA'} •{' '}
+                    {item.language || 'English'}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-4 p-5 sm:p-6">
+              <p className="text-sm leading-relaxed text-zinc-200">
+                {item.hook || item.summary || live?.overview || ''}
+              </p>
+              {live?.cast && live.cast.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Top Cast</p>
+                  <p className="mt-1 text-xs leading-relaxed text-zinc-300">{live.cast.join(' • ')}</p>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {(item.genres || []).map((g) => (
+                  <span
+                    key={g}
+                    className="rounded-md border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-xs text-amber-200"
+                  >
+                    {g}
+                  </span>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2.5 pt-2">
+                {item.url && (
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[42px] items-center rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover"
+                  >
+                    Watch Now
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenTrailer({
+                      title: item.title,
+                      year: item.year,
+                      type: item.type,
+                      key: live?.trailerKey || item.trailerKey
+                    })
+                  }
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/40 bg-obsidian px-4 py-2 text-xs font-semibold text-gold hover:bg-gold/15"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function WatchedRatingModal({
+  item,
+  onClose,
+  onSave
+}: {
+  item: WatchlistItem | null;
+  onClose: () => void;
+  onSave: (rating: number, review: string) => void;
+}) {
+  const [stars, setStars] = useState<number>(5);
+  const [review, setReview] = useState('');
+
+  useEffect(() => {
+    if (item) {
+      setStars(Number(item.rating) || 5);
+      setReview(item.userReview || '');
+    }
+  }, [item]);
+
+  return (
+    <AnimatePresence>
+      {item && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        >
+          <motion.div
+            initial={{ scale: 0.94, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.96, opacity: 0 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-white/15 bg-elevated p-6 shadow-2xl"
+          >
+            <h3 className="font-display text-lg font-bold text-emerald-300">Rate &amp; Log to Watched Vault</h3>
+            <p className="mt-1 text-sm text-zinc-300">{item.title}</p>
+            <div className="mt-4 space-y-4">
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-xs font-medium text-zinc-300">Your Star Rating (1 to 5)</p>
+                  <span className="rounded-lg border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold">
+                    {formatStars(stars)} {stars} / 5
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-2">
+                  {[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setStars(v)}
+                      className={`min-h-[40px] rounded-xl border text-xs font-bold transition ${v === 5 ? 'col-span-2' : ''} ${
+                        stars === v
+                          ? 'border-gold bg-gold text-obsidian'
+                          : 'border-white/15 bg-obsidian text-zinc-300 hover:border-gold'
+                      }`}
+                    >
+                      {v} ★
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">Quick Note (optional)</label>
+                <input
+                  value={review}
+                  onChange={(e) => setReview(e.target.value)}
+                  placeholder="Loved the climax, great weekend watch..."
+                  className="min-h-[44px] w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-[42px] rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSave(stars, review.trim())}
+                  className="min-h-[42px] rounded-xl bg-emerald-500 px-5 py-2 text-xs font-bold text-obsidian hover:bg-emerald-400"
+                >
+                  Save to Watched Vault
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function HalfWatchedModal({
+  item,
+  onClose,
+  onSave
+}: {
+  item: WatchlistItem | null;
+  onClose: () => void;
+  onSave: (note: string) => void;
+}) {
+  const [note, setNote] = useState('');
+  useEffect(() => {
+    if (item) setNote(item.progressNote || '');
+  }, [item]);
+
+  return (
+    <AnimatePresence>
+      {item && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        >
+          <motion.div
+            initial={{ scale: 0.94, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.96, opacity: 0 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-white/15 bg-elevated p-6 shadow-2xl"
+          >
+            <h3 className="font-display text-lg font-bold text-amber-300">Mark Half-Watched</h3>
+            <p className="mt-1 text-sm text-zinc-300">{item.title}</p>
+            <div className="mt-4 space-y-4">
+              <input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="e.g., S1 E4 or 45 mins in..."
+                className="min-h-[44px] w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-[42px] rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSave(note.trim())}
+                  className="min-h-[42px] rounded-xl bg-amber-400 px-5 py-2 text-xs font-bold text-obsidian hover:bg-amber-300"
+                >
+                  Save Progress
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function PickForMeModal({
+  open,
+  watchlist,
+  onClose,
+  onOpenTrailer
+}: {
+  open: boolean;
+  watchlist: WatchlistItem[];
+  onClose: () => void;
+  onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
+}) {
+  const [timeOpt, setTimeOpt] = useState<'any' | 'short' | 'movie' | 'binge'>('any');
+  const [vibeOpt, setVibeOpt] = useState<'any' | 'solo' | 'family'>('any');
+  const [pick, setPick] = useState<WatchlistItem | null>(null);
+
+  const runPick = () => {
+    let pool = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
+    if (timeOpt === 'movie') pool = pool.filter((x) => x.type !== 'series');
+    else if (timeOpt === 'binge' || timeOpt === 'short') {
+      pool = pool.filter((x) => x.type === 'series' || /min|4\dm|3\dm/i.test(x.runtime || ''));
+    }
+    if (vibeOpt === 'family') {
+      pool = pool.filter((x) =>
+        /family|cozy|comfort|comedy|feel-good|heartwarming|holiday/i.test(
+          `${(x.genres || []).join(' ')} ${Array.isArray(x.mood) ? x.mood.join(' ') : x.mood || ''}`
+        )
+      );
+    }
+    if (!pool.length) pool = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
+    if (pool.length) setPick(pool[Math.floor(Math.random() * pool.length)]);
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+        >
+          <motion.div
+            initial={{ scale: 0.94, opacity: 0, y: 12 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.95, opacity: 0 }}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-gold/30 bg-elevated p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-lg font-bold text-gold">Decide in 15 Seconds</h3>
+                <p className="text-xs text-zinc-400">Pick your time &amp; vibe for tonight&apos;s instant match.</p>
+              </div>
+              <button
+                onClick={onClose}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 text-zinc-300 hover:border-gold"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-3.5">
+              <div>
+                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">Time Available</p>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    ['any', 'Any Time'],
+                    ['short', '< 45m / Ep'],
+                    ['movie', '~2 Hr Movie'],
+                    ['binge', 'Weekend Binge']
+                  ].map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setTimeOpt(id as any)}
+                      className={`min-h-[36px] rounded-xl border px-3 py-1 text-xs transition ${
+                        timeOpt === id
+                          ? 'border-gold bg-gold font-bold text-obsidian'
+                          : 'border-white/15 bg-obsidian font-semibold text-zinc-300'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">Watching With</p>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    ['any', 'Any Vibe'],
+                    ['solo', 'Solo / Intense'],
+                    ['family', 'Family / Parents-Safe']
+                  ].map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setVibeOpt(id as any)}
+                      className={`min-h-[36px] rounded-xl border px-3 py-1 text-xs transition ${
+                        vibeOpt === id
+                          ? 'border-gold bg-gold font-bold text-obsidian'
+                          : 'border-white/15 bg-obsidian font-semibold text-zinc-300'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={runPick}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gold px-4 py-2.5 text-sm font-bold text-obsidian hover:bg-goldHover"
+              >
+                <Sparkles className="h-4 w-4" /> Reveal Tonight&apos;s Pick
+              </button>
+            </div>
+            {pick && (
+              <motion.div
+                key={pick.id}
+                initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                className="mt-4 rounded-2xl border border-gold/35 bg-obsidian/95 p-4"
+              >
+                <div className="flex items-center gap-3.5">
+                  <img
+                    referrerPolicy="no-referrer"
+                    src={pick.poster || FALLBACK_POSTER}
+                    alt={pick.title}
+                    className="h-24 w-16 shrink-0 rounded-xl border border-gold/30 object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gold">Tonight&apos;s Match</p>
+                    <h4 className="font-display text-base font-bold text-white">
+                      {pick.title} <span className="text-xs text-gold">({pick.year || ''})</span>
+                    </h4>
+                    <p className="text-xs text-zinc-400">
+                      {pick.ott} • {pick.runtime || 'TBA'}
+                    </p>
+                    <p className="mt-1 line-clamp-2 text-xs text-zinc-300">{pick.hook || ''}</p>
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {pick.url && (
+                    <a
+                      href={pick.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[38px] items-center rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-goldHover"
+                    >
+                      Watch Now
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenTrailer({
+                        title: pick.title,
+                        year: pick.year,
+                        type: pick.type,
+                        key: pick.trailerKey
+                      })
+                    }
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-gold/35 bg-obsidian px-3.5 py-1.5 text-xs font-semibold text-gold"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function PinModal({
+  open,
+  onClose,
+  onVerify
+}: {
+  open: boolean;
+  onClose: () => void;
+  onVerify: (pin: string) => Promise<boolean>;
+}) {
+  const [pin, setPin] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr('');
+    const ok = await onVerify(pin.trim());
+    setBusy(false);
+    if (ok) {
+      setPin('');
+      onClose();
+    } else {
+      setErr('Incorrect 4-digit PIN.');
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        >
+          <motion.form
+            initial={{ scale: 0.94, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.96, opacity: 0 }}
+            onSubmit={submit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-gold/30 bg-elevated p-6 shadow-2xl"
+          >
+            <div className="flex items-center gap-2 text-gold">
+              <Lock className="h-5 w-5" />
+              <h3 className="font-display text-lg font-bold">Unlock Edit Mode</h3>
+            </div>
+            <p className="mt-1 text-xs text-zinc-400">Enter your 4-digit CineMate PIN to edit or save changes.</p>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={8}
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              placeholder="••••"
+              autoFocus
+              className="mt-4 min-h-[46px] w-full rounded-xl border border-white/15 bg-obsidian px-4 text-center text-lg tracking-[0.4em] text-white focus:border-gold"
+            />
+            {err && <p className="mt-2 text-xs text-rose-400">{err}</p>}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[42px] rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="min-h-[42px] rounded-xl bg-gold px-5 py-2 text-xs font-bold text-obsidian hover:bg-goldHover disabled:opacity-50"
+              >
+                {busy ? 'Checking...' : 'Unlock'}
+              </button>
+            </div>
+          </motion.form>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function SettingsModal({
+  open,
+  profileMemory,
+  onClose,
+  onSaveNotes,
+  onExportBackup
+}: {
+  open: boolean;
+  profileMemory: ProfileMemory;
+  onClose: () => void;
+  onSaveNotes: (notes: string) => void;
+  onExportBackup: () => void;
+}) {
+  const [notes, setNotes] = useState('');
+  useEffect(() => {
+    setNotes(profileMemory?.tasteNotes || '');
+  }, [profileMemory, open]);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+        >
+          <motion.div
+            initial={{ scale: 0.94, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.96, opacity: 0 }}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-gold/25 bg-elevated p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div className="flex items-center gap-3">
+                {AVATAR_DATA_URI ? (
+                  <img
+                    src={AVATAR_DATA_URI}
+                    alt="Profile avatar"
+                    className="h-12 w-12 rounded-full border-2 border-gold/60 object-cover"
+                  />
+                ) : (
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full border border-gold/40 bg-gold/15 font-display text-lg font-bold text-gold">
+                    S
+                  </div>
+                )}
+                <div>
+                  <h3 className="font-display text-lg font-bold text-white">CineMate Profile &amp; Settings</h3>
+                  <p className="text-xs text-zinc-400">India OTT Curator • Next.js 3.0 + Upstash Redis</p>
+                </div>
+              </div>
+              <button
+                onClick={onClose}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 text-zinc-300 hover:border-gold"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <div className="rounded-2xl border border-white/10 bg-obsidian/80 p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Watched &amp; Loved Memory</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-200">
+                  {profileMemory?.watchedAndLoved?.length
+                    ? profileMemory.watchedAndLoved.join(', ')
+                    : 'None added yet — tell CineMate in Chat!'}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-obsidian/80 p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Learned Genres &amp; Moods</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-200">
+                  {[...(profileMemory?.extraGenres || []), ...(profileMemory?.extraMoods || [])].join(', ') ||
+                    'Using your 14 core genres & 11 moods'}
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-zinc-300">Custom Taste Notes</label>
+                <textarea
+                  rows={3}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Add personal taste rules for CineMate..."
+                  className="w-full rounded-xl border border-white/15 bg-obsidian p-3 text-xs text-white placeholder-zinc-500 focus:border-gold"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={onExportBackup}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export Backup (.json)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSaveNotes(notes)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover"
+                >
+                  <Save className="h-3.5 w-3.5" /> Save Taste Notes
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

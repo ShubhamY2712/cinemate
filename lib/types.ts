@@ -1,0 +1,75 @@
+export interface WatchlistItem {
+  id: string;
+  type: 'movie' | 'series';
+  section?: 'active' | 'future';
+  title: string;
+  year?: string;
+  ott: string;
+  ottTag?: string;
+  runtime?: string;
+  genres?: string[];
+  language?: string;
+  mood?: string | string[];
+  hook?: string;
+  summary?: string;
+  poster?: string;
+  backdrop?: string;
+  trailerKey?: string;
+  voteAverage?: string;
+  cast?: string[];
+  url?: string;
+  status?: 'To Watch' | 'Half-Watched' | 'Watched' | 'Dropped';
+  rating?: number;
+  userReview?: string;
+  progressNote?: string;
+  dropReason?: string;
+  parts?: Array<{ label: string; title: string; year?: string; status: string }>;
+  releaseDate?: string;
+  nextSeasonAlert?: string;
+  addedAt?: string;
+  watchedAt?: string;
+  updatedAt?: string;
+}
+
+export interface RecommendedItem {
+  id: string;
+  type: 'movie' | 'series';
+  title: string;
+  year?: string;
+  summary?: string;
+  genres?: string[];
+  mood?: string[];
+  setting?: string;
+  language?: string;
+  ott: string;
+  ottTag?: string;
+  runtime?: string;
+  finalBossReason?: string;
+  badge?: string;
+  poster?: string;
+  backdrop?: string;
+  trailerKey?: string;
+  voteAverage?: string;
+  cast?: string[];
+  url?: string;
+  releaseDate?: string;
+  alreadyWatched?: boolean;
+  createdAt?: string;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+  recommendations?: RecommendedItem[];
+  profileSaved?: boolean;
+  vaultSaved?: boolean;
+  createdAt?: string;
+}
+
+export interface ProfileMemory {
+  watchedAndLoved: string[];
+  watchedRatings?: Record<string, number>;
+  extraGenres: string[];
+  extraMoods: string[];
+  tasteNotes: string;
+}
