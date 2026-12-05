@@ -1252,10 +1252,10 @@ export default function CineMateApp() {
                   <AnimatePresence mode="wait">
                     <motion.img
                       key={spotlight.id}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: spotlightMeta?.backdrop || spotlight.backdrop ? 0.62 : 0.36 }}
+                      initial={{ opacity: 0, scale: 1.03 }}
+                      animate={{ opacity: spotlightMeta?.backdrop || spotlight.backdrop ? 0.62 : 0.36, scale: 1 }}
                       exit={{ opacity: 0 }}
-                      transition={{ duration: 0.45, ease: 'easeOut' }}
+                      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                       referrerPolicy="no-referrer"
                       src={spotlightMeta?.backdrop || spotlight.backdrop || spotlight.poster || FALLBACK_POSTER}
                       alt=""
@@ -1269,11 +1269,13 @@ export default function CineMateApp() {
                 </div>
 
                 <div className="relative z-10 flex min-h-[300px] flex-col justify-end p-5 sm:min-h-[330px] sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:p-7">
+                  <AnimatePresence mode="wait">
                   <motion.div
                     key={spotlight.id}
-                    initial={{ opacity: 0, y: 8 }}
+                    initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                     className="min-w-0 max-w-2xl flex-1"
                   >
                     <div className="flex flex-wrap items-center gap-2">
@@ -1340,6 +1342,7 @@ export default function CineMateApp() {
                       </button>
                     </div>
                   </motion.div>
+                  </AnimatePresence>
                 </div>
               </div>
             )}
@@ -1452,7 +1455,30 @@ export default function CineMateApp() {
                           className="absolute inset-0 rounded-full bg-gold shadow-sm"
                         />
                       )}
-                      <span className="relative z-10">{o === 'All' ? 'All OTTs' : o}</span>
+                      <span className="relative z-10 inline-flex items-center gap-1.5">
+                        {o !== 'All' && !active && (
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              o.toLowerCase().includes('netflix')
+                                ? 'bg-red-500'
+                                : o.toLowerCase().includes('mx')
+                                ? 'bg-cyan-400'
+                                : o.toLowerCase().includes('prime')
+                                ? 'bg-sky-400'
+                                : o.toLowerCase().includes('hotstar') || o.toLowerCase().includes('jio')
+                                ? 'bg-blue-400'
+                                : o.toLowerCase().includes('sony')
+                                ? 'bg-purple-400'
+                                : o.toLowerCase().includes('zee')
+                                ? 'bg-fuchsia-400'
+                                : o.toLowerCase().includes('airtel') || o.toLowerCase().includes('xstream')
+                                ? 'bg-rose-400'
+                                : 'bg-zinc-300'
+                            }`}
+                          />
+                        )}
+                        {o === 'All' ? 'All OTTs' : o}
+                      </span>
                     </button>
                   );
                 })}

@@ -155,3 +155,31 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Bespoke Slim Dark-Gold Scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(230, 184, 79, 0.24) transparent;
+}
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(230, 184, 79, 0.24);
+  border-radius: 9999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(230, 184, 79, 0.45);
+}
+
+/* Native Tactile Press Micro-Feel */
+.poster-sheen {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.poster-sheen:active {
+  transform: scale(0.982);
+}
