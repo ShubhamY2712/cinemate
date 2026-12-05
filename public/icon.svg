@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <!-- Deep midnight-obsidian luxury background -->
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141826"/>
+      <stop offset="50%" stop-color="#0B0D14"/>
+      <stop offset="100%" stop-color="#07080D"/>
+    </linearGradient>
+    <!-- Warm champagne projector glow -->
+    <radialGradient id="glow" cx="50%" cy="32%" r="58%">
+      <stop offset="0%" stop-color="#E6B84F" stop-opacity="0.26"/>
+      <stop offset="55%" stop-color="#E6B84F" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#E6B84F" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Brushed champagne-gold metallic gradient -->
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FBF0C4"/>
+      <stop offset="28%" stop-color="#F2CE74"/>
+      <stop offset="62%" stop-color="#E6B84F"/>
+      <stop offset="100%" stop-color="#B88324"/>
+    </linearGradient>
+    <linearGradient id="goldBorder" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7DF9A" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#E6B84F" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#9A6C1B" stop-opacity="0.45"/>
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000000" flood-opacity="0.65"/>
+    </filter>
+  </defs>
+
+  <!-- Base canvas (full bleed for iOS/Android maskable icons) -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+
+  <!-- Subtle outer architectural hairline frame inside Android safe zone -->
+  <rect x="64" y="64" width="384" height="384" rx="88" fill="#0E111B" fill-opacity="0.72" stroke="url(#goldBorder)" stroke-width="4"/>
+
+  <!-- Cinema Film Aperture Frame with refined sprocket notches -->
+  <g filter="url(#shadow)">
+    <!-- Left & right subtle cinema film sprockets -->
+    <g fill="url(#gold)" opacity="0.88">
+      <rect x="104" y="148" width="18" height="30" rx="5"/>
+      <rect x="104" y="206" width="18" height="30" rx="5"/>
+      <rect x="104" y="264" width="18" height="30" rx="5"/>
+      <rect x="104" y="322" width="18" height="30" rx="5"/>
+
+      <rect x="390" y="148" width="18" height="30" rx="5"/>
+      <rect x="390" y="206" width="18" height="30" rx="5"/>
+      <rect x="390" y="264" width="18" height="30" rx="5"/>
+      <rect x="390" y="322" width="18" height="30" rx="5"/>
+    </g>
+
+    <!-- Sculpted Editorial 'C' Emblem -->
+    <path d="M 326 176
+             C 304 150, 272 138, 238 142
+             C 176 149, 146 196, 146 256
+             C 146 316, 178 364, 240 370
+             C 274 374, 306 361, 328 334"
+          fill="none" stroke="url(#gold)" stroke-width="34" stroke-linecap="round"/>
+
+    <!-- Minimalist Cinema Play Prism inside the 'C' -->
+    <path d="M 244 218 L 312 256 L 244 294 Z" fill="url(#gold)"/>
+  </g>
+
+  <!-- Subtle top champagne starlight glint -->
+  <circle cx="256" cy="96" r="4" fill="#FBF0C4" opacity="0.75"/>
+</svg>

@@ -1,18 +1,30 @@
 {
-  "name": "CineMate \u2014 Personal OTT Curator",
+  "name": "CineMate — Personal OTT Curator",
   "short_name": "CineMate",
   "description": "Luxury Dark Cinema OTT Watchlist, Watched Vault & AI Curator",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#070709",
-  "theme_color": "#070709",
+  "background_color": "#0B0D14",
+  "theme_color": "#0B0D14",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23070709'/%3E%3Crect x='24' y='24' width='464' height='464' rx='96' fill='none' stroke='%23E6B84F' stroke-width='18'/%3E%3Ctext x='50%25' y='56%25' text-anchor='middle' dominant-baseline='middle' font-family='Georgia,serif' font-weight='700' font-size='250' fill='%23E6B84F'%3EC%3C/text%3E%3C/svg%3E",
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
