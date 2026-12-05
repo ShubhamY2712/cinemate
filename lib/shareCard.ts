@@ -266,3 +266,185 @@ export async function generateAndShareCard(
   setTimeout(() => URL.revokeObjectURL(url), 1500);
   onStatus?.('Saved luxury Share Card PNG!');
 }
+
+export interface WrappedSummary {
+  totalTitles: number;
+  moviesCount: number;
+  seriesCount: number;
+  estHours: number;
+  avgRating: string;
+  topOtt: string;
+  topGenres: string[];
+  personaTitle: string;
+  personaTagline: string;
+  crownJewel: WatchlistItem | null;
+}
+
+export async function generateAndShareWrappedCard(
+  data: WrappedSummary,
+  onStatus?: (msg: string) => void
+): Promise<void> {
+  const W = 1080;
+  const H = 1350;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  // Midnight-obsidian luxury gradient
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  bgGrad.addColorStop(0, '#0F1220');
+  bgGrad.addColorStop(0.5, '#090B12');
+  bgGrad.addColorStop(1, '#120E19');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Ambient champagne + violet cinema orbs
+  const orb1 = ctx.createRadialGradient(220, 180, 20, 220, 180, 620);
+  orb1.addColorStop(0, 'rgba(230, 184, 79, 0.24)');
+  orb1.addColorStop(1, 'rgba(230, 184, 79, 0)');
+  ctx.fillStyle = orb1;
+  ctx.fillRect(0, 0, W, H);
+
+  const orb2 = ctx.createRadialGradient(880, 960, 20, 880, 960, 560);
+  orb2.addColorStop(0, 'rgba(139, 92, 246, 0.18)');
+  orb2.addColorStop(1, 'rgba(139, 92, 246, 0)');
+  ctx.fillStyle = orb2;
+  ctx.fillRect(0, 0, W, H);
+
+  // Champagne hairline border
+  drawRoundedRect(ctx, 42, 42, W - 84, H - 84, 42);
+  ctx.strokeStyle = 'rgba(230, 184, 79, 0.34)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Header
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#E6B84F';
+  ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('CINEMATE WRAPPED  •  TASTE DNA', W / 2, 118);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 58px "Playfair Display", Georgia, serif';
+  ctx.fillText(data.personaTitle, W / 2, 196);
+
+  ctx.fillStyle = '#D4D4D8';
+  ctx.font = '400 26px "Plus Jakarta Sans", system-ui, sans-serif';
+  const tagLines = wrapLines(ctx, data.personaTagline, W - 180, 2);
+  let ty = 246;
+  for (const l of tagLines) {
+    ctx.fillText(l, W / 2, ty);
+    ty += 36;
+  }
+
+  // Crown Jewel Poster
+  if (data.crownJewel?.poster) {
+    const proxyUrl = data.crownJewel.poster.startsWith('https://')
+      ? `/api/poster?url=${encodeURIComponent(data.crownJewel.poster)}`
+      : data.crownJewel.poster;
+    const posterImg = await loadImage(proxyUrl);
+    if (posterImg) {
+      const pw = 290;
+      const ph = 435;
+      const px = (W - pw) / 2;
+      const py = 320;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+      ctx.shadowBlur = 40;
+      ctx.shadowOffsetY = 18;
+      drawRoundedRect(ctx, px, py, pw, ph, 22);
+      ctx.fillStyle = '#121521';
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      drawRoundedRect(ctx, px, py, pw, ph, 22);
+      ctx.clip();
+      const s = Math.max(pw / posterImg.width, ph / posterImg.height);
+      ctx.drawImage(posterImg, px + (pw - posterImg.width * s) / 2, py + (ph - posterImg.height * s) / 2, posterImg.width * s, posterImg.height * s);
+      ctx.restore();
+
+      drawRoundedRect(ctx, px, py, pw, ph, 22);
+      ctx.strokeStyle = 'rgba(230, 184, 79, 0.55)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#F4D584';
+      ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText(`★ CROWN JEWEL: ${data.crownJewel.title.toUpperCase()}`, W / 2, 798);
+    }
+  }
+
+  // 4-Stat Luxury Glass Grid
+  const stats = [
+    { label: 'WATCHED', value: `${data.totalTitles}` },
+    { label: 'EST. HOURS', value: `${data.estHours}h` },
+    { label: 'AVG RATING', value: `★ ${data.avgRating}` },
+    { label: 'TOP OTT', value: data.topOtt || 'Multi-OTT' }
+  ];
+  const boxW = 420;
+  const boxH = 132;
+  const gap = 28;
+  const startX = (W - (boxW * 2 + gap)) / 2;
+  const startY = 852;
+
+  stats.forEach((st, i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const bx = startX + col * (boxW + gap);
+    const by = startY + row * (boxH + gap);
+    drawRoundedRect(ctx, bx, by, boxW, boxH, 24);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#A1A1AA';
+    ctx.font = '700 18px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(st.label, bx + boxW / 2, by + 48);
+
+    ctx.fillStyle = i === 2 ? '#F4D584' : '#FFFFFF';
+    ctx.font = '700 42px "Playfair Display", Georgia, serif';
+    ctx.fillText(st.value.slice(0, 16), bx + boxW / 2, by + 102);
+  });
+
+  // Top Genres line
+  if (data.topGenres.length) {
+    ctx.fillStyle = '#E6B84F';
+    ctx.font = '600 22px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(`SIGNATURE GENRES:  ${data.topGenres.join('  •  ').toUpperCase()}`, W / 2, 1200);
+  }
+
+  ctx.fillStyle = 'rgba(230, 184, 79, 0.65)';
+  ctx.font = '600 18px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('CINEMATE  •  PERSONAL OTT CURATOR', W / 2, H - 82);
+
+  const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 0.95));
+  if (!blob) return;
+
+  const file = new File([blob], 'cinemate-wrapped.png', { type: 'image/png' });
+  if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({
+        files: [file],
+        title: 'My CineMate Wrapped',
+        text: `${data.personaTitle} • ${data.totalTitles} titles watched (${data.estHours}h) on CineMate`
+      });
+      onStatus?.('Wrapped Card shared!');
+      return;
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'cinemate-wrapped.png';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  onStatus?.('Saved CineMate Wrapped PNG!');
+}

@@ -22,7 +22,10 @@ import {
   Star,
   Tv,
   ArrowUpRight,
-  Share2
+  Share2,
+  Eye,
+  Clapperboard,
+  Plus
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
@@ -36,7 +39,9 @@ import {
   PinModal,
   SettingsModal,
   TrailerModal,
-  WatchedRatingModal
+  WatchedRatingModal,
+  PostWatchModal,
+  WrappedModal
 } from './Modals';
 
 type PageTab = 'watchlist' | 'recommended' | 'cinebell' | 'chat';
@@ -74,6 +79,10 @@ export default function CineMateApp() {
   const [pick2Open, setPick2Open] = useState(false);
   const [trailerState, setTrailerState] = useState<{ title: string; year?: string; type?: string; key?: string } | null>(null);
   const [detailItem, setDetailItem] = useState<WatchlistItem | null>(null);
+  const [postWatchItem, setPostWatchItem] = useState<WatchlistItem | null>(null);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
+  const [theatreRadar, setTheatreRadar] = useState<any[]>([]);
+  const [theatreBusy, setTheatreBusy] = useState(false);
   const [watchedModalItem, setWatchedModalItem] = useState<WatchlistItem | null>(null);
   const [halfModalItem, setHalfModalItem] = useState<WatchlistItem | null>(null);
   const [pendingChatPrompt, setPendingChatPrompt] = useState('');
@@ -117,6 +126,29 @@ export default function CineMateApp() {
       })
       .catch(() => {});
   }, []);
+
+  const loadTheatreRadar = async (force = false) => {
+    setTheatreBusy(true);
+    try {
+      const res = await fetch(`/api/insights?action=theatreRadar${force ? '&force=1' : ''}`, { cache: 'no-store' });
+      const d = await res.json();
+      if (d?.ok && Array.isArray(d.items)) {
+        setTheatreRadar(d.items);
+        if (force) showToast(`Refreshed ${d.items.length} Theatre → OTT picks!`);
+      }
+    } catch {
+      if (force) showToast('Could not refresh Theatre Radar right now.');
+    } finally {
+      setTheatreBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activePage === 'cinebell' && theatreRadar.length === 0 && !theatreBusy) {
+      loadTheatreRadar(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePage]);
 
   const persistCache = (wl: WatchlistItem[], recs: RecommendedItem[]) => {
     try {
@@ -621,6 +653,15 @@ export default function CineMateApp() {
               {isWatched && (
                 <button
                   type="button"
+                  onClick={() => setPostWatchItem(item)}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/20"
+                >
+                  <Eye className="h-3.5 w-3.5" /> Ending &amp; Details
+                </button>
+              )}
+              {isWatched && (
+                <button
+                  type="button"
                   onClick={() => generateAndShareCard(item, showToast)}
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-100 hover:border-gold/45 hover:text-gold"
                 >
@@ -970,7 +1011,16 @@ export default function CineMateApp() {
                   <Star className="h-5 w-5 fill-current" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h3 className="font-display text-base font-bold text-white">Watched History &amp; Taste DNA</h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-display text-base font-bold text-white">Watched History &amp; Taste DNA</h3>
+                    <button
+                      type="button"
+                      onClick={() => setWrappedOpen(true)}
+                      className="btn-gold-luxury inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" /> CineMate Wrapped
+                    </button>
+                  </div>
                   <p className="text-xs text-zinc-300">
                     {watchedVaultPool.length} titles ({vaultDna.mov} Movies • {vaultDna.ser} Series) • Average ★ {vaultDna.avg}
                   </p>
@@ -1291,6 +1341,130 @@ export default function CineMateApp() {
               </div>
             )}
 
+            {/* Theatrical -> India OTT Premiere Countdown */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 font-display text-base font-bold text-gold">
+                  <Clapperboard className="h-4 w-4" /> Theatre → India OTT Countdown ({theatreRadar.length})
+                </h3>
+                <button
+                  type="button"
+                  disabled={theatreBusy}
+                  onClick={() => loadTheatreRadar(true)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-gold/35 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-gold hover:bg-gold/20 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${theatreBusy ? 'animate-spin' : ''}`} />
+                  {theatreBusy ? 'Scanning Theatres...' : 'Refresh Radar'}
+                </button>
+              </div>
+              {theatreBusy && theatreRadar.length === 0 ? (
+                <div className="glass-card rounded-2xl p-5 text-center text-xs text-zinc-400">
+                  Scanning recent Indian theatrical releases &amp; expected OTT drop windows...
+                </div>
+              ) : theatreRadar.length > 0 ? (
+                <div className="grid grid-cols-1 gap-3.5">
+                  {theatreRadar.map((t) => (
+                    <div key={t.id} className="glass-card overflow-hidden rounded-2xl p-4">
+                      <div className="flex items-start gap-3.5">
+                        <img
+                          referrerPolicy="no-referrer"
+                          src={t.poster || FALLBACK_POSTER}
+                          onError={(e) => {
+                            e.currentTarget.src = FALLBACK_POSTER;
+                          }}
+                          alt={t.title}
+                          className="aspect-[2/3] w-20 shrink-0 rounded-xl border border-white/10 object-cover sm:w-24"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <h4 className="font-display text-base font-bold text-white">
+                              {t.title} {t.year && <span className="text-xs font-normal text-gold">({t.year})</span>}
+                            </h4>
+                            <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
+                              {t.countdownLabel || 'OTT Soon'}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(t.ott)}`}>
+                              Expected: {t.ott}
+                            </span>
+                            <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300">
+                              {t.ottWindow}
+                            </span>
+                            <span className="rounded-md border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-200">
+                              {t.language}
+                            </span>
+                          </div>
+                          <p className="mt-2 text-xs leading-relaxed text-zinc-300">{t.hook}</p>
+                          {t.whyWaitForIt && (
+                            <p className="mt-1.5 text-[11px] text-gold/90">
+                              <span className="font-semibold">Why wait:</span> {t.whyWaitForIt}
+                            </p>
+                          )}
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleApproveRec(
+                                  {
+                                    id: t.id,
+                                    type: 'movie',
+                                    title: t.title,
+                                    year: t.year,
+                                    summary: t.hook,
+                                    genres: t.genres || [],
+                                    language: t.language,
+                                    ott: t.ott,
+                                    ottTag: 'Included',
+                                    runtime: t.runtime || '',
+                                    poster: t.poster,
+                                    url: t.url || ''
+                                  },
+                                  'active'
+                                )
+                              }
+                              className="btn-gold-luxury inline-flex min-h-[36px] items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Add to Watchlist
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleApproveRec(
+                                  {
+                                    id: t.id,
+                                    type: 'movie',
+                                    title: t.title,
+                                    year: t.year,
+                                    summary: t.hook,
+                                    genres: t.genres || [],
+                                    language: t.language,
+                                    ott: t.ott,
+                                    ottTag: 'Included',
+                                    runtime: t.runtime || '',
+                                    poster: t.poster,
+                                    url: t.url || ''
+                                  },
+                                  'future'
+                                )
+                              }
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-gold/35 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-gold hover:bg-gold/20"
+                            >
+                              <Clock className="h-3.5 w-3.5" /> Cinelounge
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-sm text-zinc-400">
+                  Tap Refresh Radar to scan upcoming Indian theatrical-to-OTT drops.
+                </p>
+              )}
+            </div>
+
             {/* Release Alerts */}
             <div className="space-y-3">
               <h3 className="flex items-center gap-2 font-display text-base font-bold text-gold">
@@ -1451,6 +1625,8 @@ export default function CineMateApp() {
           setTrailerState(t);
         }}
       />
+      <PostWatchModal item={postWatchItem} onClose={() => setPostWatchItem(null)} />
+      <WrappedModal open={wrappedOpen} vault={watchedVaultPool} onClose={() => setWrappedOpen(false)} showToast={showToast} />
       <PinModal open={pinModalOpen} onClose={() => setPinModalOpen(false)} onVerify={handleVerifyPin} />
       <SettingsModal
         open={settingsOpen}

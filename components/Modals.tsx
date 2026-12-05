@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { generateAndShareCard } from '@/lib/shareCard';
-import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2 } from 'lucide-react';
+import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
+import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye } from 'lucide-react';
 import type { ProfileMemory, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
 import { formatStars } from '@/lib/formatChat';
@@ -125,10 +125,15 @@ export function DetailDrawer({
 }) {
   const [live, setLive] = useState<any>(null);
   const [sharing, setSharing] = useState(false);
+  const [verdict, setVerdict] = useState<any>(null);
+  const [verdictBusy, setVerdictBusy] = useState(false);
+  const [verdictErr, setVerdictErr] = useState('');
 
   useEffect(() => {
     if (!item) return;
     setLive(null);
+    setVerdict(null);
+    setVerdictErr('');
     fetch(
       `/api/state?action=details&title=${encodeURIComponent(item.title)}&year=${encodeURIComponent(item.year || '')}&type=${encodeURIComponent(item.type || 'auto')}`
     )
@@ -255,7 +260,79 @@ export function DetailDrawer({
                 >
                   <Share2 className="h-3.5 w-3.5" /> {sharing ? 'Creating Card...' : 'Share Card'}
                 </button>
+                <button
+                  type="button"
+                  disabled={verdictBusy}
+                  onClick={async () => {
+                    setVerdictBusy(true);
+                    setVerdictErr('');
+                    try {
+                      const res = await fetch('/api/insights', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          action: 'deepVerdict',
+                          title: item.title,
+                          year: item.year,
+                          type: item.type,
+                          ott: item.ott,
+                          genres: item.genres,
+                          hook: item.hook || item.summary || live?.overview || ''
+                        })
+                      });
+                      const d = await res.json();
+                      if (d?.ok && d.verdict) setVerdict(d.verdict);
+                      else setVerdictErr(d?.error || 'Could not load verdict.');
+                    } catch {
+                      setVerdictErr('Network error loading Deep Verdict.');
+                    } finally {
+                      setVerdictBusy(false);
+                    }
+                  }}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/45 bg-gold/15 px-4 py-2 text-xs font-bold text-gold hover:bg-gold/25 disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> {verdictBusy ? 'Analyzing Your Taste...' : verdict ? 'Refresh Verdict' : 'Deep Verdict'}
+                </button>
               </div>
+
+              {verdictErr && <p className="mt-3 text-xs text-rose-400">{verdictErr}</p>}
+
+              {verdict && (
+                <div className="mt-5 rounded-2xl border border-gold/30 bg-gradient-to-br from-gold/10 via-[#121521]/90 to-[#0B0D14] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-gold">Personal Match Verdict</p>
+                      <p className="mt-0.5 text-sm font-bold text-white">{verdict.matchLabel || 'Curated Match'}</p>
+                    </div>
+                    <div className="flex items-baseline gap-1 rounded-2xl border border-gold/45 bg-gold/15 px-3.5 py-1.5">
+                      <span className="font-display text-2xl font-bold text-gold tabular-nums">{verdict.matchScore}%</span>
+                      <span className="text-[10px] font-semibold uppercase text-gold/80">Match</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
+                      <p className="text-[10px] uppercase tracking-wider text-zinc-400">Hook Speed</p>
+                      <p className="mt-0.5 text-xs font-semibold text-white">{verdict.hookSpeed}</p>
+                    </div>
+                    <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
+                      <p className="text-[10px] uppercase tracking-wider text-zinc-400">Ending Payoff</p>
+                      <p className="mt-0.5 text-xs font-semibold text-emerald-300">{verdict.endingPayoff}</p>
+                    </div>
+                    <div className="rounded-xl border border-white/10 bg-black/30 p-2.5">
+                      <p className="text-[10px] uppercase tracking-wider text-zinc-400">Best Watch Mode</p>
+                      <p className="mt-0.5 text-xs font-semibold text-amber-200">{verdict.bestWatchMode}</p>
+                    </div>
+                  </div>
+
+                  <p className="mt-3 text-xs leading-relaxed text-zinc-200">{verdict.whyItFits}</p>
+                  {verdict.watchOut && (
+                    <p className="mt-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[11px] text-zinc-300">
+                      <span className="font-semibold text-amber-300">Heads-up:</span> {verdict.watchOut}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </motion.div>
         </motion.div>
@@ -791,6 +868,407 @@ export function SettingsModal({
                   <Save className="h-3.5 w-3.5" /> Save Taste Notes
                 </button>
               </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+
+export function PostWatchModal({
+  item,
+  onClose
+}: {
+  item: WatchlistItem | null;
+  onClose: () => void;
+}) {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    if (!item) return;
+    let alive = true;
+    setLoading(true);
+    setData(null);
+    setErr('');
+    fetch('/api/insights', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'postWatch', title: item.title, year: item.year, type: item.type })
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!alive) return;
+        if (d?.ok && d.deepDive) setData(d.deepDive);
+        else setErr(d?.error || 'Could not load post-watch breakdown.');
+      })
+      .catch(() => {
+        if (alive) setErr('Network error loading breakdown.');
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [item]);
+
+  return (
+    <AnimatePresence>
+      {item && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md"
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 18, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.97 }}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-gold/30 bg-[#0D1019] p-5 shadow-2xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-300">
+                  <Eye className="h-3 w-3" /> Spoilers Unlocked • Watched Vault
+                </span>
+                <h3 className="mt-2 font-display text-xl font-bold text-white sm:text-2xl">
+                  {item.title} {item.year && <span className="text-base font-normal text-gold">({item.year})</span>}
+                </h3>
+                <p className="text-xs text-zinc-400">Ending Explained, Hidden Details &amp; Sequel Status</p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-300 hover:border-gold hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {loading && (
+              <div className="py-12 text-center text-sm text-zinc-400">
+                Unpacking the ending, subtle clues &amp; Easter eggs...
+              </div>
+            )}
+
+            {err && <p className="py-8 text-center text-sm text-rose-400">{err}</p>}
+
+            {data && (
+              <div className="mt-5 space-y-5">
+                <div className="rounded-2xl border border-gold/25 bg-gold/5 p-4">
+                  <h4 className="text-xs font-bold uppercase tracking-[0.16em] text-gold">Ending Explained</h4>
+                  <p className="mt-2 text-sm leading-relaxed text-zinc-100">{data.endingExplained}</p>
+                </div>
+
+                {Array.isArray(data.hiddenDetails) && data.hiddenDetails.length > 0 && (
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-[0.16em] text-amber-300">
+                      Hidden Details &amp; Easter Eggs
+                    </h4>
+                    <ul className="mt-2.5 space-y-2">
+                      {data.hiddenDetails.map((pt: string, i: number) => (
+                        <li
+                          key={i}
+                          className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-sm leading-relaxed text-zinc-200"
+                        >
+                          {pt}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {data.realInspiration && (
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                    <h4 className="text-xs font-bold uppercase tracking-[0.16em] text-sky-300">
+                      Symbolism &amp; Behind the Scenes
+                    </h4>
+                    <p className="mt-1.5 text-sm leading-relaxed text-zinc-200">{data.realInspiration}</p>
+                  </div>
+                )}
+
+                {data.sequelStatus && (
+                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+                    <h4 className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-300">
+                      Sequel / Next Season Status
+                    </h4>
+                    <p className="mt-1.5 text-sm leading-relaxed text-zinc-100">{data.sequelStatus}</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function WrappedModal({
+  open,
+  vault,
+  onClose,
+  showToast
+}: {
+  open: boolean;
+  vault: WatchlistItem[];
+  onClose: () => void;
+  showToast: (msg: string) => void;
+}) {
+  const [slide, setSlide] = useState(0);
+  const [sharing, setSharing] = useState(false);
+
+  useEffect(() => {
+    if (open) setSlide(0);
+  }, [open]);
+
+  const summary = useMemo<WrappedSummary>(() => {
+    const movies = vault.filter((x) => x.type !== 'series');
+    const series = vault.filter((x) => x.type === 'series');
+    let estMins = 0;
+    vault.forEach((x) => {
+      const rt = String(x.runtime || '');
+      const hm = rt.match(/(\d+)\s*h\s*(\d+)?\s*m?/i);
+      if (hm) {
+        estMins += Number(hm[1]) * 60 + Number(hm[2] || 0);
+      } else if (x.type === 'series') {
+        estMins += 360;
+      } else {
+        estMins += 125;
+      }
+    });
+    const estHours = Math.max(1, Math.round(estMins / 60));
+    const rated = vault.filter((x) => Number(x.rating) > 0);
+    const avgRating = rated.length
+      ? (rated.reduce((a, b) => a + Number(b.rating), 0) / rated.length).toFixed(1)
+      : '5.0';
+
+    const gMap: Record<string, number> = {};
+    const oMap: Record<string, number> = {};
+    vault.forEach((w) => {
+      (w.genres || []).forEach((g) => {
+        if (g && g !== 'Watched & Loved') gMap[g] = (gMap[g] || 0) + 1;
+      });
+      if (w.ott && w.ott !== 'Check OTT') oMap[w.ott] = (oMap[w.ott] || 0) + 1;
+    });
+    const topGenres = Object.entries(gMap).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0]);
+    const topOtt = Object.entries(oMap).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Multi-OTT';
+    const crownJewel =
+      [...vault].sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0))[0] || null;
+
+    const gLow = topGenres.join(' ').toLowerCase();
+    let personaTitle = 'The Midnight Connoisseur';
+    let personaTagline = 'Sharp taste, zero filler—you pick stories with real craft and emotional weight.';
+    if (gLow.includes('thriller') || gLow.includes('crime') || gLow.includes('mystery')) {
+      personaTitle = 'The Nocturnal Twist Hunter';
+      personaTagline = 'Drawn to razor-sharp mysteries, layered tension, and unforgettable final reveals.';
+    } else if (gLow.includes('romance') || gLow.includes('comedy') || gLow.includes('drama')) {
+      personaTitle = 'The Heart & Craft Collector';
+      personaTagline = 'You gravitate toward warm storytelling, memorable characters, and timeless feel-good cinema.';
+    }
+
+    return {
+      totalTitles: vault.length,
+      moviesCount: movies.length,
+      seriesCount: series.length,
+      estHours,
+      avgRating,
+      topOtt,
+      topGenres,
+      personaTitle,
+      personaTagline,
+      crownJewel
+    };
+  }, [vault]);
+
+  const totalSlides = 4;
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 10 }}
+            onClick={(e) => e.stopPropagation()}
+            className="hero-stage relative flex min-h-[540px] w-full max-w-md flex-col justify-between overflow-hidden rounded-3xl p-6"
+          >
+            {/* Top Progress Bars */}
+            <div>
+              <div className="flex items-center gap-1.5">
+                {Array.from({ length: totalSlides }).map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setSlide(idx)}
+                    aria-label={`Slide ${idx + 1}`}
+                    className={`h-1 flex-1 rounded-full transition ${
+                      idx <= slide ? 'bg-gold' : 'bg-white/15'
+                    }`}
+                  />
+                ))}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="ml-2 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-zinc-300 hover:border-gold hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="mt-4 text-center text-[10px] font-bold uppercase tracking-[0.22em] text-gold">
+                CineMate Wrapped • {slide + 1} / {totalSlides}
+              </p>
+            </div>
+
+            {/* Slide Content */}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={slide}
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.25 }}
+                className="my-6 flex flex-1 flex-col items-center justify-center text-center"
+              >
+                {slide === 0 && (
+                  <>
+                    <Flame className="h-10 w-10 text-gold" />
+                    <h3 className="mt-3 font-display text-3xl font-bold text-white">Your Cinema Footprint</h3>
+                    <p className="mt-1 text-xs text-zinc-400">Compiled live from your Watched Vault</p>
+                    <div className="mt-6 grid w-full grid-cols-2 gap-3">
+                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                        <p className="text-[10px] uppercase tracking-wider text-zinc-400">Completed</p>
+                        <p className="mt-1 font-display text-3xl font-bold text-white tabular-nums">{summary.totalTitles}</p>
+                      </div>
+                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                        <p className="text-[10px] uppercase tracking-wider text-zinc-400">Est. Watch Time</p>
+                        <p className="mt-1 font-display text-3xl font-bold text-gold tabular-nums">{summary.estHours}h</p>
+                      </div>
+                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                        <p className="text-[10px] uppercase tracking-wider text-zinc-400">Mix</p>
+                        <p className="mt-1 text-sm font-bold text-zinc-100">
+                          {summary.moviesCount} Movies • {summary.seriesCount} Series
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                        <p className="text-[10px] uppercase tracking-wider text-zinc-400">Avg Rating</p>
+                        <p className="mt-1 font-display text-2xl font-bold text-emerald-300 tabular-nums">★ {summary.avgRating}</p>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {slide === 1 && (
+                  <>
+                    <Award className="h-9 w-9 text-gold" />
+                    <p className="mt-2 text-xs uppercase tracking-widest text-zinc-400">Your Crown Jewel</p>
+                    {summary.crownJewel ? (
+                      <>
+                        <div className="mt-4 aspect-[2/3] w-40 overflow-hidden rounded-2xl border border-gold/50 shadow-2xl">
+                          <img
+                            referrerPolicy="no-referrer"
+                            src={summary.crownJewel.poster || FALLBACK_POSTER}
+                            alt={summary.crownJewel.title}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                        <h3 className="mt-4 font-display text-2xl font-bold text-white">
+                          {summary.crownJewel.title}{' '}
+                          {summary.crownJewel.year && <span className="text-gold">({summary.crownJewel.year})</span>}
+                        </h3>
+                        <p className="mt-1 text-xs font-semibold text-emerald-300">
+                          ★ {summary.crownJewel.rating || 5} / 5 • {summary.crownJewel.ott}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="mt-4 text-sm text-zinc-400">Mark titles as Watched to reveal your Crown Jewel.</p>
+                    )}
+                  </>
+                )}
+
+                {slide === 2 && (
+                  <>
+                    <Sparkles className="h-9 w-9 text-gold" />
+                    <p className="mt-2 text-xs uppercase tracking-widest text-zinc-400">Your #1 OTT Home</p>
+                    <h3 className="mt-2 font-display text-3xl font-bold text-gold">{summary.topOtt}</h3>
+                    <p className="mt-5 text-xs uppercase tracking-widest text-zinc-400">Signature Genre Blend</p>
+                    <div className="mt-3 flex flex-wrap justify-center gap-2">
+                      {(summary.topGenres.length ? summary.topGenres : ['Curated Cinema']).map((g) => (
+                        <span
+                          key={g}
+                          className="rounded-full border border-gold/40 bg-gold/15 px-4 py-1.5 text-xs font-bold text-gold"
+                        >
+                          {g}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {slide === 3 && (
+                  <>
+                    <span className="rounded-full border border-gold/45 bg-gold/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-gold">
+                      Cinema Persona
+                    </span>
+                    <h3 className="mt-4 font-display text-3xl font-bold text-white">{summary.personaTitle}</h3>
+                    <p className="mt-3 max-w-xs text-sm leading-relaxed text-zinc-300">{summary.personaTagline}</p>
+                    <button
+                      type="button"
+                      disabled={sharing}
+                      onClick={async () => {
+                        setSharing(true);
+                        try {
+                          await generateAndShareWrappedCard(summary, showToast);
+                        } finally {
+                          setSharing(false);
+                        }
+                      }}
+                      className="btn-gold-luxury mt-7 inline-flex min-h-[48px] items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold disabled:opacity-50"
+                    >
+                      <Share2 className="h-4 w-4" /> {sharing ? 'Rendering Story Card...' : 'Share Wrapped Card'}
+                    </button>
+                  </>
+                )}
+              </motion.div>
+            </AnimatePresence>
+
+            {/* Bottom Controls */}
+            <div className="flex items-center justify-between pt-2">
+              <button
+                type="button"
+                disabled={slide === 0}
+                onClick={() => setSlide((s) => Math.max(0, s - 1))}
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-200 disabled:opacity-30"
+              >
+                <ChevronLeft className="h-4 w-4" /> Prev
+              </button>
+              <button
+                type="button"
+                onClick={() => (slide < totalSlides - 1 ? setSlide((s) => s + 1) : onClose())}
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-gold/40 bg-gold/15 px-4 py-2 text-xs font-bold text-gold hover:bg-gold/25"
+              >
+                {slide < totalSlides - 1 ? (
+                  <>
+                    Next <ChevronRight className="h-4 w-4" />
+                  </>
+                ) : (
+                  'Done'
+                )}
+              </button>
             </div>
           </motion.div>
         </motion.div>
