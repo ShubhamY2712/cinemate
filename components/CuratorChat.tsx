@@ -419,8 +419,8 @@ export default function CuratorChat({
 
                           <div className="relative z-10 p-4 sm:flex sm:items-start sm:gap-5 sm:p-5">
                             {/* Desktop Left Column: Poster + Matching 2x2 Smoked-Glass Icon Pad */}
-                            <div className="hidden w-28 shrink-0 sm:flex sm:flex-col sm:gap-2.5">
-                              <div className="poster-sheen aspect-[2/3] w-28 overflow-hidden rounded-2xl border border-gold/30 bg-obsidian shadow-[0_12px_28px_rgba(0,0,0,0.65)]">
+                            <div className="hidden w-32 shrink-0 sm:flex sm:flex-col sm:gap-3.5">
+                              <div className="poster-sheen aspect-[2/3] w-32 overflow-hidden rounded-2xl border border-gold/30 bg-obsidian shadow-[0_12px_28px_rgba(0,0,0,0.65)]">
                                 <img
                                   referrerPolicy="no-referrer"
                                   src={r.poster || FALLBACK_POSTER}
@@ -433,14 +433,14 @@ export default function CuratorChat({
                               </div>
 
                               {/* 2x2 Smoked-Glass Luxury Action Pad */}
-                              <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/[0.08] bg-black/45 p-1.5 backdrop-blur-md">
+                              <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-white/[0.08] bg-black/45 p-2 backdrop-blur-md">
                                 <button
                                   type="button"
                                   disabled={inCinephile}
                                   onClick={() => onAddRec(r, 'active')}
                                   title={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
                                   aria-label={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
-                                  className={`flex h-9 w-full items-center justify-center rounded-xl transition active:scale-95 ${
+                                  className={`flex h-10 w-full items-center justify-center rounded-xl transition active:scale-95 ${
                                     inCinephile
                                       ? 'border border-gold/50 bg-gold/18 text-gold'
                                       : 'btn-gold-luxury shadow-[0_4px_14px_rgba(212,175,55,0.22)]'
@@ -461,7 +461,7 @@ export default function CuratorChat({
                                   }
                                   title="Watch Trailer"
                                   aria-label="Watch Trailer"
-                                  className="flex h-9 w-full items-center justify-center rounded-xl border border-gold/30 bg-white/[0.03] text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-95"
+                                  className="flex h-10 w-full items-center justify-center rounded-xl border border-gold/30 bg-white/[0.03] text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-95"
                                 >
                                   <Play className="h-4 w-4 fill-current" />
                                 </button>
@@ -471,7 +471,7 @@ export default function CuratorChat({
                                   onClick={() => setRatingPickerKey((prev) => (prev === cardKey ? null : cardKey))}
                                   title={isWatched ? `Watched (★ ${Number(matchedWl?.rating || 0).toFixed(1)}) — tap to update rating` : 'Mark as Watched'}
                                   aria-label="Mark as Watched"
-                                  className={`flex h-9 w-full items-center justify-center rounded-xl border transition active:scale-95 ${
+                                  className={`flex h-10 w-full items-center justify-center rounded-xl border transition active:scale-95 ${
                                     isWatched || pickerOpen
                                       ? 'border-emerald-400/55 bg-emerald-500/18 text-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.2)]'
                                       : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-emerald-400/45 hover:text-emerald-300'
@@ -485,7 +485,7 @@ export default function CuratorChat({
                                   onClick={() => onToggleFavourite(r)}
                                   title={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
                                   aria-label={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
-                                  className={`flex h-9 w-full items-center justify-center rounded-xl border transition active:scale-95 ${
+                                  className={`flex h-10 w-full items-center justify-center rounded-xl border transition active:scale-95 ${
                                     isFavourite
                                       ? 'border-rose-400/55 bg-rose-500/18 text-rose-400 shadow-[0_0_14px_rgba(244,63,94,0.22)]'
                                       : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-rose-400/45 hover:text-rose-300'
