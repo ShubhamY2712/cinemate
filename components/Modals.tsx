@@ -762,6 +762,58 @@ export function PinModal({
   );
 }
 
+const CORE_OTTS = [
+  'Netflix',
+  'Prime Video',
+  'JioHotstar',
+  'SonyLIV',
+  'ZEE5',
+  'Apple TV+',
+  'Amazon MX Player',
+  'Airtel Xstream'
+];
+
+const CORE_LANGUAGES = [
+  'English',
+  'Hindi',
+  'Marathi',
+  'Malayalam (Hindi Dub)',
+  'Tamil (Hindi Dub)',
+  'Telugu (Hindi Dub)',
+  'Kannada (Hindi Dub)'
+];
+
+const CORE_GENRES = [
+  'Action & Adventure',
+  'Thriller & Mystery',
+  'Crime & Detective',
+  'Fantasy & Mythology',
+  'Horror Comedy',
+  'Drama',
+  'Comedy & Satire',
+  'Romance',
+  'Documentary & True Crime',
+  'Anime & Animation',
+  'Historical & Period',
+  'Biopic & Sports',
+  'Family',
+  'Indian Army & Historical War'
+];
+
+const CORE_MOODS = [
+  'Light & Feel-Good',
+  'Romantic / Heartwarming',
+  'Mind-Bending / Smart',
+  'Dark & Gritty',
+  'Emotional / Tearjerker',
+  'Laugh-Out-Loud Comedy',
+  'Cozy / Comfort Watch',
+  'Epic / High-Scale',
+  'Slow-Burn / Atmospheric',
+  'Fast-Paced / Bingeable',
+  'Nostalgic'
+];
+
 export function SettingsModal({
   open,
   profileMemory,
@@ -780,10 +832,10 @@ export function SettingsModal({
     setNotes(profileMemory?.tasteNotes || '');
   }, [profileMemory, open]);
 
-  const activeOtts = ['Netflix', 'Prime Video', 'JioHotstar', 'SonyLIV', 'ZEE5', 'Apple TV+'];
   const lovedTitles = profileMemory?.watchedAndLoved || [];
   const ratingsMap = profileMemory?.watchedRatings || {};
-  const learnedTags = [...(profileMemory?.extraGenres || []), ...(profileMemory?.extraMoods || [])];
+  const allGenres = Array.from(new Set([...CORE_GENRES, ...(profileMemory?.extraGenres || [])]));
+  const allMoods = Array.from(new Set([...CORE_MOODS, ...(profileMemory?.extraMoods || [])]));
 
   return (
     <AnimatePresence>
@@ -793,24 +845,24 @@ export function SettingsModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-3 backdrop-blur-md sm:p-5"
         >
           <motion.div
-            initial={{ scale: 0.95, opacity: 0, y: 8 }}
+            initial={{ scale: 0.95, opacity: 0, y: 10 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.96, opacity: 0, y: 4 }}
+            exit={{ scale: 0.96, opacity: 0, y: 6 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-gold/25 bg-[#0D101A] p-5 shadow-[0_28px_80px_rgba(0,0,0,0.92)] sm:p-6"
+            className="relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-gold/25 bg-[#0A0C13] shadow-[0_32px_90px_rgba(0,0,0,0.95)]"
           >
-            {/* Subtle Top Gold Ambient Glow */}
+            {/* Warm Top Gold Ambient Spotlight */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-[radial-gradient(circle_at_50%_0%,rgba(230,184,79,0.14),transparent_70%)]"
+              className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(circle_at_50%_0%,rgba(230,184,79,0.14),transparent_72%)]"
             />
 
-            {/* Editorial Member Header */}
-            <div className="relative z-10 flex items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+            {/* Pinned Editorial Member Header */}
+            <div className="relative z-10 flex items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4 sm:px-6">
               <div className="flex min-w-0 items-center gap-3.5">
                 {AVATAR_DATA_URI ? (
                   <img
@@ -827,8 +879,8 @@ export function SettingsModal({
                   <h3 className="truncate font-display text-xl font-bold tracking-tight text-white">
                     Taste Profile
                   </h3>
-                  <p className="mt-0.5 text-xs font-medium text-gold/85">
-                    Private India OTT Member
+                  <p className="mt-0.5 text-xs font-medium tracking-wide text-gold/85">
+                    Private India OTT Dossier
                   </p>
                 </div>
               </div>
@@ -842,68 +894,120 @@ export function SettingsModal({
               </button>
             </div>
 
-            <div className="relative z-10 mt-5 space-y-4">
-              {/* Taste DNA: Active India OTTs + Audio Rules */}
-              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Active India OTTs</p>
-                  <span className="text-[11px] font-medium text-zinc-400">English • Hindi • Hindi Dubs</span>
+            {/* Scrollable Luxury Taste Dossier Body */}
+            <div className="relative z-10 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+              {/* 1. Active India OTT Platforms (All 8 with authentic brand colors) */}
+              <div>
+                <div className="mb-2.5 flex items-center justify-between">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-gold/90">
+                    Active India OTTs
+                  </p>
+                  <span className="text-[11px] font-medium text-zinc-500 tabular-nums">
+                    {CORE_OTTS.length} platforms
+                  </span>
                 </div>
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {activeOtts.map((ott) => (
+                <div className="flex flex-wrap gap-2">
+                  {CORE_OTTS.map((ott) => (
                     <span
                       key={ott}
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${ottBadgeClass(ott)}`}
+                      className={`rounded-full border px-3 py-1 text-xs font-semibold tracking-wide ${ottBadgeClass(ott)}`}
                     >
                       {ott}
                     </span>
                   ))}
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-3">
-                  {learnedTags.length > 0 ? (
-                    learnedTags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-200"
-                      >
-                        {tag}
-                      </span>
-                    ))
-                  ) : (
-                    <>
-                      <span className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
-                        14 Core Genres
-                      </span>
-                      <span className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
-                        11 Curated Moods
-                      </span>
-                      <span className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
-                        No Pure Horror / Sci-Fi
-                      </span>
-                    </>
-                  )}
+              </div>
+
+              <div className="h-px bg-white/[0.06]" />
+
+              {/* 2. Languages & Audio */}
+              <div>
+                <div className="mb-2.5 flex items-center justify-between">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-gold/90">
+                    Languages &amp; Audio
+                  </p>
+                  <span className="text-[11px] font-medium text-zinc-500">Original + Hindi Dubs</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {CORE_LANGUAGES.map((lang) => (
+                    <span
+                      key={lang}
+                      className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-200"
+                    >
+                      {lang}
+                    </span>
+                  ))}
                 </div>
               </div>
 
-              {/* Watched & Loved Starred Chips */}
-              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Watched &amp; Loved</p>
+              <div className="h-px bg-white/[0.06]" />
+
+              {/* 3. Selected Genres (Every genre explicitly in pills) */}
+              <div>
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-gold/90">
+                    Favorite Genres
+                  </p>
+                  <span className="text-[11px] font-medium text-zinc-500">
+                    Excludes Pure Horror &amp; Sci-Fi
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {allGenres.map((genre) => (
+                    <span
+                      key={genre}
+                      className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-zinc-200"
+                    >
+                      {genre}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="h-px bg-white/[0.06]" />
+
+              {/* 4. Selected Moods (Every mood explicitly in pills) */}
+              <div>
+                <div className="mb-2.5 flex items-center justify-between">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-gold/90">
+                    Curated Moods
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {allMoods.map((mood) => (
+                    <span
+                      key={mood}
+                      className="rounded-full border border-gold/20 bg-gold/[0.05] px-2.5 py-1 text-[11px] font-medium text-amber-100/90"
+                    >
+                      {mood}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="h-px bg-white/[0.06]" />
+
+              {/* 5. Watched & Loved Starred Chips */}
+              <div>
+                <div className="mb-2.5 flex items-center justify-between">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-gold/90">
+                    Watched &amp; Loved
+                  </p>
                   {lovedTitles.length > 0 && (
-                    <span className="text-[11px] font-medium text-zinc-400 tabular-nums">
+                    <span className="text-[11px] font-medium text-zinc-500 tabular-nums">
                       {lovedTitles.length} {lovedTitles.length === 1 ? 'title' : 'titles'}
                     </span>
                   )}
                 </div>
                 {lovedTitles.length > 0 ? (
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
                     {lovedTitles.map((rawTitle) => {
                       const baseKey = String(rawTitle).replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
                       const r = ratingsMap[baseKey];
                       return (
                         <span
                           key={rawTitle}
-                          className="inline-flex items-center gap-1 rounded-full border border-gold/25 bg-gold/[0.08] px-2.5 py-1 text-[11px] font-medium text-zinc-100"
+                          className="inline-flex items-center gap-1 rounded-full border border-gold/30 bg-gold/[0.09] px-3 py-1 text-[11px] font-medium text-zinc-100"
                         >
                           <Star className="h-3 w-3 shrink-0 fill-gold text-gold" />
                           <span>{rawTitle}</span>
@@ -913,15 +1017,17 @@ export function SettingsModal({
                     })}
                   </div>
                 ) : (
-                  <p className="mt-1.5 text-xs text-zinc-400">
+                  <p className="text-xs text-zinc-400">
                     None logged yet — tell Curator in Chat what you watched &amp; loved.
                   </p>
                 )}
               </div>
 
-              {/* Custom Taste Notes */}
+              <div className="h-px bg-white/[0.06]" />
+
+              {/* 6. Custom Taste Notes */}
               <div>
-                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                <label className="mb-2 block text-[11px] font-bold uppercase tracking-[0.14em] text-gold/90">
                   Custom Taste Notes
                 </label>
                 <textarea
@@ -929,27 +1035,27 @@ export function SettingsModal({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Add personal taste rules, favorite directors, or mood preferences..."
-                  className="w-full resize-none rounded-2xl border border-white/12 bg-obsidian/90 p-3.5 text-xs leading-relaxed text-white placeholder-zinc-500 transition focus:border-gold/55 focus:outline-none"
+                  className="w-full resize-none rounded-2xl border border-white/12 bg-white/[0.03] p-3.5 text-xs leading-relaxed text-white placeholder-zinc-500 transition focus:border-gold/55 focus:outline-none"
                 />
               </div>
+            </div>
 
-              {/* Balanced 2-Column Footer */}
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={onExportBackup}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/40 hover:text-gold"
-                >
-                  <Download className="h-3.5 w-3.5" /> Export JSON
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSaveNotes(notes)}
-                  className="btn-gold-luxury inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
-                >
-                  <Save className="h-3.5 w-3.5" /> Save Notes
-                </button>
-              </div>
+            {/* Pinned Balanced 2-Column Footer */}
+            <div className="relative z-10 grid grid-cols-2 gap-2.5 border-t border-white/[0.08] bg-[#080A10] px-5 py-3.5 sm:px-6">
+              <button
+                type="button"
+                onClick={onExportBackup}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/40 hover:text-gold"
+              >
+                <Download className="h-3.5 w-3.5" /> Export JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => onSaveNotes(notes)}
+                className="btn-gold-luxury inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
+              >
+                <Save className="h-3.5 w-3.5" /> Save Notes
+              </button>
             </div>
           </motion.div>
         </motion.div>

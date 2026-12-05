@@ -165,11 +165,13 @@ export function formatChatReplyHtml(rawText: string): string {
 
 export function ottBadgeClass(ott: string): string {
   const s = String(ott || '').toLowerCase();
-  if (s.includes('netflix')) return 'border-red-500/40 bg-red-500/15 text-red-300';
-  if (s.includes('prime')) return 'border-sky-400/40 bg-sky-500/15 text-sky-300';
-  if (s.includes('hotstar') || s.includes('jio')) return 'border-blue-400/40 bg-blue-500/15 text-blue-300';
-  if (s.includes('sony')) return 'border-violet-400/40 bg-violet-500/15 text-violet-300';
-  if (s.includes('zee')) return 'border-fuchsia-400/40 bg-fuchsia-500/15 text-fuchsia-300';
+  if (s.includes('netflix')) return 'border-red-500/45 bg-red-500/12 text-red-400';
+  if (s.includes('mx')) return 'border-cyan-400/45 bg-cyan-500/12 text-cyan-300';
+  if (s.includes('prime')) return 'border-sky-400/45 bg-sky-500/12 text-sky-300';
+  if (s.includes('hotstar') || s.includes('jio')) return 'border-blue-400/45 bg-blue-500/12 text-blue-300';
+  if (s.includes('sony')) return 'border-purple-400/45 bg-purple-500/12 text-purple-300';
+  if (s.includes('zee')) return 'border-fuchsia-400/45 bg-fuchsia-500/12 text-fuchsia-300';
+  if (s.includes('airtel') || s.includes('xstream')) return 'border-rose-500/45 bg-rose-500/12 text-rose-400';
   if (s.includes('apple')) return 'border-zinc-300/40 bg-white/10 text-zinc-100';
   return 'border-gold/40 bg-gold/15 text-gold';
 }
