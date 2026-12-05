@@ -383,7 +383,7 @@ export default function CuratorChat({
                           <p className="text-xs text-zinc-400">
                             {r.ott || 'Check OTT'} • {r.language || 'English'} {r.runtime ? `• ${r.runtime}` : ''}
                           </p>
-                          {r.summary && <p className="line-clamp-2 text-xs leading-relaxed text-zinc-300/90">{r.summary}</p>}
+                          {r.summary && <p className="text-xs leading-relaxed text-zinc-300/95">{r.summary}</p>}
                         </div>
                       </div>
                       <div className="flex shrink-0 flex-wrap gap-2">

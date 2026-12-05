@@ -1352,7 +1352,7 @@ export default function CineMateApp() {
                       {spotlight.title}{' '}
                       {spotlight.year && <span className="text-lg font-normal text-gold/90 sm:text-2xl">({spotlight.year})</span>}
                     </h2>
-                    <p className="mt-2 line-clamp-2 max-w-xl text-sm leading-relaxed text-zinc-200/95 sm:text-[15px]">
+                    <p className="mt-2 max-w-xl text-sm leading-relaxed text-zinc-200/95 sm:text-[15px]">
                       {spotlight.hook || ''}
                     </p>
 
@@ -2306,7 +2306,7 @@ export default function CineMateApp() {
                             </div>
 
                             {summary && (
-                              <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-300/90">
+                              <p className="mt-2 text-xs leading-relaxed text-zinc-300/95">
                                 {summary}
                               </p>
                             )}

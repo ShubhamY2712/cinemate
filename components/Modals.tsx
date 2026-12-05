@@ -711,7 +711,7 @@ export function PickForMeModal({
                     <p className="text-xs text-zinc-400">
                       {pick.ott} • {pick.runtime || 'TBA'}
                     </p>
-                    <p className="mt-1 line-clamp-2 text-xs text-zinc-300">{pick.hook || ''}</p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">{pick.hook || ''}</p>
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
