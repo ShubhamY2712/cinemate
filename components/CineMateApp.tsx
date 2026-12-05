@@ -1002,26 +1002,15 @@ export default function CineMateApp() {
               </div>
             </div>
 
-            {/* Synopsis (clean 3-line preview; full storyline in Detail Drawer) */}
-            {(item.hook || item.summary) && (() => {
-              const fullSyn = item.hook || item.summary || '';
-              return (
-                <div className="mt-3">
-                  <p className="line-clamp-3 text-sm leading-relaxed text-zinc-200/95">
-                    {fullSyn}
-                  </p>
-                  {fullSyn.length > 145 && (
-                    <button
-                      type="button"
-                      onClick={() => setDetailItem(item)}
-                      className="mt-1 text-xs font-semibold text-gold/90 transition hover:text-gold"
-                    >
-                      Read more →
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
+            {/* Synopsis (clean 3-line preview with natural ellipsis; tap to read full storyline in Detail Drawer) */}
+            {(item.hook || item.summary) && (
+              <p
+                onClick={() => setDetailItem(item)}
+                className="mt-3 line-clamp-3 cursor-pointer text-sm leading-relaxed text-zinc-200/95 transition hover:text-white"
+              >
+                {item.hook || item.summary || ''}
+              </p>
+            )}
 
             {/* Refined Genre & Mood Pills */}
             {(genresList.length > 0 || moodsList.length > 0) && (
