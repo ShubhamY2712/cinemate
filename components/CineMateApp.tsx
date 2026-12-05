@@ -301,7 +301,7 @@ export default function CineMateApp() {
         if (Array.isArray(res.watchlist)) setWatchlist(res.watchlist);
         if (Array.isArray(res.recommended)) setRecommended(res.recommended);
         if (Array.isArray(res.watchlist)) persistCache(res.watchlist, res.recommended || recommended);
-        showToast(section === 'future' ? `Parked ${rec.title} for later!` : `Added ${rec.title} to Watchlist!`);
+        showToast(section === 'future' ? `Added ${rec.title} to Cinelounge!` : `Added ${rec.title} to Watchlist!`);
       }
     });
   };
@@ -968,7 +968,7 @@ export default function CineMateApp() {
                   className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-surface/60 px-4 py-3 text-left text-sm font-semibold text-zinc-300 hover:border-gold/30"
                 >
                   <span>
-                    Parked for Later ({futurePool.length} titles • {futureMovies.length} Movies, {futureSeries.length} Series)
+                    Cinelounge ({futurePool.length} titles • {futureMovies.length} Movies, {futureSeries.length} Series)
                   </span>
                   <span className="text-xs text-gold">{showFuture ? 'Hide' : 'Show'}</span>
                 </button>
@@ -976,7 +976,7 @@ export default function CineMateApp() {
                   <div className="mt-4 space-y-6">
                     {!unlockedPin && (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold/25 bg-gold/5 px-4 py-2.5 text-xs text-zinc-300">
-                        <span>Enter your Edit PIN to unlock &ldquo;Move to Watchlist&rdquo; on parked titles.</span>
+                        <span>Enter your Edit PIN to unlock &ldquo;Move to Watchlist&rdquo; in Cinelounge.</span>
                         <button
                           type="button"
                           onClick={() => setPinModalOpen(true)}
@@ -997,7 +997,7 @@ export default function CineMateApp() {
                           futureMovies.map((item) => renderCard(item, true))
                         ) : (
                           <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
-                            No parked movies right now.
+                            No movies in Cinelounge right now.
                           </p>
                         )}
                       </div>
@@ -1013,7 +1013,7 @@ export default function CineMateApp() {
                           futureSeries.map((item) => renderCard(item, true))
                         ) : (
                           <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
-                            No parked web series right now.
+                            No web series in Cinelounge right now.
                           </p>
                         )}
                       </div>
@@ -1133,7 +1133,7 @@ export default function CineMateApp() {
                             onClick={() => handleApproveRec(item, 'future')}
                             className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2 text-xs font-semibold text-amber-200"
                           >
-                            <Clock className="h-3.5 w-3.5" /> Park
+                            <Clock className="h-3.5 w-3.5" /> Cinelounge
                           </button>
                           <button
                             type="button"
