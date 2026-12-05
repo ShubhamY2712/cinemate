@@ -584,10 +584,41 @@ export default function CineMateApp() {
     { id: 'chat', label: 'Chat', shortLabel: 'Chat', icon: MessageSquare }
   ];
 
+  const ambientHeroUrl =
+    activePage === 'recommended'
+      ? recommended[0]?.backdrop || recommended[0]?.poster || spotlight?.backdrop || spotlight?.poster || ''
+      : spotlight?.backdrop || spotlight?.poster || watchlist[0]?.poster || '';
+
   return (
     <>
+      {/* Option A: Apple TV+ Dynamic Cinema Backdrop Bleed + Fixed Multi-Orb Ambient Mesh */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <AnimatePresence mode="wait">
+          {ambientHeroUrl && (
+            <motion.div
+              key={ambientHeroUrl}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.28 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.9, ease: 'easeOut' }}
+              className="absolute inset-x-0 top-0 h-[62vh] overflow-hidden"
+            >
+              <img
+                referrerPolicy="no-referrer"
+                src={ambientHeroUrl}
+                alt=""
+                className="h-full w-full scale-110 object-cover object-center blur-[68px] saturate-[1.35]"
+              />
+              <div className="absolute inset-0 bg-gradient-to-b from-[#0B0D14]/30 via-[#0B0D14]/70 to-[#0B0D14]" />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="cinema-mesh absolute inset-0" />
+        <div className="cinema-vignette absolute inset-0" />
+      </div>
+
       {/* Sticky Luxury Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-obsidian/88 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0D14]/72 backdrop-blur-2xl">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-3 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gold/45 bg-gradient-to-br from-gold/20 to-transparent text-gold shadow-inner">
