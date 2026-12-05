@@ -647,6 +647,7 @@
         }
         if (Array.isArray(data.watchlist)) {
           state.watchlist = data.watchlist;
+          saveLocalState();
           renderAll();
         }
         if (Array.isArray(data.chatHistory) && data.chatHistory.length) {
@@ -944,7 +945,7 @@
 
               <div class="mt-3 flex flex-wrap gap-1.5">${genresList.map(g => `<span class="rounded-md border border-white/10 bg-obsidian px-2 py-0.5 text-[11px] text-zinc-300">${g}</span>`).join('')}</div>
               `}
-              ${renderPartsBlock(item, lockedFuture)}
+              ${item.status === 'Watched' ? '' : renderPartsBlock(item, lockedFuture)}
               ${noteHtml}${ratingHtml}${dropHtml}
 
               <div class="mt-auto flex flex-wrap gap-2 pt-4">
