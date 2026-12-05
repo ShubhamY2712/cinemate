@@ -133,7 +133,7 @@ export async function GET(req: NextRequest) {
             year: m.year,
             theatricalDate: m.releaseDate,
             expectedOtt: 'Netflix / Prime Video',
-            ottWindow: daysLeft <= 0 ? 'OTT Window Open' : `Expected ${estDate}`,
+            ottWindow: daysLeft <= 0 ? 'Streaming Now' : `Expected ${estDate}`,
             countdownLabel: daysLeft <= 0 ? 'Dropping Any Day' : `~${Math.max(1, Math.ceil(daysLeft / 7))} Weeks to OTT`,
             language: langMap[m.lang] || 'Hindi / English',
             genres: ['Theatrical Hit'],

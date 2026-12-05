@@ -51,6 +51,22 @@ import {
 
 type PageTab = 'watchlist' | 'recommended' | 'cinebell' | 'chat';
 
+function formatEditorialDate(iso?: string): { month: string; day: string; short: string; full: string } | null {
+  if (!iso) return null;
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(d.getTime())) return null;
+  const month = d.toLocaleDateString('en-US', { month: 'short' });
+  const day = String(d.getDate());
+  return {
+    month: month.toUpperCase(),
+    day,
+    short: `${month} ${day}`,
+    full: `${month} ${day}, ${d.getFullYear()}`
+  };
+}
+
 const STORAGE_KEY = 'cinemate_v3_cache';
 const PIN_SESSION_KEY = 'cinemate_pin_v3';
 
@@ -426,7 +442,97 @@ export default function CineMateApp() {
     });
   }, [recommended, watchlist]);
 
-  const totalBellCount = staleBellItems.length + releaseAlerts.length + seasonAlerts.length;
+  const cinebellBuckets = useMemo(() => {
+    type BellEntry = {
+      id: string;
+      item: WatchlistItem | RecommendedItem;
+      isWatchlist: boolean;
+      isTheatre: boolean;
+      source: 'Watchlist' | 'Cinepicks';
+      releaseDate: string;
+      diffDays: number | null;
+      countdownLabel: string;
+      isLive: boolean;
+      summary: string;
+    };
+
+    const live: BellEntry[] = [];
+    const upcoming: BellEntry[] = [];
+    const seen = new Set<string>();
+
+    const pushEntry = (entry: BellEntry) => {
+      const k = String(entry.item.title || '').toLowerCase().trim();
+      if (!k || seen.has(k)) return;
+      seen.add(k);
+      if (entry.isLive) live.push(entry);
+      else upcoming.push(entry);
+    };
+
+    // 1. Theatre -> India OTT items
+    for (const { item: t, source } of theatreCountdownItems) {
+      const diffDays = t.releaseDate
+        ? Math.ceil((new Date(t.releaseDate).getTime() - Date.now()) / 86400000)
+        : null;
+      const isLive = diffDays !== null && diffDays <= 0;
+      const countdownLabel = isLive
+        ? 'Streaming Now'
+        : diffDays === null
+        ? 'Theatre → OTT'
+        : diffDays === 1
+        ? 'Tomorrow'
+        : diffDays <= 14
+        ? `In ${diffDays}d`
+        : `~${Math.ceil(diffDays / 7)} Weeks`;
+      pushEntry({
+        id: t.id,
+        item: t,
+        isWatchlist: source !== 'Recommended',
+        isTheatre: true,
+        source: source === 'Recommended' ? 'Cinepicks' : 'Watchlist',
+        releaseDate: t.releaseDate || '',
+        diffDays,
+        countdownLabel,
+        isLive,
+        summary: String((t as any).summary || (t as any).hook || '')
+      });
+    }
+
+    // 2. Upcoming & New Releases from Watchlist
+    for (const { item, info } of releaseAlerts) {
+      const diffDays = item.releaseDate
+        ? Math.ceil((new Date(item.releaseDate).getTime() - Date.now()) / 86400000)
+        : null;
+      const isLive = info?.badge === 'Streaming Now' || (diffDays !== null && diffDays <= 0);
+      const countdownLabel = isLive
+        ? 'Streaming Now'
+        : diffDays === null
+        ? info?.badge || 'Upcoming'
+        : diffDays === 1
+        ? 'Tomorrow'
+        : `In ${diffDays}d`;
+      pushEntry({
+        id: item.id,
+        item,
+        isWatchlist: true,
+        isTheatre: false,
+        source: 'Watchlist',
+        releaseDate: item.releaseDate || '',
+        diffDays,
+        countdownLabel,
+        isLive,
+        summary: String((item as any).hook || (item as any).summary || '')
+      });
+    }
+
+    // Sort upcoming soonest first
+    upcoming.sort((a, b) => (a.diffDays ?? 999) - (b.diffDays ?? 999));
+    // Sort live most recent first
+    live.sort((a, b) => (b.diffDays ?? -999) - (a.diffDays ?? -999));
+
+    return { live, upcoming };
+  }, [theatreCountdownItems, releaseAlerts]);
+
+  const totalBellCount = staleBellItems.length + cinebellBuckets.live.length + cinebellBuckets.upcoming.length + seasonAlerts.length;
 
   // Dynamic filter dropdown options
   const ottOptions = useMemo(() => {
@@ -1719,14 +1825,31 @@ export default function CineMateApp() {
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             aria-label="Cinebell Alerts"
-            className="space-y-6"
+            className="space-y-7"
           >
-            <div className="glass-card relative z-20 flex items-center justify-between gap-3 rounded-2xl p-4 sm:p-5">
-              <div>
-                <h2 className="font-display text-xl font-bold text-white">Cinebell Radar</h2>
-                <p className="text-xs text-zinc-400">
-                  Upcoming OTT releases, Returning-Season alerts for your Watched Vault shows, and 60-day Watchlist nudges.
-                </p>
+            {/* Minimal Luxury Cinebell Header + Live Status Strip */}
+            <div className="glass-card relative z-20 flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4">
+              <div className="min-w-0">
+                <h2 className="font-display text-xl font-bold tracking-tight text-white">Cinebell</h2>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300 tabular-nums">
+                    <span className="live-pulse h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    {cinebellBuckets.live.length} Streaming Now
+                  </span>
+                  <span className="text-zinc-600">•</span>
+                  <span className="inline-flex items-center gap-1.5 font-medium text-gold tabular-nums">
+                    <span className="h-1.5 w-1.5 rounded-full bg-gold/80" />
+                    {cinebellBuckets.upcoming.length} Upcoming
+                  </span>
+                  {seasonAlerts.length > 0 && (
+                    <>
+                      <span className="text-zinc-600">•</span>
+                      <span className="font-medium text-amber-200 tabular-nums">
+                        {seasonAlerts.length} Returning
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
               <div className="relative shrink-0">
                 <button
@@ -1785,195 +1908,348 @@ export default function CineMateApp() {
               </div>
             </div>
 
-            {/* Returning-Season Radar (Audit Fix #2!) */}
+            {/* Returning-Season Radar */}
             {seasonAlerts.length > 0 && (
               <div className="space-y-3">
-                <h3 className="flex items-center gap-2 font-display text-base font-bold text-gold">
-                  <Tv className="h-4 w-4" /> Returning-Season Radar
-                </h3>
-                {seasonAlerts.map((item) => (
-                  <div
-                    key={item.id}
-                    className="glass-card flex items-center justify-between gap-4 rounded-2xl border border-gold/30 p-4"
-                  >
-                    <div className="flex items-center gap-3.5">
-                      <img
-                        referrerPolicy="no-referrer"
-                        src={item.poster || FALLBACK_POSTER}
-                        alt={item.title}
-                        className="h-16 w-12 rounded-lg object-cover"
-                      />
-                      <div>
-                        <p className="font-bold text-white">{item.title}</p>
-                        <p className="text-xs text-gold">{item.nextSeasonAlert}</p>
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <h3 className="flex items-center gap-2 font-display text-base font-bold tracking-wide text-gold">
+                    <Tv className="h-4 w-4" /> Returning Seasons
+                  </h3>
+                  <span className="text-xs font-medium text-zinc-400 tabular-nums">{seasonAlerts.length} alerts</span>
+                </div>
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                  {seasonAlerts.map((item, idx) => (
+                    <motion.div
+                      key={item.id}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.2) }}
+                      onClick={() => setDetailItem(item)}
+                      className="glass-card group relative cursor-pointer overflow-hidden rounded-2xl border border-gold/30 p-3.5 transition hover:border-gold/55"
+                    >
+                      <div className="flex items-center justify-between gap-3.5">
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <div className="poster-sheen relative aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-obsidian">
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={item.poster || FALLBACK_POSTER}
+                              onError={(e) => {
+                                e.currentTarget.src = FALLBACK_POSTER;
+                              }}
+                              alt={item.title}
+                              className="h-full w-full object-cover object-top"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="line-clamp-1 font-display text-base font-bold text-white group-hover:text-gold transition">
+                              {item.title}
+                            </p>
+                            <p className="mt-0.5 text-xs font-medium text-gold">{item.nextSeasonAlert}</p>
+                          </div>
+                        </div>
+                        {item.url && (
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="btn-gold-luxury inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                          >
+                            Watch <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
                       </div>
-                    </div>
-                    {item.url && (
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian"
-                      >
-                        Open OTT <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                    )}
-                  </div>
-                ))}
+                    </motion.div>
+                  ))}
+                </div>
               </div>
             )}
 
-            {/* Theatrical -> India OTT Premiere Countdown (Strictly from Recommended & Chat/Watchlist) */}
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="flex items-center gap-2 font-display text-base font-bold text-gold">
-                  <Clapperboard className="h-4 w-4" /> Theatre → India OTT Countdown ({theatreCountdownItems.length})
-                </h3>
+            {/* TIER 1: SPOTLIGHT "STREAMING NOW" PREMIERE CARDS */}
+            {cinebellBuckets.live.length > 0 && (
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <h3 className="flex items-center gap-2 font-display text-base font-bold tracking-wide text-emerald-300">
+                    <span className="live-pulse h-2 w-2 rounded-full bg-emerald-400" />
+                    Streaming Now
+                  </h3>
+                  <span className="text-xs font-medium text-zinc-400 tabular-nums">
+                    {cinebellBuckets.live.length} {cinebellBuckets.live.length === 1 ? 'title' : 'titles'}
+                  </span>
+                </div>
 
-              </div>
-              {theatreCountdownItems.length > 0 ? (
-                <div className="grid grid-cols-1 gap-3.5">
-                  {theatreCountdownItems.map(({ item: t, source }) => {
-                    const diffDays = t.releaseDate
-                      ? Math.ceil((new Date(t.releaseDate).getTime() - Date.now()) / 86400000)
-                      : null;
-                    const countdownLabel =
-                      diffDays === null
-                        ? 'Theatre → OTT'
-                        : diffDays <= 0
-                        ? 'OTT Window Open'
-                        : diffDays <= 7
-                        ? `In ${diffDays}d`
-                        : `~${Math.ceil(diffDays / 7)} Weeks to OTT`;
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  {cinebellBuckets.live.map((entry, idx) => {
+                    const { item, isWatchlist, releaseDate, summary } = entry;
+                    const ed = formatEditorialDate(releaseDate);
+                    const ottUrl = (item as WatchlistItem).url;
                     return (
-                      <div key={t.id} className="glass-card overflow-hidden rounded-2xl p-4">
-                        <div className="flex items-start gap-3.5">
-                          <img
-                            referrerPolicy="no-referrer"
-                            src={t.poster || FALLBACK_POSTER}
-                            onError={(e) => {
-                              e.currentTarget.src = FALLBACK_POSTER;
-                            }}
-                            alt={t.title}
-                            className="aspect-[2/3] w-20 shrink-0 rounded-xl border border-white/10 object-cover sm:w-24"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <h4 className="font-display text-base font-bold text-white">
-                                {t.title} {t.year && <span className="text-xs font-normal text-gold">({t.year})</span>}
-                              </h4>
-                              <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
-                                {countdownLabel}
+                      <motion.article
+                        key={entry.id}
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.28, delay: Math.min(idx * 0.05, 0.25), ease: [0.22, 1, 0.36, 1] }}
+                        onClick={() => {
+                          if (isWatchlist) setDetailItem(item as WatchlistItem);
+                          else setActivePage('recommended');
+                        }}
+                        className="glass-card group relative cursor-pointer overflow-hidden rounded-2xl border border-emerald-400/25 transition duration-300 hover:border-emerald-400/50 hover:shadow-[0_18px_48px_rgba(16,185,129,0.12)]"
+                      >
+                        {/* Atmospheric Blurred Poster Wash */}
+                        {(item.backdrop || item.poster) && (
+                          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.16]">
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={item.backdrop || item.poster}
+                              alt=""
+                              className="h-full w-full scale-110 object-cover blur-2xl saturate-150"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-r from-[#0B0D14] via-[#0B0D14]/82 to-[#0B0D14]/65" />
+                          </div>
+                        )}
+
+                        <div className="relative z-10 flex items-stretch gap-3.5 p-3.5 sm:gap-4 sm:p-4">
+                          <div className="poster-sheen relative aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-obsidian shadow-xl sm:w-28">
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={item.poster || FALLBACK_POSTER}
+                              onError={(e) => {
+                                e.currentTarget.src = FALLBACK_POSTER;
+                              }}
+                              alt={item.title}
+                              className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.04]"
+                            />
+                          </div>
+
+                          <div className="flex min-w-0 flex-1 flex-col">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="live-pulse inline-flex items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                                Streaming Now
                               </span>
-                            </div>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(t.ott)}`}>
-                                {t.ott || 'Expected OTT'}
-                              </span>
-                              <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[10px] font-semibold text-zinc-300">
-                                {source}
-                              </span>
-                              {t.releaseDate && (
-                                <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300 tabular-nums">
-                                  {t.releaseDate}
+                              {ed && (
+                                <span className="text-[11px] font-medium text-zinc-400">
+                                  Dropped {ed.short}
                                 </span>
                               )}
                             </div>
-                            <p className="mt-2 text-xs leading-relaxed text-zinc-300">{(t as any).summary || (t as any).hook || ''}</p>
-                            {source === 'Recommended' && (
-                              <div className="mt-3">
+
+                            <h4 className="mt-2 line-clamp-2 font-display text-base font-bold leading-snug text-white transition group-hover:text-gold sm:text-lg">
+                              {item.title}{' '}
+                              {item.year && (
+                                <span className="font-sans text-xs font-semibold text-gold/90 tabular-nums">({item.year})</span>
+                              )}
+                            </h4>
+
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(item.ott)}`}>
+                                {item.ott || 'OTT'}
+                              </span>
+                              {entry.isTheatre && (
+                                <span className="rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold/90">
+                                  Theatre → OTT
+                                </span>
+                              )}
+                            </div>
+
+                            {summary && (
+                              <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-300/90">
+                                {summary}
+                              </p>
+                            )}
+
+                            <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
+                              {ottUrl ? (
+                                <a
+                                  href={ottUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="btn-gold-luxury inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                                >
+                                  <Play className="h-3.5 w-3.5 fill-current" /> Watch Now
+                                </a>
+                              ) : !isWatchlist ? (
                                 <button
                                   type="button"
-                                  onClick={() => setActivePage('recommended')}
-                                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-bold text-gold hover:bg-gold/20"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActivePage('recommended');
+                                  }}
+                                  className="btn-gold-luxury inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
                                 >
-                                  Review in Recommended
+                                  Review in Cinepicks <ArrowUpRight className="h-3.5 w-3.5" />
                                 </button>
-                              </div>
-                            )}
+                              ) : null}
+                              {isWatchlist && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDetailItem(item as WatchlistItem);
+                                  }}
+                                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-gold/40 hover:text-gold"
+                                >
+                                  Details <ArrowUpRight className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      </motion.article>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* TIER 2: EDITORIAL PREMIERE CALENDAR GRID (UPCOMING) */}
+            <div className="space-y-3.5">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <h3 className="flex items-center gap-2 font-display text-base font-bold tracking-wide text-gold">
+                  <Calendar className="h-4 w-4" /> Premiere Calendar
+                </h3>
+                <span className="text-xs font-medium text-zinc-400 tabular-nums">
+                  {cinebellBuckets.upcoming.length} upcoming
+                </span>
+              </div>
+
+              {cinebellBuckets.upcoming.length > 0 ? (
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                  {cinebellBuckets.upcoming.map((entry, idx) => {
+                    const { item, isWatchlist, releaseDate, diffDays, countdownLabel, isTheatre } = entry;
+                    const ed = formatEditorialDate(releaseDate);
+                    const progressPct =
+                      diffDays !== null && diffDays > 0
+                        ? Math.max(10, Math.min(95, Math.round(((30 - Math.min(diffDays, 30)) / 30) * 100)))
+                        : 20;
+
+                    return (
+                      <motion.article
+                        key={entry.id}
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.26, delay: Math.min(idx * 0.045, 0.24), ease: [0.22, 1, 0.36, 1] }}
+                        onClick={() => {
+                          if (isWatchlist) setDetailItem(item as WatchlistItem);
+                          else setActivePage('recommended');
+                        }}
+                        className="glass-card group relative cursor-pointer overflow-hidden rounded-2xl border border-white/10 transition duration-300 hover:border-gold/45 hover:shadow-[0_14px_38px_rgba(212,175,55,0.1)]"
+                      >
+                        <div className="flex items-stretch gap-3.5 p-3.5 sm:p-4">
+                          {/* Framed 2:3 Poster */}
+                          <div className="poster-sheen relative aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-obsidian shadow-lg sm:w-24">
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={item.poster || FALLBACK_POSTER}
+                              onError={(e) => {
+                                e.currentTarget.src = FALLBACK_POSTER;
+                              }}
+                              alt={item.title}
+                              className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.04]"
+                            />
+                          </div>
+
+                          {/* Editorial Premiere Details */}
+                          <div className="flex min-w-0 flex-1 flex-col">
+                            {/* Top Row: Calendar Date Block + Countdown Pill */}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="inline-flex items-center gap-2">
+                                {ed ? (
+                                  <span className="inline-flex items-baseline gap-1 rounded-lg border border-gold/30 bg-gold/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-gold tabular-nums">
+                                    <span>{ed.month}</span>
+                                    <span className="text-xs text-white">{ed.day}</span>
+                                  </span>
+                                ) : (
+                                  <span className="rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] font-semibold text-zinc-300">
+                                    TBA
+                                  </span>
+                                )}
+                                <span className="rounded-full border border-amber-400/35 bg-amber-400/12 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 tabular-nums">
+                                  {countdownLabel}
+                                </span>
+                              </div>
+                              <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-gold" />
+                            </div>
+
+                            {/* Full Non-Truncated Title */}
+                            <h4 className="mt-2 line-clamp-2 font-display text-[15px] font-bold leading-snug text-white transition group-hover:text-gold sm:text-base">
+                              {item.title}{' '}
+                              {item.year && (
+                                <span className="font-sans text-xs font-semibold text-gold/85 tabular-nums">({item.year})</span>
+                              )}
+                            </h4>
+
+                            {/* OTT Pill + Optional Theatre Tag */}
+                            <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2.5">
+                              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(item.ott)}`}>
+                                {item.ott || 'Expected OTT'}
+                              </span>
+                              {isTheatre && (
+                                <span className="rounded-full border border-white/12 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-zinc-300">
+                                  Theatre → OTT
+                                </span>
+                              )}
+                              {ed && (
+                                <span className="ml-auto hidden text-[11px] text-zinc-400 sm:inline">
+                                  {ed.full}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Subtle Countdown Progress Hairline */}
+                        <div className="h-[2px] w-full bg-white/[0.04]">
+                          <div
+                            className="h-full bg-gradient-to-r from-gold/30 via-gold/75 to-amber-300 transition-all duration-500"
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
+                      </motion.article>
                     );
                   })}
                 </div>
               ) : (
-                <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-sm text-zinc-400">
-                  No Theatre → OTT titles tracked yet. Theatrical hits suggested in Recommended or Chat ✨ will appear here automatically.
-                </p>
-              )}
-            </div>
-
-            {/* Release Alerts */}
-            <div className="space-y-3">
-              <h3 className="flex items-center gap-2 font-display text-base font-bold text-gold">
-                <Calendar className="h-4 w-4" /> Upcoming &amp; New Releases ({releaseAlerts.length})
-              </h3>
-              {releaseAlerts.length ? (
-                releaseAlerts.map(({ item, info }) => (
-                  <div
-                    key={item.id}
-                    className={`glass-card flex items-center justify-between gap-4 rounded-2xl border-l-2 p-3.5 sm:p-4 ${
-                      info?.badge === 'Streaming Now' ? 'border-l-emerald-400' : 'border-l-gold/70'
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-3.5">
-                      <img
-                        referrerPolicy="no-referrer"
-                        src={item.poster || FALLBACK_POSTER}
-                        onError={(e) => {
-                          e.currentTarget.src = FALLBACK_POSTER;
-                        }}
-                        alt={item.title}
-                        className="aspect-[2/3] w-12 shrink-0 rounded-lg border border-white/10 object-cover object-top"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate font-bold text-white">
-                          {item.title} <span className="text-xs font-semibold text-gold tabular-nums">({item.year})</span>
-                        </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${ottBadgeClass(item.ott)}`}>
-                            {item.ott}
-                          </span>
-                          {item.releaseDate && (
-                            <span className="text-[11px] text-zinc-400 tabular-nums">{item.releaseDate}</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    {info && (
-                      <span className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold ${info.tone} ${info.badge === 'Streaming Now' ? 'live-pulse' : ''}`}>{info.badge}</span>
-                    )}
-                  </div>
-                ))
-              ) : (
-                <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-sm text-zinc-400">
-                  No upcoming release alerts right now.
-                </p>
+                <div className="glass-card rounded-2xl p-6 text-center text-sm text-zinc-400">
+                  No upcoming premieres scheduled right now.
+                </div>
               )}
             </div>
 
             {/* 60-Day Stale Nudges */}
             {staleBellItems.length > 0 && (
               <div className="space-y-3">
-                <h3 className="font-display text-base font-bold text-amber-300">
-                  60-Day Watchlist Nudges ({staleBellItems.length})
-                </h3>
-                {staleBellItems.map((item) => (
-                  <div key={item.id} className="glass-card flex items-center justify-between gap-3 rounded-2xl p-4">
-                    <div>
-                      <p className="font-bold text-white">{item.title}</p>
-                      <p className="text-xs text-zinc-400">Waiting in your queue for 60+ days ({item.ott})</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setWatchedModalItem(item)}
-                      className="rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300"
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <h3 className="flex items-center gap-2 font-display text-base font-bold tracking-wide text-amber-300">
+                    <Clock className="h-4 w-4" /> Waiting in Queue (60+ Days)
+                  </h3>
+                  <span className="text-xs font-medium text-zinc-400 tabular-nums">{staleBellItems.length}</span>
+                </div>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {staleBellItems.map((item) => (
+                    <div
+                      key={item.id}
+                      onClick={() => setDetailItem(item)}
+                      className="glass-card flex cursor-pointer items-center justify-between gap-3 rounded-2xl p-3.5 transition hover:border-amber-400/40"
                     >
-                      Mark Watched
-                    </button>
-                  </div>
-                ))}
+                      <div className="min-w-0">
+                        <p className="truncate font-display text-sm font-bold text-white">{item.title}</p>
+                        <p className="mt-0.5 text-xs text-zinc-400">In your queue 60+ days • {item.ott}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setWatchedModalItem(item);
+                        }}
+                        className="shrink-0 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
+                      >
+                        Mark Watched
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </motion.section>
