@@ -1965,15 +1965,17 @@ export default function CineMateApp() {
                 {recommended.map((item, idx) => {
                   const metaParts = [
                     item.type === 'series' ? 'Web Series' : 'Movie',
-                    item.runtime || '',
-                    item.language || 'English'
+                    item.runtime || ''
                   ].filter(Boolean);
-                  const moodList = Array.isArray(item.mood) && item.mood.length
-                    ? item.mood
-                    : item.setting
-                    ? String(item.setting).split('/').map((s) => s.trim()).filter(Boolean)
-                    : [];
-                  const subtleChips = [...(item.genres || []).slice(0, 3), ...moodList.slice(0, 1)].slice(0, 4);
+                  const languageLabel = item.language || 'English';
+                  const genresList = (item.genres || []).filter((g) => g && g !== 'Watched & Loved').slice(0, 3);
+                  const moodsList = (
+                    Array.isArray(item.mood) && item.mood.length
+                      ? item.mood
+                      : item.setting
+                      ? String(item.setting).split('/').map((s) => s.trim()).filter(Boolean)
+                      : []
+                  ).slice(0, 2);
 
                   return (
                     <motion.article
@@ -2022,10 +2024,15 @@ export default function CineMateApp() {
                                 <span className="font-sans text-xs font-semibold text-gold/90 tabular-nums">({item.year})</span>
                               )}
                             </h3>
-                            <div className="mt-2">
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
                               <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(item.ott)}`}>
                                 {item.ott} • {item.ottTag || 'Included'}
                               </span>
+                              {languageLabel && (
+                                <span className="inline-flex items-center rounded-full border border-white/20 bg-white/[0.07] px-2.5 py-0.5 text-[11px] font-medium text-zinc-100">
+                                  {languageLabel}
+                                </span>
+                              )}
                             </div>
                             <p className="mt-2 text-xs leading-relaxed text-zinc-400">
                               {metaParts.join(' • ')}
@@ -2052,20 +2059,33 @@ export default function CineMateApp() {
                               <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottBadgeClass(item.ott)}`}>
                                 {item.ott} • {item.ottTag || 'Included'}
                               </span>
+                              {languageLabel && (
+                                <span className="inline-flex items-center rounded-full border border-white/20 bg-white/[0.07] px-2.5 py-0.5 text-[11px] font-medium text-zinc-100">
+                                  {languageLabel}
+                                </span>
+                              )}
                             </div>
                           </div>
 
                           <p className="text-sm leading-relaxed text-zinc-200/95 sm:mt-3">{item.summary}</p>
 
-                          {/* Subtle Monochrome Editorial Chips (max 4) */}
-                          {subtleChips.length > 0 && (
+                          {/* Genres (Champagne Gold) & Moods/Tones (Deep British Racing Emerald & Sage) */}
+                          {(genresList.length > 0 || moodsList.length > 0) && (
                             <div className="mt-3 flex flex-wrap gap-1.5">
-                              {subtleChips.map((chip) => (
+                              {genresList.map((g) => (
                                 <span
-                                  key={chip}
-                                  className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300"
+                                  key={g}
+                                  className="rounded-full border border-gold/30 bg-gold/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-[#ebd594]"
                                 >
-                                  {chip}
+                                  {g}
+                                </span>
+                              ))}
+                              {moodsList.map((mood) => (
+                                <span
+                                  key={mood}
+                                  className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-2.5 py-0.5 text-[11px] font-medium text-[#a7e3cb]"
+                                >
+                                  {mood}
                                 </span>
                               ))}
                             </div>
