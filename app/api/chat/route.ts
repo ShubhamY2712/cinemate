@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
       'NEVER include disclaimers like "Because I do not have live access", "unverified", or "Where the gaps are" sections. Be direct, helpful, and concise using the verified TMDB India data provided below plus your knowledge.',
       'For every recommended or identified movie/series, present structured CineMate details in clean markdown:',
       '- **Title (Year)** — Movie or Web Series',
-      '- **Plot Summary:** 2-sentence spoiler-free hook',
+      '- **Storyline & Setup:** Rich, engaging spoiler-free plot & storyboard (3-5 sentences or more when helpful: introduce the world/setting, main characters, central conflict, emotional stakes, and overall tone/vibe so the reader truly gets what the title is about—never restrict to 2 lines)',
       '- **Genres & Mood:** matching tags',
       '- **Language & Audio:** e.g. English, Hindi, or South Indian (Hindi Dubbed)',
       '- **Where to Watch (India):** OTT platform + Included/Rent',
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
       '',
       'TRAILING JSON BLOCK (include at the VERY END whenever presenting, recommending, or demoing ANY movie/series card OR updating profile, else omit):',
       '```json',
-      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"2-sentence spoiler-free plot","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false}],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
+      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"Rich 3-5 sentence spoiler-free storyline & setup (world, characters, conflict, stakes, tone)","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false}],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
       '```'
     ].join('\n');
 

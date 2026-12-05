@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
       const item = state.watchlist.find((x: any) => String(x.id) === String(body.id));
       if (!item) return NextResponse.json({ ok: false, error: 'Title not found in Watchlist' }, { status: 404 });
       if (body.status !== undefined) item.status = body.status;
+      if (body.section === 'active' || body.section === 'future') item.section = body.section;
       if (body.progressNote !== undefined) item.progressNote = body.progressNote;
       if (body.dropReason !== undefined) item.dropReason = body.dropReason;
       if (body.parts !== undefined) item.parts = body.parts;

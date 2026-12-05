@@ -20,7 +20,8 @@ import {
   ExternalLink,
   Calendar,
   Star,
-  Tv
+  Tv,
+  ArrowUpRight
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
@@ -163,6 +164,8 @@ export default function CineMateApp() {
   );
   const watchedVaultPool = useMemo(() => watchlist.filter((x) => x.status === 'Watched'), [watchlist]);
   const futurePool = useMemo(() => watchlist.filter((x) => x.section === 'future'), [watchlist]);
+  const futureMovies = useMemo(() => futurePool.filter((x) => x.type !== 'series'), [futurePool]);
+  const futureSeries = useMemo(() => futurePool.filter((x) => x.type === 'series'), [futurePool]);
   const staleBellItems = useMemo(() => watchlist.filter(isStaleForBell), [watchlist]);
   const releaseAlerts = useMemo(() => {
     const wl = watchlist.map((item) => ({ item, source: 'watchlist' as const, info: getReleaseAlertInfo(item, 'watchlist') }));
@@ -303,6 +306,17 @@ export default function CineMateApp() {
     });
   };
 
+  const handleMoveToWatchlist = async (item: WatchlistItem) => {
+    if (!unlockedPin) return;
+    const next = watchlist.map((x) =>
+      x.id === item.id ? { ...x, section: 'active' as const, addedAt: new Date().toISOString() } : x
+    );
+    setWatchlist(next);
+    persistCache(next, recommended);
+    await apiPost({ action: 'updateStatus', id: item.id, section: 'active', addedAt: new Date().toISOString() }, unlockedPin);
+    showToast(`Moved ${item.title} to Watchlist!`);
+  };
+
   const handleDismissRec = (rec: RecommendedItem) => {
     requireUnlock(async (pin) => {
       const res = await apiPost({ action: 'dismiss', id: rec.id, item: rec, reason: 'Not Approved' }, pin);
@@ -383,8 +397,9 @@ export default function CineMateApp() {
     });
   };
 
-  const renderCard = (item: WatchlistItem, lockedFuture = false) => {
+  const renderCard = (item: WatchlistItem, isParked = false) => {
     const isWatched = item.status === 'Watched';
+    const lockedParked = isParked && !unlockedPin;
     const ottCls = ottBadgeClass(item.ott);
     const formatLabel = item.type === 'series' ? 'Web Series' : 'Movie';
     const genresList = (item.genres || []).slice(0, 4);
@@ -396,7 +411,7 @@ export default function CineMateApp() {
     return (
       <article
         key={item.id}
-        className={`glass-card overflow-hidden rounded-2xl ${lockedFuture ? 'pointer-events-none select-none opacity-50 grayscale' : ''}`}
+        className={`glass-card overflow-hidden rounded-2xl ${lockedParked ? 'opacity-65 saturate-50' : ''}`}
       >
         <div className="flex flex-row items-stretch">
           <button
@@ -555,6 +570,15 @@ export default function CineMateApp() {
                     Watched Half
                   </button>
                 </>
+              )}
+              {isParked && unlockedPin && (
+                <button
+                  type="button"
+                  onClick={() => handleMoveToWatchlist(item)}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-gold px-3.5 py-2 text-xs font-bold text-obsidian hover:bg-goldHover"
+                >
+                  <ArrowUpRight className="h-3.5 w-3.5" /> Move to Watchlist
+                </button>
               )}
               {isWatched && Number(item.rating) >= 4 && (
                 <button
@@ -943,10 +967,59 @@ export default function CineMateApp() {
                   onClick={() => setShowFuture((v) => !v)}
                   className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-surface/60 px-4 py-3 text-left text-sm font-semibold text-zinc-300 hover:border-gold/30"
                 >
-                  <span>Parked for Later ({futurePool.length} titles)</span>
+                  <span>
+                    Parked for Later ({futurePool.length} titles • {futureMovies.length} Movies, {futureSeries.length} Series)
+                  </span>
                   <span className="text-xs text-gold">{showFuture ? 'Hide' : 'Show'}</span>
                 </button>
-                {showFuture && <div className="mt-4 grid grid-cols-1 gap-4">{futurePool.map((item) => renderCard(item, true))}</div>}
+                {showFuture && (
+                  <div className="mt-4 space-y-6">
+                    {!unlockedPin && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold/25 bg-gold/5 px-4 py-2.5 text-xs text-zinc-300">
+                        <span>Enter your Edit PIN to unlock &ldquo;Move to Watchlist&rdquo; on parked titles.</span>
+                        <button
+                          type="button"
+                          onClick={() => setPinModalOpen(true)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/15 px-3 py-1.5 font-semibold text-gold hover:bg-gold/25"
+                        >
+                          <Lock className="h-3.5 w-3.5" /> Unlock with PIN
+                        </button>
+                      </div>
+                    )}
+
+                    <div>
+                      <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
+                        <h3 className="font-display text-lg font-bold tracking-wide text-gold">Movies</h3>
+                        <span className="text-xs font-medium text-zinc-400 tabular-nums">{futureMovies.length} titles</span>
+                      </div>
+                      <div className="grid grid-cols-1 gap-4">
+                        {futureMovies.length ? (
+                          futureMovies.map((item) => renderCard(item, true))
+                        ) : (
+                          <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
+                            No parked movies right now.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
+                        <h3 className="font-display text-lg font-bold tracking-wide text-gold">Web Series</h3>
+                        <span className="text-xs font-medium text-zinc-400 tabular-nums">{futureSeries.length} titles</span>
+                      </div>
+                      <div className="grid grid-cols-1 gap-4">
+                        {futureSeries.length ? (
+                          futureSeries.map((item) => renderCard(item, true))
+                        ) : (
+                          <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
+                            No parked web series right now.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -995,13 +1068,53 @@ export default function CineMateApp() {
                       <div className="flex min-w-0 flex-1 flex-col p-3.5 sm:p-5">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <h3 className="text-base font-bold text-white sm:text-lg">
-                            {item.title} <span className="text-sm font-semibold text-gold">({item.year})</span>
+                            {item.title}{' '}
+                            {item.year && <span className="text-sm font-semibold text-gold tabular-nums">({item.year})</span>}
                           </h3>
+                          <span className="rounded-full border border-gold/35 bg-gold/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold">
+                            {item.type === 'series' ? 'Web Series' : 'Movie'}
+                          </span>
+                        </div>
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
                           <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottBadgeClass(item.ott)}`}>
                             {item.ott} • {item.ottTag || 'Included'}
                           </span>
+                          {item.runtime && (
+                            <span className="rounded-md border border-violet-400/30 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-200 tabular-nums">
+                              {item.runtime}
+                            </span>
+                          )}
+                          <span className="rounded-md border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-200">
+                            {item.language || 'English'}
+                          </span>
                         </div>
-                        <p className="mt-2 text-sm leading-relaxed text-zinc-200">{item.summary}</p>
+                        <p className="mt-2.5 text-sm leading-relaxed text-zinc-200">{item.summary}</p>
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {(item.genres || []).slice(0, 4).map((g) => (
+                            <span
+                              key={g}
+                              className="rounded-md border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[11px] font-medium text-amber-200"
+                            >
+                              {g}
+                            </span>
+                          ))}
+                          {(Array.isArray(item.mood) && item.mood.length
+                            ? item.mood
+                            : item.setting
+                            ? String(item.setting).split('/').map((s) => s.trim())
+                            : []
+                          )
+                            .filter(Boolean)
+                            .slice(0, 3)
+                            .map((m) => (
+                              <span
+                                key={m}
+                                className="rounded-md border border-white/10 bg-obsidian/80 px-2 py-0.5 text-[11px] text-zinc-300"
+                              >
+                                {m}
+                              </span>
+                            ))}
+                        </div>
                         {item.finalBossReason && (
                           <div className="mt-3 rounded-xl border border-gold/30 bg-gold/10 p-3 text-xs leading-relaxed text-zinc-100">
                             <span className="font-bold text-gold">CineMate Verdict:</span> {item.finalBossReason}
