@@ -1,4 +1,4 @@
-import { getRedis, loadState, saveState, buildProfilePrompt, callGemini, fetchTmdbIndiaInfo } from './_lib/curator.js';
+import { getRedis, loadState, saveState, buildProfilePrompt, callGemini, fetchTmdbIndiaInfo, fetchTmdbIndiaLiveCatalog } from './_lib/curator.js';
 
 export async function runDiscoveryTask(redis) {
   const state = await loadState(redis);
@@ -6,10 +6,17 @@ export async function runDiscoveryTask(redis) {
     [...state.watchlist, ...state.recommended, ...state.dismissed].map(x => String(x.title || '').toLowerCase().trim())
   );
 
+  const liveCatalog = await fetchTmdbIndiaLiveCatalog(existingTitles);
+  const catalogBlock = liveCatalog.length
+    ? `LIVE VERIFIED TMDB INDIA OTT CATALOG (active Indian providers, Sci-Fi & Horror excluded):\n` + liveCatalog.map(c => `- ${c.title} (${c.year}) [${c.type}, lang=${c.lang}, TMDB ${c.rating}]: ${c.overview}`).join('\n')
+    : '';
+
   const prompt = [
     buildProfilePrompt(state),
     '',
-    'Task: Use Google Search to find 3 verified picks in India matching this profile (streaming now OR upcoming/releasing soon on their active OTTs):',
+    catalogBlock,
+    '',
+    'Task: Pick 3 standout titles for India matching this profile (preferring the live verified TMDB India catalog above where relevant, plus 1 underrated hidden gem):',
     '1) Trending on Instagram Reels/Reddit/India Top 10',
     '2) Recent New Release or Upcoming OTT Release',
     '3) Underrated Hidden Gem',
@@ -46,6 +53,10 @@ export async function runDiscoveryTask(redis) {
       finalBossReason: p.finalBossReason || '',
       badge: p.badge || 'Recommended',
       poster: tmdb.poster || '',
+      backdrop: tmdb.backdrop || '',
+      trailerKey: tmdb.trailerKey || '',
+      voteAverage: tmdb.voteAverage || '',
+      cast: tmdb.cast || [],
       url: p.url || tmdb.tmdbLink || '',
       releaseDate: p.releaseDate || '',
       createdAt: new Date().toISOString()
