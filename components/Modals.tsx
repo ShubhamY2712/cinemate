@@ -162,14 +162,23 @@ export function DetailDrawer({
             onClick={(e) => e.stopPropagation()}
             className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-gold/25 bg-elevated shadow-2xl sm:rounded-3xl"
           >
-            <div className="relative h-48 w-full overflow-hidden bg-obsidian sm:h-56">
-              <img
-                referrerPolicy="no-referrer"
-                src={live?.backdrop || item.backdrop || item.poster || FALLBACK_POSTER}
-                alt={item.title}
-                className="h-full w-full object-cover opacity-55"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-elevated via-elevated/60 to-transparent" />
+            <div className="relative aspect-[16/9] min-h-[225px] max-h-[330px] w-full overflow-hidden bg-obsidian">
+              {(() => {
+                const hasDetailBackdrop = Boolean(live?.backdrop || item.backdrop);
+                return (
+                  <img
+                    referrerPolicy="no-referrer"
+                    src={live?.backdrop || item.backdrop || item.poster || FALLBACK_POSTER}
+                    alt={item.title}
+                    className={
+                      hasDetailBackdrop
+                        ? 'h-full w-full object-cover object-[50%_20%] opacity-90 transition-opacity duration-300'
+                        : 'h-full w-full scale-110 object-cover object-center opacity-45 blur-xl saturate-125'
+                    }
+                  />
+                );
+              })()}
+              <div className="absolute inset-0 bg-gradient-to-t from-elevated via-elevated/45 to-transparent" />
               <button
                 onClick={onClose}
                 aria-label="Close details"

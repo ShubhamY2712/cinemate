@@ -1252,30 +1252,35 @@ export default function CineMateApp() {
             className="space-y-6"
           >
             {/* Full-Bleed Cinematic Hero Stage (Apple TV+ / MUBI Style) */}
-            {spotlight && (
-              <div className="hero-stage relative min-h-[300px] overflow-hidden rounded-3xl sm:min-h-[330px]">
-                {/* Full-bleed widescreen backdrop with smooth crossfade + slow cinema drift */}
+            {spotlight && (() => {
+              const hasBackdrop = Boolean(spotlightMeta?.backdrop || spotlight.backdrop);
+              return (
+              <div className="hero-stage relative min-h-[340px] overflow-hidden rounded-3xl sm:min-h-[400px]">
+                {/* Full-bleed widescreen backdrop with upper-third focal framing + smooth crossfade */}
                 <div className="pointer-events-none absolute inset-0 overflow-hidden">
                   <AnimatePresence mode="wait">
                     <motion.img
-                      key={spotlight.id}
+                      key={`${spotlight.id}-${hasBackdrop ? 'bd' : 'ps'}`}
                       initial={{ opacity: 0, scale: 1.03 }}
-                      animate={{ opacity: spotlightMeta?.backdrop || spotlight.backdrop ? 0.62 : 0.36, scale: 1 }}
+                      animate={{ opacity: hasBackdrop ? 0.86 : 0.38, scale: 1 }}
                       exit={{ opacity: 0 }}
                       transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                       referrerPolicy="no-referrer"
                       src={spotlightMeta?.backdrop || spotlight.backdrop || spotlight.poster || FALLBACK_POSTER}
                       alt=""
-                      className={`hero-drift h-full w-full object-cover object-center ${
-                        spotlightMeta?.backdrop || spotlight.backdrop ? '' : 'blur-sm'
-                      }`}
+                      className={
+                        hasBackdrop
+                          ? 'hero-drift h-full w-full object-cover object-[50%_20%]'
+                          : 'h-full w-full scale-110 object-cover object-center blur-2xl saturate-125'
+                      }
                     />
                   </AnimatePresence>
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#090B12] via-[#090B12]/72 to-[#090B12]/25" />
-                  <div className="absolute inset-0 bg-gradient-to-r from-[#090B12]/92 via-[#090B12]/55 to-transparent" />
+                  {/* Focused readability vignette on bottom-left, keeping upper/right artwork bright & crisp */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#090B12] via-[#090B12]/55 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#090B12]/88 via-[#090B12]/38 to-transparent" />
                 </div>
 
-                <div className="relative z-10 flex min-h-[300px] flex-col justify-end p-5 sm:min-h-[330px] sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:p-7">
+                <div className="relative z-10 flex min-h-[340px] flex-col justify-end p-5 sm:min-h-[400px] sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:p-7">
                   <AnimatePresence mode="wait">
                   <motion.div
                     key={spotlight.id}
@@ -1350,9 +1355,22 @@ export default function CineMateApp() {
                     </div>
                   </motion.div>
                   </AnimatePresence>
+
+                  {/* Clean uncropped vertical poster accent only when a title lacks a widescreen backdrop */}
+                  {!hasBackdrop && spotlight.poster && (
+                    <div className="hidden shrink-0 sm:block">
+                      <img
+                        referrerPolicy="no-referrer"
+                        src={spotlight.poster}
+                        alt={spotlight.title}
+                        className="h-56 w-40 rounded-2xl border border-gold/35 object-cover object-top shadow-[0_18px_40px_rgba(0,0,0,0.65)]"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* Unified Editorial Glass Ribbon (KPIs + Pick for Me 2.0) */}
             <div className="glass-card overflow-hidden rounded-2xl">
