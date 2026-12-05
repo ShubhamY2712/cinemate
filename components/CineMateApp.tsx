@@ -25,7 +25,10 @@ import {
   Share2,
   Eye,
   Clapperboard,
-  Plus
+  Plus,
+  BellRing,
+  BellOff,
+  Send
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
@@ -48,6 +51,17 @@ type PageTab = 'watchlist' | 'recommended' | 'cinebell' | 'chat';
 
 const STORAGE_KEY = 'cinemate_v3_cache';
 const PIN_SESSION_KEY = 'cinemate_pin_v3';
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
 
 export default function CineMateApp() {
   const [activePage, setActivePage] = useState<PageTab>('watchlist');
@@ -84,6 +98,13 @@ export default function CineMateApp() {
   const [watchedModalItem, setWatchedModalItem] = useState<WatchlistItem | null>(null);
   const [halfModalItem, setHalfModalItem] = useState<WatchlistItem | null>(null);
   const [pendingChatPrompt, setPendingChatPrompt] = useState('');
+  const [sharedIncoming, setSharedIncoming] = useState<{ text?: string; files?: File[] } | null>(null);
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushConfigured, setPushConfigured] = useState(false);
+  const [pushPublicKey, setPushPublicKey] = useState('');
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushTestBusy, setPushTestBusy] = useState(false);
   const [discoverBusy, setDiscoverBusy] = useState(false);
   const [toast, setToast] = useState('');
 
@@ -124,6 +145,171 @@ export default function CineMateApp() {
       })
       .catch(() => {});
   }, []);
+
+  // Register Service Worker, check Web Push subscription, and handle ?tab= / Native Share Target
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    setPushSupported(canPush);
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    fetch('/api/push', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok && d.configured && d.publicKey) {
+          setPushConfigured(true);
+          setPushPublicKey(d.publicKey);
+        }
+      })
+      .catch(() => {});
+
+    if (canPush) {
+      navigator.serviceWorker.ready
+        .then((reg) => reg.pushManager.getSubscription())
+        .then((sub) => setPushEnabled(Boolean(sub)))
+        .catch(() => {});
+    }
+
+    // Handle deep-link ?tab= and Android/Desktop Native Share Target (?shared=1 / ?sharedText=)
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab');
+    if (tabParam === 'watchlist' || tabParam === 'recommended' || tabParam === 'cinebell' || tabParam === 'chat') {
+      setActivePage(tabParam);
+    }
+
+    const isShared = params.get('shared') === '1';
+    const fallbackSharedText = params.get('sharedText') || '';
+
+    if (isShared && 'caches' in window) {
+      setActivePage('chat');
+      (async () => {
+        try {
+          const cache = await caches.open('cinemate-share-v1');
+          const metaRes = await cache.match('/__shared_meta');
+          if (metaRes) {
+            const meta = await metaRes.json();
+            const parts = [meta.title, meta.text, meta.url].filter(Boolean);
+            const combinedText = parts.join('\n').trim() || fallbackSharedText;
+            const loadedFiles: File[] = [];
+            if (Array.isArray(meta.files)) {
+              for (const fm of meta.files) {
+                try {
+                  const fileRes = await cache.match(fm.key);
+                  if (fileRes) {
+                    const blob = await fileRes.blob();
+                    loadedFiles.push(new File([blob], fm.name || 'shared.jpg', { type: fm.type || blob.type || 'image/jpeg' }));
+                  }
+                } catch {}
+              }
+            }
+            const keys = await cache.keys();
+            await Promise.all(keys.map((k) => cache.delete(k)));
+            if (combinedText || loadedFiles.length) {
+              setSharedIncoming({
+                text:
+                  combinedText ||
+                  'Identify these titles, check India OTT availability & tell me if they fit my profile.',
+                files: loadedFiles
+              });
+            }
+          } else if (fallbackSharedText) {
+            setSharedIncoming({ text: fallbackSharedText });
+          }
+        } catch {
+          if (fallbackSharedText) setSharedIncoming({ text: fallbackSharedText });
+        }
+      })();
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (fallbackSharedText) {
+      setActivePage('chat');
+      setSharedIncoming({ text: fallbackSharedText });
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (tabParam) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
+  const handleTogglePush = async () => {
+    if (!pushSupported) {
+      showToast('Push notifications are not supported in this browser.');
+      return;
+    }
+    if (!pushConfigured || !pushPublicKey) {
+      showToast('Push alerts are not configured on the server yet.');
+      return;
+    }
+    setPushBusy(true);
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const existing = await reg.pushManager.getSubscription();
+      if (pushEnabled && existing) {
+        const endpoint = existing.endpoint;
+        await existing.unsubscribe();
+        await fetch('/api/push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'unsubscribe', endpoint })
+        });
+        setPushEnabled(false);
+        showToast('Cinebell Push Alerts disabled on this device.');
+      } else {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') {
+          showToast('Notification permission blocked — allow notifications in browser settings.');
+          return;
+        }
+        const sub =
+          existing ||
+          (await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(pushPublicKey) as any
+          }));
+        const res = await fetch('/api/push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'subscribe',
+            subscription: sub.toJSON(),
+            deviceLabel: navigator.userAgent.slice(0, 80)
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to subscribe');
+        setPushEnabled(true);
+        showToast('Cinebell Push Alerts enabled on this device! 🔔');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Could not update push alert settings.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    setPushTestBusy(true);
+    try {
+      const res = await fetch('/api/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'test' })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Test push failed');
+      if (data.sent > 0) {
+        showToast(`Test alert sent to ${data.sent} subscribed device${data.sent > 1 ? 's' : ''}! 🔔`);
+      } else {
+        showToast('No active device subscriptions found — enable alerts first.');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Test alert failed.');
+    } finally {
+      setPushTestBusy(false);
+    }
+  };
 
   const persistCache = (wl: WatchlistItem[], recs: RecommendedItem[]) => {
     try {
@@ -1305,6 +1491,68 @@ export default function CineMateApp() {
               </p>
             </div>
 
+            {/* Real Web Push Notifications Control Card (Phone + Laptop Browser + Installed PWA) */}
+            <div className="glass-card rounded-2xl border border-gold/25 p-4 sm:p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+                      pushEnabled
+                        ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+                        : 'border-gold/35 bg-gold/10 text-gold'
+                    }`}
+                  >
+                    {pushEnabled ? <BellRing className="h-5 w-5" /> : <BellOff className="h-5 w-5" />}
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-display text-sm font-bold text-white sm:text-base">
+                        Device Push Alerts
+                      </h3>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          pushEnabled
+                            ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+                            : 'border-white/15 bg-white/5 text-zinc-400'
+                        }`}
+                      >
+                        {!pushSupported ? 'Unsupported' : pushEnabled ? 'Active on this device' : 'Off'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+                      Get instant alerts on this phone or laptop for new Recommended picks, Upcoming titles going live on OTT, and Returning Seasons.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={pushBusy || !pushSupported || !pushConfigured}
+                    onClick={handleTogglePush}
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition disabled:opacity-50 ${
+                      pushEnabled
+                        ? 'border border-white/15 bg-surface text-zinc-200 hover:border-rose-400/40 hover:text-rose-200'
+                        : 'btn-gold-luxury'
+                    }`}
+                  >
+                    {pushEnabled ? <BellOff className="h-3.5 w-3.5" /> : <BellRing className="h-3.5 w-3.5" />}
+                    {pushBusy ? 'Updating…' : pushEnabled ? 'Disable Alerts' : 'Enable Alerts'}
+                  </button>
+                  {pushEnabled && (
+                    <button
+                      type="button"
+                      disabled={pushTestBusy}
+                      onClick={handleTestPush}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-gold/40 bg-gold/10 px-3.5 py-2 text-xs font-semibold text-gold hover:bg-gold/20 disabled:opacity-50"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      {pushTestBusy ? 'Sending…' : 'Send Test Alert'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {/* Returning-Season Radar (Audit Fix #2!) */}
             {seasonAlerts.length > 0 && (
               <div className="space-y-3">
@@ -1493,6 +1741,8 @@ export default function CineMateApp() {
             watchlist={watchlist}
             pendingPrompt={pendingChatPrompt}
             onClearPendingPrompt={() => setPendingChatPrompt('')}
+            sharedIncoming={sharedIncoming}
+            onClearSharedIncoming={() => setSharedIncoming(null)}
             onChatSuccess={(data, userText) => {
               setChatHistory((prev) => [
                 ...prev,

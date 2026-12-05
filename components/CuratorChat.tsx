@@ -66,7 +66,9 @@ export default function CuratorChat({
   onAddRec,
   onRateTitle,
   onOpenTrailer,
-  showToast
+  showToast,
+  sharedIncoming,
+  onClearSharedIncoming
 }: {
   chatHistory: ChatMessage[];
   watchlist: WatchlistItem[];
@@ -78,6 +80,8 @@ export default function CuratorChat({
   onRateTitle: (title: string, rating: number) => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
   showToast: (msg: string) => void;
+  sharedIncoming?: { text?: string; files?: File[] } | null;
+  onClearSharedIncoming?: () => void;
 }) {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -99,6 +103,39 @@ export default function CuratorChat({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingPrompt]);
+
+  useEffect(() => {
+    if (!sharedIncoming) return;
+    let cancelled = false;
+    (async () => {
+      if (sharedIncoming.text) {
+        setInput((prev) => (prev ? `${prev}\n${sharedIncoming.text}` : sharedIncoming.text || ''));
+      }
+      if (sharedIncoming.files && sharedIncoming.files.length > 0) {
+        const next: PendingMedia[] = [];
+        for (const f of sharedIncoming.files.slice(0, 5)) {
+          if (!f.type.startsWith('image/') && f.size > 4 * 1024 * 1024) {
+            showToast(`Skipped ${f.name} (video must be under 4 MB).`);
+            continue;
+          }
+          try {
+            next.push(await compressMediaFile(f));
+          } catch {}
+        }
+        if (!cancelled && next.length) {
+          setMediaList((prev) => [...prev, ...next].slice(0, 5));
+        }
+      }
+      if (!cancelled) {
+        showToast('Shared content loaded in Chat ✨ — tap Send!');
+        onClearSharedIncoming?.();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedIncoming]);
 
   const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []).slice(0, 5);

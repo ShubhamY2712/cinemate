@@ -6,6 +6,7 @@ import {
   fetchTmdbIndiaInfo,
   fetchTmdbIndiaLiveCatalog
 } from './curator.js';
+import { sendPushToAll } from './pushNotify';
 
 export async function runDiscoveryTask(redis: any) {
   const state = await loadState(redis);
@@ -41,44 +42,138 @@ export async function runDiscoveryTask(redis: any) {
     'badge ("Trending"|"New Release"|"Upcoming"|"Theatre → OTT"|"Hidden Gem"), url (official OTT link), releaseDate (YYYY-MM-DD if upcoming/recent, else "").'
   ].join('\n');
 
-  const rawText = await callGemini({ parts: [{ text: prompt }], temperature: 0.5 });
-  const match = rawText.match(/\[[\s\S]*\]/);
-  if (!match) return { added: 0 };
-  const picks = JSON.parse(match[0]);
-
   let added = 0;
-  for (const p of picks) {
-    const clean = String(p.title || '').toLowerCase().trim();
-    if (!clean || existingTitles.has(clean)) continue;
-    existingTitles.add(clean);
-    const id = 'rec_' + Math.random().toString(36).slice(2, 10);
-    const tmdb = await fetchTmdbIndiaInfo(p.title, p.year, p.type);
-    state.recommended.push({
-      id,
-      type: p.type || 'movie',
-      title: p.title || '',
-      year: String(p.year || ''),
-      summary: p.summary || '',
-      genres: Array.isArray(p.genres) ? p.genres : [],
-      setting: p.setting || 'Solo Watch',
-      language: p.language || 'English',
-      ott: tmdb.ott || p.ott || 'Netflix',
-      ottTag: tmdb.ottTag || p.ottTag || 'Included',
-      runtime: p.runtime || '',
-      finalBossReason: p.finalBossReason || '',
-      badge: p.badge || 'Recommended',
-      poster: tmdb.poster || '',
-      backdrop: tmdb.backdrop || '',
-      trailerKey: tmdb.trailerKey || '',
-      voteAverage: tmdb.voteAverage || '',
-      cast: tmdb.cast || [],
-      url: p.url || tmdb.tmdbLink || '',
-      releaseDate: p.releaseDate || '',
-      createdAt: new Date().toISOString()
-    });
-    added++;
+  const newlyAddedTitles: string[] = [];
+
+  try {
+    const rawText = await callGemini({ parts: [{ text: prompt }], temperature: 0.5 });
+    const match = rawText.match(/\[[\s\S]*\]/);
+    if (match) {
+      const picks = JSON.parse(match[0]);
+      for (const p of picks) {
+        const clean = String(p.title || '').toLowerCase().trim();
+        if (!clean || existingTitles.has(clean)) continue;
+        existingTitles.add(clean);
+        const id = 'rec_' + Math.random().toString(36).slice(2, 10);
+        const tmdb = await fetchTmdbIndiaInfo(p.title, p.year, p.type);
+        const title = p.title || '';
+        state.recommended.push({
+          id,
+          type: p.type || 'movie',
+          title,
+          year: String(p.year || ''),
+          summary: p.summary || '',
+          genres: Array.isArray(p.genres) ? p.genres : [],
+          setting: p.setting || 'Solo Watch',
+          language: p.language || 'English',
+          ott: tmdb.ott || p.ott || 'Netflix',
+          ottTag: tmdb.ottTag || p.ottTag || 'Included',
+          runtime: p.runtime || '',
+          finalBossReason: p.finalBossReason || '',
+          badge: p.badge || 'Recommended',
+          poster: tmdb.poster || '',
+          backdrop: tmdb.backdrop || '',
+          trailerKey: tmdb.trailerKey || '',
+          voteAverage: tmdb.voteAverage || '',
+          cast: tmdb.cast || [],
+          url: p.url || tmdb.tmdbLink || '',
+          releaseDate: p.releaseDate || '',
+          createdAt: new Date().toISOString()
+        });
+        added++;
+        if (title) newlyAddedTitles.push(title);
+      }
+    }
+  } catch {
+    // Continue so live OTT & returning-season push alerts still run
   }
+
+  // 1. Push notification for new Recommended picks
+  if (added > 0) {
+    try {
+      await sendPushToAll(redis, {
+        title: added === 1 ? '✨ New Recommended Pick on CineMate' : `✨ ${added} New Recommended Picks`,
+        body: `${newlyAddedTitles.slice(0, 3).join(', ')} — ready to review in Recommended.`,
+        url: '/?tab=recommended',
+        tag: 'cinemate-recommended'
+      });
+    } catch {}
+  }
+
+  // 2. Push notification for Upcoming & New Releases going live ("Streaming Now")
+  const notifiedLiveIds: string[] = Array.isArray(state.notifiedLiveIds) ? [...state.notifiedLiveIds] : [];
+  const notifiedLiveSet = new Set(notifiedLiveIds);
+  const newlyLive: Array<{ title: string; ott: string }> = [];
+
+  const liveCandidates = [
+    ...(state.watchlist || []).filter((x: any) => x.status !== 'Watched'),
+    ...(state.recommended || [])
+  ];
+  for (const item of liveCandidates) {
+    if (!item.releaseDate) continue;
+    const dt = new Date(item.releaseDate);
+    if (isNaN(dt.getTime())) continue;
+    const diffDays = Math.ceil((dt.getTime() - Date.now()) / 86400000);
+    if (diffDays <= 0 && diffDays >= -2) {
+      const key = `${String(item.title || '').toLowerCase().trim()}:${item.releaseDate}`;
+      if (!notifiedLiveSet.has(key)) {
+        notifiedLiveSet.add(key);
+        notifiedLiveIds.push(key);
+        newlyLive.push({ title: item.title, ott: item.ott || 'OTT' });
+      }
+    }
+  }
+  state.notifiedLiveIds = notifiedLiveIds.slice(-200);
+
+  if (newlyLive.length > 0) {
+    try {
+      await sendPushToAll(redis, {
+        title:
+          newlyLive.length === 1
+            ? `🎬 Streaming Now: ${newlyLive[0].title}`
+            : `🎬 ${newlyLive.length} Titles Now Live on OTT!`,
+        body:
+          newlyLive.length === 1
+            ? `Now live on ${newlyLive[0].ott}. Open Cinebell to start watching.`
+            : newlyLive.slice(0, 3).map((x) => `${x.title} (${x.ott})`).join(' • '),
+        url: '/?tab=cinebell',
+        tag: 'cinemate-live-ott'
+      });
+    } catch {}
+  }
+
+  // 3. Push notification for Returning-Season alerts on Watched Vault series
+  const notifiedSeasonIds: string[] = Array.isArray(state.notifiedSeasonIds) ? [...state.notifiedSeasonIds] : [];
+  const notifiedSeasonSet = new Set(notifiedSeasonIds);
+  const newSeasons: Array<{ title: string; alert: string }> = [];
+
+  for (const item of state.watchlist || []) {
+    if (item.status === 'Watched' && item.nextSeasonAlert) {
+      const key = `${item.id || item.title}:${item.nextSeasonAlert}`;
+      if (!notifiedSeasonSet.has(key)) {
+        notifiedSeasonSet.add(key);
+        notifiedSeasonIds.push(key);
+        newSeasons.push({ title: item.title, alert: item.nextSeasonAlert });
+      }
+    }
+  }
+  state.notifiedSeasonIds = notifiedSeasonIds.slice(-200);
+
+  if (newSeasons.length > 0) {
+    try {
+      await sendPushToAll(redis, {
+        title:
+          newSeasons.length === 1
+            ? `📺 Returning Season: ${newSeasons[0].title}`
+            : `📺 ${newSeasons.length} Returning-Season Alerts`,
+        body: newSeasons.slice(0, 2).map((x) => `${x.title}: ${x.alert}`).join(' • '),
+        url: '/?tab=cinebell',
+        tag: 'cinemate-season-alert'
+      });
+    } catch {}
+  }
+
   state.lastDiscoveryAt = new Date().toISOString();
   await saveState(redis, state);
-  return { added };
+  return { added, newlyLive: newlyLive.length, newSeasons: newSeasons.length };
 }
