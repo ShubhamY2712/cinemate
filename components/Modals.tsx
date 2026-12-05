@@ -868,7 +868,8 @@ const CORE_GENRES = [
   'Historical & Period',
   'Biopic & Sports',
   'Family',
-  'Indian Army & Historical War'
+  'Indian Army & Historical War',
+  'Comedy Thriller'
 ];
 
 const CORE_MOODS = [
@@ -905,8 +906,20 @@ export function SettingsModal({
 
   const lovedTitles = profileMemory?.watchedAndLoved || [];
   const ratingsMap = profileMemory?.watchedRatings || {};
-  const allGenres = Array.from(new Set([...CORE_GENRES, ...(profileMemory?.extraGenres || [])]));
-  const allMoods = Array.from(new Set([...CORE_MOODS, ...(profileMemory?.extraMoods || [])]));
+  const dedupeCI = (list: string[]) => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of list) {
+      const k = item.trim().toLowerCase();
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        out.push(item.trim());
+      }
+    }
+    return out;
+  };
+  const allGenres = dedupeCI([...CORE_GENRES, ...(profileMemory?.extraGenres || [])]);
+  const allMoods = dedupeCI([...CORE_MOODS, ...(profileMemory?.extraMoods || [])]);
 
   return (
     <AnimatePresence>
@@ -997,7 +1010,6 @@ export function SettingsModal({
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-gold/90">
                     Languages &amp; Audio
                   </p>
-                  <span className="text-[11px] font-medium text-zinc-500">Original + Hindi Dubs</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {CORE_LANGUAGES.map((lang) => (
@@ -1019,9 +1031,6 @@ export function SettingsModal({
                   <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-gold/90">
                     Favorite Genres
                   </p>
-                  <span className="text-[11px] font-medium text-zinc-500">
-                    Excludes Pure Horror &amp; Sci-Fi
-                  </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {allGenres.map((genre) => (
