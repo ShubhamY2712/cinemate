@@ -876,28 +876,54 @@ export default function CineMateApp() {
     );
   };
 
-  const renderCard = (item: WatchlistItem, isParked = false) => {
+  const renderCard = (item: WatchlistItem, isParked = false, idx = 0) => {
     const isWatched = item.status === 'Watched';
     const lockedParked = isParked && !unlockedPin;
     const ottCls = ottBadgeClass(item.ott);
     const formatLabel = item.type === 'series' ? 'Web Series' : 'Movie';
-    const genresList = (item.genres || []).slice(0, 4);
+    const genresList = (item.genres || []).filter((g) => g && g !== 'Watched & Loved').slice(0, 3);
     const moodsList = (Array.isArray(item.mood) ? item.mood : item.mood ? String(item.mood).split(',').map((s) => s.trim()) : [])
       .filter(Boolean)
-      .slice(0, 3);
+      .slice(0, 2);
     const relInfo = getReleaseAlertInfo(item, 'watchlist');
+    const statusTone = isWatched
+      ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
+      : item.status === 'Half-Watched'
+      ? 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+      : item.status === 'Dropped'
+      ? 'border-rose-400/35 bg-rose-500/15 text-rose-300'
+      : 'border-white/12 bg-white/[0.04] text-zinc-300';
 
     return (
-      <article
+      <motion.article
         key={item.id}
-        className={`glass-card overflow-hidden rounded-2xl ${lockedParked ? 'opacity-65 saturate-50' : ''}`}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, delay: Math.min(idx * 0.03, 0.24), ease: [0.22, 1, 0.36, 1] }}
+        className={`group relative overflow-hidden rounded-3xl border border-white/[0.09] bg-gradient-to-br from-[#0e1513] via-[#0c0e14] to-[#100f0d] shadow-[0_18px_46px_rgba(0,0,0,0.55)] ring-1 ring-inset ring-white/[0.03] transition duration-300 hover:border-gold/40 hover:shadow-[0_24px_60px_rgba(0,0,0,0.75),0_0_24px_rgba(212,175,55,0.1)] ${
+          lockedParked ? 'opacity-65 saturate-50' : ''
+        }`}
       >
-        <div className="flex flex-row items-start">
-          <div className="shrink-0 p-2.5 sm:p-3.5">
+        {/* Subtle atmospheric poster/backdrop wash */}
+        {(item.backdrop || item.poster) && (
+          <img
+            referrerPolicy="no-referrer"
+            src={item.backdrop || item.poster}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.08] blur-2xl saturate-125"
+          />
+        )}
+        {/* Top champagne-gold hairline */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/45 to-transparent opacity-55 transition-opacity duration-300 group-hover:opacity-100" />
+
+        <div className="relative z-10 p-4 sm:flex sm:items-start sm:gap-5 sm:p-5">
+          {/* Desktop Left Poster Column */}
+          <div className="hidden shrink-0 sm:block">
             <button
               type="button"
               onClick={() => setDetailItem(item)}
-              className="group relative block aspect-[2/3] w-24 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-white/10 bg-obsidian text-left shadow-lg sm:w-36"
+              className="poster-sheen group/poster relative block aspect-[2/3] w-36 cursor-pointer overflow-hidden rounded-2xl border border-white/15 bg-obsidian text-left shadow-[0_14px_34px_rgba(0,0,0,0.65)] transition duration-300 group-hover:border-gold/40"
             >
               <img
                 referrerPolicy="no-referrer"
@@ -907,125 +933,137 @@ export default function CineMateApp() {
                 }}
                 alt={item.title}
                 loading="lazy"
-                className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105"
+                className="h-full w-full object-cover object-top transition duration-500 group-hover/poster:scale-105"
               />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent opacity-0 transition duration-300 group-hover:opacity-100" />
-              <span className="pointer-events-none absolute inset-x-1.5 bottom-2 hidden items-center justify-center gap-1 rounded-full border border-white/20 bg-black/65 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white backdrop-blur-md opacity-0 transition duration-300 group-hover:opacity-100 sm:inline-flex">
-                <Play className="h-2.5 w-2.5 fill-current text-gold" /> Details
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent opacity-0 transition duration-300 group-hover/poster:opacity-100" />
+              <span className="pointer-events-none absolute inset-x-2 bottom-2.5 inline-flex items-center justify-center gap-1 rounded-full border border-gold/40 bg-black/75 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-gold backdrop-blur-md opacity-0 transition duration-300 group-hover/poster:opacity-100">
+                <Play className="h-2.5 w-2.5 fill-current" /> Details
               </span>
             </button>
           </div>
 
-          <div className="flex min-w-0 flex-1 flex-col p-3.5 sm:p-5">
-            {isWatched ? (
-              <>
+          {/* Right Editorial Column (Full-width body on mobile!) */}
+          <div className="flex min-w-0 flex-1 flex-col">
+            {/* Header Row: compact mobile poster + title + badges */}
+            <div className="flex items-start gap-3.5 sm:block">
+              <button
+                type="button"
+                onClick={() => setDetailItem(item)}
+                className="relative block aspect-[2/3] w-20 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-gold/30 bg-obsidian text-left shadow-lg sm:hidden"
+              >
+                <img
+                  referrerPolicy="no-referrer"
+                  src={item.poster || FALLBACK_POSTER}
+                  onError={(e) => {
+                    e.currentTarget.src = FALLBACK_POSTER;
+                  }}
+                  alt={item.title}
+                  loading="lazy"
+                  className="h-full w-full object-cover object-top"
+                />
+              </button>
+
+              <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h3 className="text-base font-bold leading-snug text-white sm:text-lg">
-                    {item.title}{' '}
-                    {item.year && <span className="text-sm font-semibold text-gold tabular-nums">({item.year})</span>}
-                  </h3>
-                  <div className="flex items-center gap-1.5">
-                    <span className="rounded-full border border-gold/35 bg-gold/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold">
-                      {formatLabel}
-                    </span>
-                    <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                      Watched
-                    </span>
-                  </div>
-                </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottCls}`}>
-                    {item.ott} • {item.ottTag || 'Included'}
-                  </span>
-                  <span className="rounded-md border border-violet-400/30 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-200 tabular-nums">
-                    {item.runtime || 'TBA'}
-                  </span>
-                  <span className="rounded-md border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-200">
-                    {item.language || 'English'}
-                  </span>
-                </div>
-                <p className="mt-2.5 text-sm leading-relaxed text-zinc-200">{item.hook || item.summary || ''}</p>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {genresList.map((g) => (
-                    <span key={g} className="rounded-md border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[11px] font-medium text-amber-200">
-                      {g}
-                    </span>
-                  ))}
-                  {moodsList.map((m) => (
-                    <span key={m} className="rounded-md border border-white/10 bg-obsidian px-2 py-0.5 text-[11px] text-zinc-300">
-                      {m}
-                    </span>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h3 className="text-base font-bold leading-snug text-white sm:text-lg">
-                    {item.title}{' '}
-                    {item.year && <span className="text-sm font-semibold text-gold tabular-nums">({item.year})</span>}
-                  </h3>
-                  <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                      item.status === 'Half-Watched'
-                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                        : item.status === 'Dropped'
-                        ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-                        : 'border-white/15 bg-white/5 text-zinc-300'
-                    }`}
+                  <button
+                    type="button"
+                    onClick={() => setDetailItem(item)}
+                    className="text-left transition hover:text-gold"
                   >
+                    <h3 className="font-display text-lg font-bold leading-snug tracking-tight text-white transition group-hover:text-white sm:text-xl">
+                      {item.title}{' '}
+                      {item.year && (
+                        <span className="text-sm font-normal tabular-nums text-gold/90 sm:text-base">({item.year})</span>
+                      )}
+                    </h3>
+                  </button>
+                  <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] ${statusTone}`}>
                     {item.status || 'To Watch'}
                   </span>
                 </div>
+
+                {/* Calm Metadata Row: 1 authentic OTT pill + dot-separated metadata */}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottCls}`}>
-                    {item.ott} • {item.ottTag || 'Included'}
+                  <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottCls}`}>
+                    {item.ott}
+                    {item.ottTag ? ` • ${item.ottTag}` : ''}
                   </span>
                   {relInfo && (
-                    <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${relInfo.tone}`}>
+                    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${relInfo.tone}`}>
                       {relInfo.badge}
                     </span>
                   )}
-                  <span className="text-xs font-medium text-amber-200/90 tabular-nums">{item.runtime || ''}</span>
-                  <span className="text-xs text-zinc-400">• {item.language || 'English'}</span>
+                  <span className="text-xs font-medium text-zinc-400 tabular-nums">
+                    {formatLabel}
+                    {item.runtime ? ` • ${item.runtime}` : ''}
+                    {` • ${item.language || 'English'}`}
+                  </span>
                 </div>
-                <p className="mt-2.5 text-sm leading-relaxed text-zinc-200">{item.hook || item.summary || ''}</p>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {genresList.map((g) => (
-                    <span key={g} className="rounded-md border border-white/10 bg-obsidian px-2 py-0.5 text-[11px] text-zinc-300">
-                      {g}
-                    </span>
-                  ))}
-                </div>
-              </>
-            )}
+              </div>
+            </div>
 
-            {item.progressNote && (
-              <p className="mt-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-300">
-                Note: {item.progressNote}
+            {/* Synopsis */}
+            {(item.hook || item.summary) && (
+              <p className="mt-3 text-sm leading-relaxed text-zinc-200/95">
+                {item.hook || item.summary || ''}
               </p>
             )}
+
+            {/* Refined Genre & Mood Pills */}
+            {(genresList.length > 0 || moodsList.length > 0) && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {genresList.map((g) => (
+                  <span
+                    key={g}
+                    className="rounded-full border border-gold/25 bg-gold/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-[#ebd594]"
+                  >
+                    {g}
+                  </span>
+                ))}
+                {moodsList.map((m) => (
+                  <span
+                    key={m}
+                    className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300"
+                  >
+                    {m}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Editorial Progress Note */}
+            {item.progressNote && (
+              <p className="mt-3 border-l-2 border-amber-400/60 bg-amber-500/[0.06] py-1.5 pl-3 pr-2.5 text-xs text-amber-200">
+                <span className="font-semibold text-amber-300">Progress:</span> {item.progressNote}
+              </p>
+            )}
+
+            {/* Personal Rating & Editorial Review */}
             {item.rating ? (
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <span className="rounded-lg border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold">
-                  {formatStars(item.rating)} <span className="ml-1 text-[11px] text-amber-200">{item.rating}</span>
+              <div className="mt-3 flex flex-wrap items-center gap-2.5 border-l-2 border-gold/55 pl-3">
+                <span className="inline-flex items-center gap-1 rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold tabular-nums text-gold">
+                  {formatStars(item.rating)}
+                  <span className="ml-0.5 text-[11px] text-[#f3df9e]">{item.rating}</span>
                 </span>
-                {item.userReview && <span className="text-xs text-emerald-200">&ldquo;{item.userReview}&rdquo;</span>}
+                {item.userReview && (
+                  <span className="text-xs italic leading-relaxed text-zinc-300">&ldquo;{item.userReview}&rdquo;</span>
+                )}
               </div>
             ) : null}
 
-            <div className="mt-auto flex flex-wrap gap-2 pt-4">
+            {/* Tactile Action Bar */}
+            <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-3.5 mt-4">
               {item.url ? (
                 <a
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-gold-luxury inline-flex min-h-[42px] items-center justify-center rounded-xl px-4 py-2 text-xs font-bold"
+                  className="btn-gold-luxury inline-flex min-h-[40px] items-center justify-center rounded-xl px-4 py-2 text-xs font-bold tracking-wide shadow-[0_6px_20px_rgba(212,175,55,0.2)] transition active:scale-[0.98]"
                 >
                   Watch Now
                 </a>
               ) : (
-                <span className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-white/10 px-3 text-xs text-zinc-500">
+                <span className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-white/10 px-3 text-xs text-zinc-500">
                   Check {item.ott}
                 </span>
               )}
@@ -1034,7 +1072,7 @@ export default function CineMateApp() {
                 onClick={() =>
                   setTrailerState({ title: item.title, year: item.year, type: item.type, key: item.trailerKey })
                 }
-                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-gold/40 hover:text-gold"
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-gold/30 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-[0.98]"
               >
                 <Play className="h-3.5 w-3.5 fill-current" /> Trailer
               </button>
@@ -1043,14 +1081,14 @@ export default function CineMateApp() {
                   <button
                     type="button"
                     onClick={() => setWatchedModalItem(item)}
-                    className="min-h-[40px] rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-emerald-300/90 hover:border-emerald-400/40 hover:bg-emerald-500/10"
+                    className="min-h-[40px] rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-emerald-300/95 transition hover:border-emerald-400/45 hover:bg-emerald-500/10 active:scale-[0.98]"
                   >
                     Watched
                   </button>
                   <button
                     type="button"
                     onClick={() => setHalfModalItem(item)}
-                    className="min-h-[40px] rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-amber-300/90 hover:border-amber-400/40 hover:bg-amber-500/10"
+                    className="min-h-[40px] rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-amber-200/95 transition hover:border-amber-400/45 hover:bg-amber-500/10 active:scale-[0.98]"
                   >
                     Half
                   </button>
@@ -1060,16 +1098,16 @@ export default function CineMateApp() {
                 <button
                   type="button"
                   onClick={() => handleMoveToWatchlist(item)}
-                  className="btn-gold-luxury inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold"
+                  className="btn-gold-luxury inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-[0.98]"
                 >
-                  <ArrowUpRight className="h-3.5 w-3.5" /> Move to Watchlist
+                  <ArrowUpRight className="h-3.5 w-3.5" /> Move to Cinephile
                 </button>
               )}
               {isWatched && (
                 <button
                   type="button"
                   onClick={() => setPostWatchItem(item)}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/20"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-rose-400/45 hover:text-rose-200 active:scale-[0.98]"
                 >
                   <Eye className="h-3.5 w-3.5" /> Ending &amp; Details
                 </button>
@@ -1078,7 +1116,7 @@ export default function CineMateApp() {
                 <button
                   type="button"
                   onClick={() => generateAndShareCard(item, showToast)}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-100 hover:border-gold/45 hover:text-gold"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-100 transition hover:border-gold/45 hover:text-gold active:scale-[0.98]"
                 >
                   <Share2 className="h-3.5 w-3.5" /> Share Card
                 </button>
@@ -1092,7 +1130,7 @@ export default function CineMateApp() {
                       `Suggest 3 movies or web series streaming in India similar to "${item.title}" (${item.year || ''}) which I rated ${item.rating}★.`
                     );
                   }}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/45 bg-gold/15 px-3.5 py-2 text-xs font-bold text-gold hover:bg-gold/25"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-gold/40 bg-gradient-to-r from-[#0e231c] via-[#121c18] to-gold/15 px-3.5 py-2 text-xs font-bold text-gold transition hover:border-gold/70 hover:brightness-110 active:scale-[0.98]"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Find Similar
                 </button>
@@ -1100,7 +1138,7 @@ export default function CineMateApp() {
             </div>
           </div>
         </div>
-      </article>
+      </motion.article>
     );
   };
 
@@ -1713,7 +1751,7 @@ export default function CineMateApp() {
                       : 'grid grid-cols-1 gap-4'
                   }
                 >
-                  {filteredMovies.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, false, idx) : renderCard(item)))}
+                  {filteredMovies.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, false, idx) : renderCard(item, false, idx)))}
                 </div>
               ) : (
                 <p className="rounded-2xl border border-white/10 bg-surface/50 p-6 text-center text-sm text-zinc-400">
@@ -1736,7 +1774,7 @@ export default function CineMateApp() {
                       : 'grid grid-cols-1 gap-4'
                   }
                 >
-                  {filteredSeries.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, false, idx) : renderCard(item)))}
+                  {filteredSeries.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, false, idx) : renderCard(item, false, idx)))}
                 </div>
               ) : (
                 <p className="rounded-2xl border border-white/10 bg-surface/50 p-6 text-center text-sm text-zinc-400">
@@ -1786,7 +1824,7 @@ export default function CineMateApp() {
                         }
                       >
                         {futureMovies.length ? (
-                          futureMovies.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, true, idx) : renderCard(item, true)))
+                          futureMovies.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, true, idx) : renderCard(item, true, idx)))
                         ) : (
                           <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
                             No movies in Cinelounge right now.
@@ -1808,7 +1846,7 @@ export default function CineMateApp() {
                         }
                       >
                         {futureSeries.length ? (
-                          futureSeries.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, true, idx) : renderCard(item, true)))
+                          futureSeries.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, true, idx) : renderCard(item, true, idx)))
                         ) : (
                           <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
                             No web series in Cinelounge right now.
