@@ -1159,7 +1159,7 @@ export default function CineMateApp() {
       <div className="cinema-grain" aria-hidden="true" />
       {/* Option A: Apple TV+ Dynamic Cinema Backdrop Bleed + Fixed Multi-Orb Ambient Mesh */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <AnimatePresence mode="wait">
+        <AnimatePresence>
           {ambientHeroUrl && (
             <motion.div
               key={ambientHeroUrl}
@@ -1207,7 +1207,7 @@ export default function CineMateApp() {
                 <button
                   key={n.id}
                   type="button"
-                  onClick={() => setActivePage(n.id)}
+                  onClick={() => { setActivePage(n.id); window.scrollTo({ top: 0 }); }}
                   className={`relative inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
                     on ? 'text-obsidian' : 'text-zinc-300 hover:text-white'
                   }`}
@@ -1277,7 +1277,6 @@ export default function CineMateApp() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-5xl px-3 pt-5 pb-28 sm:px-6 sm:py-7">
-        <AnimatePresence mode="wait">
         {/* ==================== PAGE 1: CINEPHILE ==================== */}
         {activePage === 'watchlist' && (
           <motion.section
@@ -2553,7 +2552,6 @@ export default function CineMateApp() {
           />
           </motion.div>
         )}
-        </AnimatePresence>
       </main>
 
       {/* Frosted-Glass Mobile Bottom Tab Bar (Lucide Icons + Framer Motion Sliding Pill) */}
@@ -2571,7 +2569,7 @@ export default function CineMateApp() {
                 type="button"
                 onClick={() => {
                   setActivePage(n.id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  window.scrollTo({ top: 0 });
                 }}
                 className={`relative flex min-h-[50px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] font-semibold transition ${
                   on ? 'text-gold' : 'text-zinc-400'
