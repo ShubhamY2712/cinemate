@@ -105,6 +105,7 @@ export default function CineMateApp() {
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushTestBusy, setPushTestBusy] = useState(false);
+  const [pushMenuOpen, setPushMenuOpen] = useState(false);
   const [discoverBusy, setDiscoverBusy] = useState(false);
   const [toast, setToast] = useState('');
 
@@ -113,20 +114,10 @@ export default function CineMateApp() {
     setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3200);
   };
 
-  // Load cache + live Upstash state
-  useEffect(() => {
-    try {
-      const savedPin = sessionStorage.getItem(PIN_SESSION_KEY);
-      if (savedPin) setUnlockedPin(savedPin);
-      const cached = localStorage.getItem(STORAGE_KEY);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed.watchlist) && parsed.watchlist.length) setWatchlist(parsed.watchlist);
-        if (Array.isArray(parsed.recommended)) setRecommended(parsed.recommended);
-      }
-    } catch {}
-
-    fetch('/api/state', { cache: 'no-store' })
+  const fetchLiveState = (pinHeader?: string) => {
+    const headers: Record<string, string> = {};
+    if (pinHeader) headers['x-cinemate-pin'] = pinHeader;
+    fetch('/api/state', { cache: 'no-store', headers })
       .then((r) => r.json())
       .then((d) => {
         if (!d?.ok) return;
@@ -144,6 +135,23 @@ export default function CineMateApp() {
         if (d.profileMemory) setProfileMemory(d.profileMemory);
       })
       .catch(() => {});
+  };
+
+  // Load cache + live Upstash state
+  useEffect(() => {
+    let savedPin = '';
+    try {
+      savedPin = sessionStorage.getItem(PIN_SESSION_KEY) || '';
+      if (savedPin) setUnlockedPin(savedPin);
+      const cached = localStorage.getItem(STORAGE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed.watchlist) && parsed.watchlist.length) setWatchlist(parsed.watchlist);
+        if (Array.isArray(parsed.recommended)) setRecommended(parsed.recommended);
+      }
+    } catch {}
+
+    fetchLiveState(savedPin);
   }, []);
 
   // Register Service Worker, check Web Push subscription, and handle ?tab= / Native Share Target
@@ -335,22 +343,23 @@ export default function CineMateApp() {
     }
   };
 
-  const handleVerifyPin = async (pin: string) => {
+  const handleVerifyPin = async (pin: string): Promise<{ ok: boolean; error?: string }> => {
     const res = await apiPost({ action: 'verifyPin' }, pin);
     if (res?.ok) {
       setUnlockedPin(pin);
       try {
         sessionStorage.setItem(PIN_SESSION_KEY, pin);
       } catch {}
+      fetchLiveState(pin);
       showToast('Edit Mode unlocked!');
       if (pendingActionRef.current) {
         const cb = pendingActionRef.current;
         pendingActionRef.current = null;
         cb(pin);
       }
-      return true;
+      return { ok: true };
     }
-    return false;
+    return { ok: false, error: res?.error || 'Incorrect 4-digit PIN.' };
   };
 
   // Accurate pools (Audit Fix #1: Watchlist badge & active pool exclude Watched Vault!)
@@ -967,6 +976,7 @@ export default function CineMateApp() {
               onClick={() => {
                 if (unlockedPin) {
                   setUnlockedPin('');
+                  setChatHistory([]);
                   sessionStorage.removeItem(PIN_SESSION_KEY);
                   showToast('Locked (View Only)');
                 } else {
@@ -1484,72 +1494,67 @@ export default function CineMateApp() {
         {/* ==================== PAGE 3: CINEBELL ==================== */}
         {activePage === 'cinebell' && (
           <section aria-label="Cinebell Alerts" className="space-y-6">
-            <div className="glass-card rounded-2xl p-4 sm:p-5">
-              <h2 className="font-display text-xl font-bold text-white">Cinebell Radar</h2>
-              <p className="text-xs text-zinc-400">
-                Upcoming OTT releases, Returning-Season alerts for your Watched Vault shows, and 60-day Watchlist nudges.
-              </p>
-            </div>
-
-            {/* Real Web Push Notifications Control Card (Phone + Laptop Browser + Installed PWA) */}
-            <div className="glass-card rounded-2xl border border-gold/25 p-4 sm:p-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3">
-                  <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
-                      pushEnabled
-                        ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
-                        : 'border-gold/35 bg-gold/10 text-gold'
-                    }`}
-                  >
-                    {pushEnabled ? <BellRing className="h-5 w-5" /> : <BellOff className="h-5 w-5" />}
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-display text-sm font-bold text-white sm:text-base">
-                        Device Push Alerts
-                      </h3>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                          pushEnabled
-                            ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
-                            : 'border-white/15 bg-white/5 text-zinc-400'
-                        }`}
-                      >
-                        {!pushSupported ? 'Unsupported' : pushEnabled ? 'Active on this device' : 'Off'}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-                      Get instant alerts on this phone or laptop for new Recommended picks, Upcoming titles going live on OTT, and Returning Seasons.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={pushBusy || !pushSupported || !pushConfigured}
-                    onClick={handleTogglePush}
-                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition disabled:opacity-50 ${
-                      pushEnabled
-                        ? 'border border-white/15 bg-surface text-zinc-200 hover:border-rose-400/40 hover:text-rose-200'
-                        : 'btn-gold-luxury'
-                    }`}
-                  >
-                    {pushEnabled ? <BellOff className="h-3.5 w-3.5" /> : <BellRing className="h-3.5 w-3.5" />}
-                    {pushBusy ? 'Updating…' : pushEnabled ? 'Disable Alerts' : 'Enable Alerts'}
-                  </button>
+            <div className="glass-card relative flex items-center justify-between gap-3 rounded-2xl p-4 sm:p-5">
+              <div>
+                <h2 className="font-display text-xl font-bold text-white">Cinebell Radar</h2>
+                <p className="text-xs text-zinc-400">
+                  Upcoming OTT releases, Returning-Season alerts for your Watched Vault shows, and 60-day Watchlist nudges.
+                </p>
+              </div>
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPushMenuOpen((v) => !v)}
+                  aria-label="Push notification settings"
+                  title="Push notification settings"
+                  className={`relative flex h-10 w-10 items-center justify-center rounded-xl border transition ${
+                    pushEnabled
+                      ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                      : 'border-white/15 bg-surface text-zinc-300 hover:border-gold/45 hover:text-gold'
+                  }`}
+                >
+                  {pushEnabled ? <BellRing className="h-4.5 w-4.5" /> : <BellOff className="h-4.5 w-4.5" />}
                   {pushEnabled && (
-                    <button
-                      type="button"
-                      disabled={pushTestBusy}
-                      onClick={handleTestPush}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-gold/40 bg-gold/10 px-3.5 py-2 text-xs font-semibold text-gold hover:bg-gold/20 disabled:opacity-50"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      {pushTestBusy ? 'Sending…' : 'Send Test Alert'}
-                    </button>
+                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#0B0D14]" />
                   )}
-                </div>
+                </button>
+                <AnimatePresence>
+                  {pushMenuOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.96 }}
+                      className="absolute right-0 top-12 z-30 w-52 rounded-2xl border border-gold/30 bg-[#111420]/96 p-3 shadow-2xl backdrop-blur-xl"
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-2.5">
+                        <span className="text-xs font-semibold text-zinc-200">Push Alerts</span>
+                        <button
+                          type="button"
+                          disabled={pushBusy || !pushSupported || !pushConfigured}
+                          onClick={handleTogglePush}
+                          className={`rounded-full px-3 py-1 text-[11px] font-bold transition disabled:opacity-50 ${
+                            pushEnabled
+                              ? 'border border-emerald-400/45 bg-emerald-500/20 text-emerald-300'
+                              : 'border border-white/15 bg-white/10 text-zinc-300 hover:border-gold/40 hover:text-gold'
+                          }`}
+                        >
+                          {pushBusy ? '…' : pushEnabled ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+                      {pushEnabled && (
+                        <button
+                          type="button"
+                          disabled={pushTestBusy}
+                          onClick={handleTestPush}
+                          className="mt-1 flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-xl border border-gold/35 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-gold hover:bg-gold/20 disabled:opacity-50"
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          {pushTestBusy ? 'Sending…' : 'Send Test Alert'}
+                        </button>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
 
@@ -1743,6 +1748,8 @@ export default function CineMateApp() {
             onClearPendingPrompt={() => setPendingChatPrompt('')}
             sharedIncoming={sharedIncoming}
             onClearSharedIncoming={() => setSharedIncoming(null)}
+            chatLocked={!unlockedPin}
+            onRequestUnlock={() => setPinModalOpen(true)}
             onChatSuccess={(data, userText) => {
               setChatHistory((prev) => [
                 ...prev,

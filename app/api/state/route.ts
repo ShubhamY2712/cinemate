@@ -30,6 +30,10 @@ export async function GET(req: NextRequest) {
     const { mutated } = await syncWatchlistAndHealPosters(state);
     if (mutated) await saveState(redis, state);
 
+    const expectedPin = String(process.env.EDIT_PIN || '1234');
+    const providedPin = String(req.headers.get('x-cinemate-pin') || '');
+    const isUnlocked = Boolean(providedPin && providedPin === expectedPin);
+
     return NextResponse.json(
       {
         ok: true,
@@ -38,7 +42,8 @@ export async function GET(req: NextRequest) {
         watchlist: state.watchlist,
         recommended: state.recommended,
         dismissed: state.dismissed,
-        chatHistory: state.chatHistory,
+        chatHistory: isUnlocked ? state.chatHistory : [],
+        chatLocked: !isUnlocked,
         profileMemory: state.profileMemory,
         lastDiscoveryAt: state.lastDiscoveryAt
       },
@@ -49,19 +54,54 @@ export async function GET(req: NextRequest) {
   }
 }
 
+function getClientIp(req: NextRequest): string {
+  const fwd = req.headers.get('x-forwarded-for');
+  if (fwd) return fwd.split(',')[0].trim().slice(0, 64);
+  return (req.headers.get('x-real-ip') || 'unknown').trim().slice(0, 64);
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
+    const redis = getRedis();
     const expectedPin = String(process.env.EDIT_PIN || '1234');
+    const ip = getClientIp(req);
+    const rlKey = `cinemate:pin_rl:${ip}`;
+
+    // Rate limit: max 2 failed PIN attempts per hour per IP
+    const currentFails = Number((await redis.get(rlKey)) || 0);
+    if (currentFails >= 2) {
+      return NextResponse.json(
+        { ok: false, error: 'Too many wrong PIN attempts. Locked for 1 hour.' },
+        { status: 429 }
+      );
+    }
+
     if (String(body.pin || '') !== expectedPin) {
-      return NextResponse.json({ ok: false, error: 'Invalid 4-digit edit PIN.' }, { status: 401 });
+      const nextFails = await redis.incr(rlKey);
+      if (nextFails === 1) {
+        await redis.expire(rlKey, 3600);
+      }
+      const locked = nextFails >= 2;
+      return NextResponse.json(
+        {
+          ok: false,
+          error: locked
+            ? 'Too many wrong PIN attempts. Locked for 1 hour.'
+            : 'Incorrect PIN. 1 attempt remaining this hour.'
+        },
+        { status: locked ? 429 : 401 }
+      );
+    }
+
+    // Valid PIN resets rate-limit counter for this IP
+    if (currentFails > 0) {
+      await redis.del(rlKey).catch(() => {});
     }
 
     if (body.action === 'verifyPin') {
       return NextResponse.json({ ok: true });
     }
-
-    const redis = getRedis();
     const state = await loadState(redis);
     const action = body.action;
 

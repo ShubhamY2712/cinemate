@@ -685,7 +685,7 @@ export function PinModal({
 }: {
   open: boolean;
   onClose: () => void;
-  onVerify: (pin: string) => Promise<boolean>;
+  onVerify: (pin: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const [pin, setPin] = useState('');
   const [err, setErr] = useState('');
@@ -695,13 +695,13 @@ export function PinModal({
     e.preventDefault();
     setBusy(true);
     setErr('');
-    const ok = await onVerify(pin.trim());
+    const result = await onVerify(pin.trim());
     setBusy(false);
-    if (ok) {
+    if (result.ok) {
       setPin('');
       onClose();
     } else {
-      setErr('Incorrect 4-digit PIN.');
+      setErr(result.error || 'Incorrect 4-digit PIN.');
     }
   };
 

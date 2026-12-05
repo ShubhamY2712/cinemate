@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Paperclip, Send, Trash2, Play, ExternalLink, Plus, Clock, Sparkles, Check } from 'lucide-react';
+import { Paperclip, Send, Trash2, Play, ExternalLink, Plus, Clock, Sparkles, Check, Lock } from 'lucide-react';
 import type { ChatMessage, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { FALLBACK_POSTER } from '@/lib/seed';
 import { formatChatReplyHtml } from '@/lib/formatChat';
@@ -68,7 +68,9 @@ export default function CuratorChat({
   onOpenTrailer,
   showToast,
   sharedIncoming,
-  onClearSharedIncoming
+  onClearSharedIncoming,
+  chatLocked,
+  onRequestUnlock
 }: {
   chatHistory: ChatMessage[];
   watchlist: WatchlistItem[];
@@ -82,6 +84,8 @@ export default function CuratorChat({
   showToast: (msg: string) => void;
   sharedIncoming?: { text?: string; files?: File[] } | null;
   onClearSharedIncoming?: () => void;
+  chatLocked?: boolean;
+  onRequestUnlock?: () => void;
 }) {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -234,6 +238,23 @@ export default function CuratorChat({
         ref={scrollRef}
         className="glass-card max-h-[65dvh] min-h-[300px] space-y-6 overflow-y-auto rounded-2xl p-4 sm:p-6"
       >
+        {chatLocked && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold/30 bg-gold/10 px-3.5 py-2.5">
+            <div className="flex items-center gap-2 text-xs text-zinc-200">
+              <Lock className="h-3.5 w-3.5 shrink-0 text-gold" />
+              <span>Past chat history is private. Unlock with your PIN to view previous messages.</span>
+            </div>
+            {onRequestUnlock && (
+              <button
+                type="button"
+                onClick={onRequestUnlock}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-gold px-3 py-1 text-xs font-bold text-obsidian hover:bg-goldHover"
+              >
+                Unlock
+              </button>
+            )}
+          </div>
+        )}
         {!chatHistory.length && (
           <div className="rounded-2xl border border-gold/25 bg-obsidian/80 p-5 text-sm text-zinc-200">
             <p className="text-[11px] font-bold uppercase tracking-wider text-gold">CineMate Curator</p>
