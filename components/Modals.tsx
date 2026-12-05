@@ -6,7 +6,7 @@ import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary 
 import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye } from 'lucide-react';
 import type { ProfileMemory, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
-import { formatStars } from '@/lib/formatChat';
+import { formatStars, ottBadgeClass } from '@/lib/formatChat';
 
 export function TrailerModal({
   trailer,
@@ -780,6 +780,11 @@ export function SettingsModal({
     setNotes(profileMemory?.tasteNotes || '');
   }, [profileMemory, open]);
 
+  const activeOtts = ['Netflix', 'Prime Video', 'JioHotstar', 'SonyLIV', 'ZEE5', 'Apple TV+'];
+  const lovedTitles = profileMemory?.watchedAndLoved || [];
+  const ratingsMap = profileMemory?.watchedRatings || {};
+  const learnedTags = [...(profileMemory?.extraGenres || []), ...(profileMemory?.extraMoods || [])];
+
   return (
     <AnimatePresence>
       {open && (
@@ -791,81 +796,158 @@ export function SettingsModal({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
         >
           <motion.div
-            initial={{ scale: 0.94, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.96, opacity: 0 }}
+            initial={{ scale: 0.95, opacity: 0, y: 8 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.96, opacity: 0, y: 4 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-gold/25 bg-elevated p-6 shadow-2xl"
+            className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-gold/25 bg-[#0D101A] p-5 shadow-[0_28px_80px_rgba(0,0,0,0.92)] sm:p-6"
           >
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <div className="flex items-center gap-3">
+            {/* Subtle Top Gold Ambient Glow */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-[radial-gradient(circle_at_50%_0%,rgba(230,184,79,0.14),transparent_70%)]"
+            />
+
+            {/* Editorial Member Header */}
+            <div className="relative z-10 flex items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+              <div className="flex min-w-0 items-center gap-3.5">
                 {AVATAR_DATA_URI ? (
                   <img
                     src={AVATAR_DATA_URI}
                     alt="Profile avatar"
-                    className="h-12 w-12 rounded-full border-2 border-gold/60 object-cover"
+                    className="h-12 w-12 shrink-0 rounded-2xl border border-gold/50 object-cover shadow-[0_0_24px_rgba(230,184,79,0.18)]"
                   />
                 ) : (
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full border border-gold/40 bg-gold/15 font-display text-lg font-bold text-gold">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-gold/40 bg-gold/15 font-display text-lg font-bold text-gold">
                     S
                   </div>
                 )}
-                <div>
-                  <h3 className="font-display text-lg font-bold text-white">CineMate Profile &amp; Settings</h3>
-                  <p className="text-xs text-zinc-400">India OTT Curator • Next.js 3.0 + Upstash Redis</p>
+                <div className="min-w-0">
+                  <h3 className="truncate font-display text-xl font-bold tracking-tight text-white">
+                    Taste Profile
+                  </h3>
+                  <p className="mt-0.5 text-xs font-medium text-gold/85">
+                    Private India OTT Member
+                  </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={onClose}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 text-zinc-300 hover:border-gold"
+                aria-label="Close Taste Profile"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-white/[0.03] text-zinc-300 transition hover:border-gold/45 hover:text-gold"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-4 space-y-4">
-              <div className="rounded-2xl border border-white/10 bg-obsidian/80 p-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Watched &amp; Loved Memory</p>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-200">
-                  {profileMemory?.watchedAndLoved?.length
-                    ? profileMemory.watchedAndLoved.join(', ')
-                    : 'None added yet — tell CineMate in Chat!'}
-                </p>
+            <div className="relative z-10 mt-5 space-y-4">
+              {/* Taste DNA: Active India OTTs + Audio Rules */}
+              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Active India OTTs</p>
+                  <span className="text-[11px] font-medium text-zinc-400">English • Hindi • Hindi Dubs</span>
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {activeOtts.map((ott) => (
+                    <span
+                      key={ott}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${ottBadgeClass(ott)}`}
+                    >
+                      {ott}
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-3">
+                  {learnedTags.length > 0 ? (
+                    learnedTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-200"
+                      >
+                        {tag}
+                      </span>
+                    ))
+                  ) : (
+                    <>
+                      <span className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
+                        14 Core Genres
+                      </span>
+                      <span className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
+                        11 Curated Moods
+                      </span>
+                      <span className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
+                        No Pure Horror / Sci-Fi
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-obsidian/80 p-4">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Learned Genres &amp; Moods</p>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-200">
-                  {[...(profileMemory?.extraGenres || []), ...(profileMemory?.extraMoods || [])].join(', ') ||
-                    'Using your 14 core genres & 11 moods'}
-                </p>
+              {/* Watched & Loved Starred Chips */}
+              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gold">Watched &amp; Loved</p>
+                  {lovedTitles.length > 0 && (
+                    <span className="text-[11px] font-medium text-zinc-400 tabular-nums">
+                      {lovedTitles.length} {lovedTitles.length === 1 ? 'title' : 'titles'}
+                    </span>
+                  )}
+                </div>
+                {lovedTitles.length > 0 ? (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {lovedTitles.map((rawTitle) => {
+                      const baseKey = String(rawTitle).replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+                      const r = ratingsMap[baseKey];
+                      return (
+                        <span
+                          key={rawTitle}
+                          className="inline-flex items-center gap-1 rounded-full border border-gold/25 bg-gold/[0.08] px-2.5 py-1 text-[11px] font-medium text-zinc-100"
+                        >
+                          <Star className="h-3 w-3 shrink-0 fill-gold text-gold" />
+                          <span>{rawTitle}</span>
+                          {r && <span className="ml-0.5 font-bold text-gold tabular-nums">{r}</span>}
+                        </span>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-1.5 text-xs text-zinc-400">
+                    None logged yet — tell Curator in Chat what you watched &amp; loved.
+                  </p>
+                )}
               </div>
 
+              {/* Custom Taste Notes */}
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-zinc-300">Custom Taste Notes</label>
+                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  Custom Taste Notes
+                </label>
                 <textarea
                   rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Add personal taste rules for CineMate..."
-                  className="w-full rounded-xl border border-white/15 bg-obsidian p-3 text-xs text-white placeholder-zinc-500 focus:border-gold"
+                  placeholder="Add personal taste rules, favorite directors, or mood preferences..."
+                  className="w-full resize-none rounded-2xl border border-white/12 bg-obsidian/90 p-3.5 text-xs leading-relaxed text-white placeholder-zinc-500 transition focus:border-gold/55 focus:outline-none"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              {/* Balanced 2-Column Footer */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={onExportBackup}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/40"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/40 hover:text-gold"
                 >
-                  <Download className="h-3.5 w-3.5" /> Export Backup (.json)
+                  <Download className="h-3.5 w-3.5" /> Export JSON
                 </button>
                 <button
                   type="button"
                   onClick={() => onSaveNotes(notes)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover"
+                  className="btn-gold-luxury inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
                 >
-                  <Save className="h-3.5 w-3.5" /> Save Taste Notes
+                  <Save className="h-3.5 w-3.5" /> Save Notes
                 </button>
               </div>
             </div>
