@@ -79,3 +79,28 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   outline: 2px solid #E6B84F;
   outline-offset: 2px;
 }
+
+.btn-gold-luxury {
+  background: linear-gradient(135deg, #F4D584 0%, #E6B84F 48%, #C7922E 100%);
+  color: #090B12;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    0 10px 26px rgba(230, 184, 79, 0.22);
+  transition: transform 160ms ease, box-shadow 180ms ease, filter 180ms ease;
+}
+
+.btn-gold-luxury:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.58),
+    0 14px 32px rgba(230, 184, 79, 0.32);
+}
+
+.hero-stage {
+  background: linear-gradient(160deg, rgba(20, 24, 38, 0.85) 0%, rgba(10, 12, 19, 0.96) 100%);
+  border: 1px solid rgba(230, 184, 79, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 28px 64px rgba(0, 0, 0, 0.68),
+    0 0 48px rgba(230, 184, 79, 0.08);
+}
