@@ -194,8 +194,20 @@ export default function CuratorChat({
           mediaList: files
         })
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || 'Chat request failed');
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
+      if (!res.ok || !data?.ok) {
+        const fallback =
+          res.status === 504 || /timeout|an error occurred/i.test(rawText)
+            ? 'Curator took too long on live search — please tap Send once more.'
+            : `Chat error (${res.status}). Please try again.`;
+        throw new Error(data?.error || fallback);
+      }
       onChatSuccess(data, label);
     } catch (err: any) {
       showToast(err?.message || 'Chat failed');
