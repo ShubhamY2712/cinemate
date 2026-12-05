@@ -7,10 +7,12 @@ export default async function handler(req, res) {
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const message = String(body.message || '').trim();
-    const media = body.media && body.media.dataBase64 ? body.media : null;
+    const mediaList = Array.isArray(body.mediaList)
+      ? body.mediaList.filter(m => m && m.dataBase64).slice(0, 5)
+      : (body.media && body.media.dataBase64 ? [body.media] : []);
 
-    if (!message && !media) {
-      return res.status(400).json({ ok: false, error: 'Please enter a message or upload a Reel/screenshot.' });
+    if (!message && !mediaList.length) {
+      return res.status(400).json({ ok: false, error: 'Please enter a message or upload Reel/screenshots.' });
     }
 
     const redis = getRedis();
@@ -58,11 +60,11 @@ export default async function handler(req, res) {
     ].filter(Boolean).join('\n');
 
     const parts = [{ text: promptText }];
-    if (media) {
+    for (const m of mediaList) {
       parts.push({
         inline_data: {
-          mime_type: media.mimeType || 'video/mp4',
-          data: media.dataBase64
+          mime_type: m.mimeType || 'image/jpeg',
+          data: m.dataBase64
         }
       });
     }
@@ -97,6 +99,10 @@ export default async function handler(req, res) {
               finalBossReason: p.finalBossReason || '',
               badge: p.badge || 'Chat Pick',
               poster: tmdb.poster || '',
+              backdrop: tmdb.backdrop || '',
+              trailerKey: tmdb.trailerKey || '',
+              voteAverage: tmdb.voteAverage || '',
+              cast: tmdb.cast || [],
               url: p.url || tmdb.tmdbLink || '',
               releaseDate: p.releaseDate || '',
               alreadyWatched: Boolean(p.alreadyWatched),
@@ -163,7 +169,7 @@ export default async function handler(req, res) {
       vaultSaved = Boolean(syncRes && syncRes.vaultMutated);
     }
 
-    const userText = message + (media ? `\n[Attached: ${media.name || 'media'}]` : '');
+    const userText = message + (mediaList.length ? `\n[Attached: ${mediaList.map(m => m.name || 'media').join(', ')}]` : '');
     state.chatHistory = [
       ...(state.chatHistory || []),
       { role: 'user', text: userText, createdAt: new Date().toISOString() },
