@@ -81,8 +81,6 @@ export default function CineMateApp() {
   const [detailItem, setDetailItem] = useState<WatchlistItem | null>(null);
   const [postWatchItem, setPostWatchItem] = useState<WatchlistItem | null>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
-  const [theatreRadar, setTheatreRadar] = useState<any[]>([]);
-  const [theatreBusy, setTheatreBusy] = useState(false);
   const [watchedModalItem, setWatchedModalItem] = useState<WatchlistItem | null>(null);
   const [halfModalItem, setHalfModalItem] = useState<WatchlistItem | null>(null);
   const [pendingChatPrompt, setPendingChatPrompt] = useState('');
@@ -126,29 +124,6 @@ export default function CineMateApp() {
       })
       .catch(() => {});
   }, []);
-
-  const loadTheatreRadar = async (force = false) => {
-    setTheatreBusy(true);
-    try {
-      const res = await fetch(`/api/insights?action=theatreRadar${force ? '&force=1' : ''}`, { cache: 'no-store' });
-      const d = await res.json();
-      if (d?.ok && Array.isArray(d.items)) {
-        setTheatreRadar(d.items);
-        if (force) showToast(`Refreshed ${d.items.length} Theatre → OTT picks!`);
-      }
-    } catch {
-      if (force) showToast('Could not refresh Theatre Radar right now.');
-    } finally {
-      setTheatreBusy(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activePage === 'cinebell' && theatreRadar.length === 0 && !theatreBusy) {
-      loadTheatreRadar(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePage]);
 
   const persistCache = (wl: WatchlistItem[], recs: RecommendedItem[]) => {
     try {
@@ -211,6 +186,33 @@ export default function CineMateApp() {
     () => watchedVaultPool.filter((x) => Boolean(x.nextSeasonAlert)),
     [watchedVaultPool]
   );
+
+  const theatreCountdownItems = useMemo(() => {
+    const isTheatreItem = (x: any) => {
+      const badge = String(x.badge || '').toLowerCase();
+      const ott = String(x.ott || '').toLowerCase();
+      const hook = String(x.hook || x.summary || '').toLowerCase();
+      if (badge.includes('theatre') || badge.includes('theater') || ott.includes('theatre') || ott.includes('theater')) return true;
+      if (x.type === 'movie' && x.releaseDate && !isNaN(new Date(x.releaseDate).getTime())) {
+        const diffDays = Math.ceil((new Date(x.releaseDate).getTime() - Date.now()) / 86400000);
+        if (diffDays >= -14 && diffDays <= 90) return true;
+      }
+      return hook.includes('theatrical') && Boolean(x.releaseDate);
+    };
+    const fromRec = recommended
+      .filter(isTheatreItem)
+      .map((item) => ({ item, source: 'Recommended' as const }));
+    const fromWl = watchlist
+      .filter((x) => x.status !== 'Watched' && isTheatreItem(x))
+      .map((item) => ({ item, source: 'Watchlist / Chat' as const }));
+    const seen = new Set<string>();
+    return [...fromRec, ...fromWl].filter(({ item }) => {
+      const k = String(item.title || '').toLowerCase().trim();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }, [recommended, watchlist]);
 
   const totalBellCount = staleBellItems.length + releaseAlerts.length + seasonAlerts.length;
 
@@ -1341,126 +1343,83 @@ export default function CineMateApp() {
               </div>
             )}
 
-            {/* Theatrical -> India OTT Premiere Countdown */}
+            {/* Theatrical -> India OTT Premiere Countdown (Strictly from Recommended & Chat/Watchlist) */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="flex items-center gap-2 font-display text-base font-bold text-gold">
-                  <Clapperboard className="h-4 w-4" /> Theatre → India OTT Countdown ({theatreRadar.length})
+                  <Clapperboard className="h-4 w-4" /> Theatre → India OTT Countdown ({theatreCountdownItems.length})
                 </h3>
-                <button
-                  type="button"
-                  disabled={theatreBusy}
-                  onClick={() => loadTheatreRadar(true)}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-gold/35 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-gold hover:bg-gold/20 disabled:opacity-50"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${theatreBusy ? 'animate-spin' : ''}`} />
-                  {theatreBusy ? 'Scanning Theatres...' : 'Refresh Radar'}
-                </button>
+                <span className="text-[11px] text-zinc-400">Only from Recommended &amp; Chat / Watchlist</span>
               </div>
-              {theatreBusy && theatreRadar.length === 0 ? (
-                <div className="glass-card rounded-2xl p-5 text-center text-xs text-zinc-400">
-                  Scanning recent Indian theatrical releases &amp; expected OTT drop windows...
-                </div>
-              ) : theatreRadar.length > 0 ? (
+              {theatreCountdownItems.length > 0 ? (
                 <div className="grid grid-cols-1 gap-3.5">
-                  {theatreRadar.map((t) => (
-                    <div key={t.id} className="glass-card overflow-hidden rounded-2xl p-4">
-                      <div className="flex items-start gap-3.5">
-                        <img
-                          referrerPolicy="no-referrer"
-                          src={t.poster || FALLBACK_POSTER}
-                          onError={(e) => {
-                            e.currentTarget.src = FALLBACK_POSTER;
-                          }}
-                          alt={t.title}
-                          className="aspect-[2/3] w-20 shrink-0 rounded-xl border border-white/10 object-cover sm:w-24"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <h4 className="font-display text-base font-bold text-white">
-                              {t.title} {t.year && <span className="text-xs font-normal text-gold">({t.year})</span>}
-                            </h4>
-                            <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
-                              {t.countdownLabel || 'OTT Soon'}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(t.ott)}`}>
-                              Expected: {t.ott}
-                            </span>
-                            <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300">
-                              {t.ottWindow}
-                            </span>
-                            <span className="rounded-md border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-200">
-                              {t.language}
-                            </span>
-                          </div>
-                          <p className="mt-2 text-xs leading-relaxed text-zinc-300">{t.hook}</p>
-                          {t.whyWaitForIt && (
-                            <p className="mt-1.5 text-[11px] text-gold/90">
-                              <span className="font-semibold">Why wait:</span> {t.whyWaitForIt}
-                            </p>
-                          )}
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleApproveRec(
-                                  {
-                                    id: t.id,
-                                    type: 'movie',
-                                    title: t.title,
-                                    year: t.year,
-                                    summary: t.hook,
-                                    genres: t.genres || [],
-                                    language: t.language,
-                                    ott: t.ott,
-                                    ottTag: 'Included',
-                                    runtime: t.runtime || '',
-                                    poster: t.poster,
-                                    url: t.url || ''
-                                  },
-                                  'active'
-                                )
-                              }
-                              className="btn-gold-luxury inline-flex min-h-[36px] items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold"
-                            >
-                              <Plus className="h-3.5 w-3.5" /> Add to Watchlist
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleApproveRec(
-                                  {
-                                    id: t.id,
-                                    type: 'movie',
-                                    title: t.title,
-                                    year: t.year,
-                                    summary: t.hook,
-                                    genres: t.genres || [],
-                                    language: t.language,
-                                    ott: t.ott,
-                                    ottTag: 'Included',
-                                    runtime: t.runtime || '',
-                                    poster: t.poster,
-                                    url: t.url || ''
-                                  },
-                                  'future'
-                                )
-                              }
-                              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-gold/35 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-gold hover:bg-gold/20"
-                            >
-                              <Clock className="h-3.5 w-3.5" /> Cinelounge
-                            </button>
+                  {theatreCountdownItems.map(({ item: t, source }) => {
+                    const diffDays = t.releaseDate
+                      ? Math.ceil((new Date(t.releaseDate).getTime() - Date.now()) / 86400000)
+                      : null;
+                    const countdownLabel =
+                      diffDays === null
+                        ? 'Theatre → OTT'
+                        : diffDays <= 0
+                        ? 'OTT Window Open'
+                        : diffDays <= 7
+                        ? `In ${diffDays}d`
+                        : `~${Math.ceil(diffDays / 7)} Weeks to OTT`;
+                    return (
+                      <div key={t.id} className="glass-card overflow-hidden rounded-2xl p-4">
+                        <div className="flex items-start gap-3.5">
+                          <img
+                            referrerPolicy="no-referrer"
+                            src={t.poster || FALLBACK_POSTER}
+                            onError={(e) => {
+                              e.currentTarget.src = FALLBACK_POSTER;
+                            }}
+                            alt={t.title}
+                            className="aspect-[2/3] w-20 shrink-0 rounded-xl border border-white/10 object-cover sm:w-24"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <h4 className="font-display text-base font-bold text-white">
+                                {t.title} {t.year && <span className="text-xs font-normal text-gold">({t.year})</span>}
+                              </h4>
+                              <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
+                                {countdownLabel}
+                              </span>
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(t.ott)}`}>
+                                {t.ott || 'Expected OTT'}
+                              </span>
+                              <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[10px] font-semibold text-zinc-300">
+                                {source}
+                              </span>
+                              {t.releaseDate && (
+                                <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300 tabular-nums">
+                                  {t.releaseDate}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-2 text-xs leading-relaxed text-zinc-300">{(t as any).summary || (t as any).hook || ''}</p>
+                            {source === 'Recommended' && (
+                              <div className="mt-3">
+                                <button
+                                  type="button"
+                                  onClick={() => setActivePage('recommended')}
+                                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-bold text-gold hover:bg-gold/20"
+                                >
+                                  Review in Recommended
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-sm text-zinc-400">
-                  Tap Refresh Radar to scan upcoming Indian theatrical-to-OTT drops.
+                  No Theatre → OTT titles tracked yet. Theatrical hits suggested in Recommended or Chat ✨ will appear here automatically.
                 </p>
               )}
             </div>

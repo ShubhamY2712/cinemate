@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
       '- **Runtime / Seasons:** exact runtime or season count',
       '- **Binge & Pacing:** (INCLUDE ONLY for Web Series, omit for standalone movies) episode count × avg runtime = total binge time & pacing',
       '- **Watch Order:** (INCLUDE ONLY if the title has prequels, sequels, spin-offs, or multiple seasons; omit completely for standalone titles) exact watch order + India OTT per part',
-      '- **CineMate Verdict:** why it fits your profile & Watch Setting',
+      '- **CineMate Verdict:** why it fits your profile & Watch Setting (if recommending a recent Indian theatrical release heading to OTT soon, set badge to "Theatre → OTT" and include its expected India OTT releaseDate in YYYY-MM-DD)',
       'If the user uploads Reel videos or multiple screenshots, identify all movies/series shown across all frames, verify where they stream in India, and filter them against the user profile.',
       '',
       'PROFILE & PREFERENCE LEARNING:',
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
       '',
       'TRAILING JSON BLOCK (include at the VERY END whenever presenting, recommending, or demoing ANY movie/series card OR updating profile, else omit):',
       '```json',
-      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"Rich 3-5 sentence spoiler-free storyline & setup (world, characters, conflict, stakes, tone)","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false}],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
+      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"Rich 3-5 sentence spoiler-free storyline & setup (world, characters, conflict, stakes, tone)","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming"|"Theatre → OTT","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false}],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
       '```'
     ].join('\n');
 

@@ -33,12 +33,12 @@ export async function runDiscoveryTask(redis: any) {
     '',
     'Task: Pick 3 standout titles for India matching this profile (preferring the live verified TMDB India catalog above where relevant, plus 1 underrated hidden gem):',
     '1) Trending on Instagram Reels/Reddit/India Top 10',
-    '2) Recent New Release or Upcoming OTT Release',
+    '2) Recent New Release, Upcoming OTT Release, or Major Theatrical → India OTT Release (use badge "Theatre → OTT" + expected releaseDate)',
     '3) Underrated Hidden Gem',
     'Return ONLY a valid JSON array of 3 objects with keys:',
     'type ("movie"|"series"), title, year, summary (rich 3-5 sentence spoiler-free storyline & setup covering world, main characters, central conflict, stakes, and tone so the reader clearly understands what the title is about—do not cap at 2 lines), genres (array of strings),',
     'setting (e.g. "Solo / Weekend"), language, ott, ottTag ("Included"|"Rent"), runtime, finalBossReason,',
-    'badge ("Trending"|"New Release"|"Upcoming"|"Hidden Gem"), url (official OTT link), releaseDate (YYYY-MM-DD if upcoming/recent, else "").'
+    'badge ("Trending"|"New Release"|"Upcoming"|"Theatre → OTT"|"Hidden Gem"), url (official OTT link), releaseDate (YYYY-MM-DD if upcoming/recent, else "").'
   ].join('\n');
 
   const rawText = await callGemini({ parts: [{ text: prompt }], temperature: 0.5 });
