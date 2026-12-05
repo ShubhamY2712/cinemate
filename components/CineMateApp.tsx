@@ -21,11 +21,13 @@ import {
   Calendar,
   Star,
   Tv,
-  ArrowUpRight
+  ArrowUpRight,
+  Share2
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
 import { formatStars, getReleaseAlertInfo, isStaleForBell, ottBadgeClass } from '@/lib/formatChat';
+import { generateAndShareCard } from '@/lib/shareCard';
 import CuratorChat from './CuratorChat';
 import {
   DetailDrawer,
@@ -614,6 +616,15 @@ export default function CineMateApp() {
                   className="btn-gold-luxury inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold"
                 >
                   <ArrowUpRight className="h-3.5 w-3.5" /> Move to Watchlist
+                </button>
+              )}
+              {isWatched && (
+                <button
+                  type="button"
+                  onClick={() => generateAndShareCard(item, showToast)}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-zinc-100 hover:border-gold/45 hover:text-gold"
+                >
+                  <Share2 className="h-3.5 w-3.5" /> Share Card
                 </button>
               )}
               {isWatched && Number(item.rating) >= 4 && (

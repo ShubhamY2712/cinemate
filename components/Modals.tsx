@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save } from 'lucide-react';
+import { generateAndShareCard } from '@/lib/shareCard';
+import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2 } from 'lucide-react';
 import type { ProfileMemory, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
 import { formatStars } from '@/lib/formatChat';
@@ -123,6 +124,7 @@ export function DetailDrawer({
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
 }) {
   const [live, setLive] = useState<any>(null);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     if (!item) return;
@@ -237,6 +239,21 @@ export function DetailDrawer({
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/40 bg-obsidian px-4 py-2 text-xs font-semibold text-gold hover:bg-gold/15"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
+                </button>
+                <button
+                  type="button"
+                  disabled={sharing}
+                  onClick={async () => {
+                    setSharing(true);
+                    try {
+                      await generateAndShareCard({ ...item, poster: live?.poster || item.poster });
+                    } finally {
+                      setSharing(false);
+                    }
+                  }}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-zinc-100 hover:border-gold/45 hover:text-gold disabled:opacity-50"
+                >
+                  <Share2 className="h-3.5 w-3.5" /> {sharing ? 'Creating Card...' : 'Share Card'}
                 </button>
               </div>
             </div>
