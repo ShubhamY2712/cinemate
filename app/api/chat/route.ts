@@ -14,9 +14,51 @@ import {
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+function getClientIp(req: NextRequest): string {
+  const fwd = req.headers.get('x-forwarded-for');
+  if (fwd) return fwd.split(',')[0].trim().slice(0, 64);
+  return (req.headers.get('x-real-ip') || 'unknown').trim().slice(0, 64);
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
+    const redis = getRedis();
+    const expectedPin = String(process.env.EDIT_PIN || '1234');
+    const providedPin = String(req.headers.get('x-cinemate-pin') || body.pin || '').trim();
+    const ip = getClientIp(req);
+    const rlKey = `cinemate:pin_rl:${ip}`;
+
+    const currentFails = Number((await redis.get(rlKey)) || 0);
+    if (currentFails >= 2) {
+      return NextResponse.json(
+        { ok: false, error: 'Too many wrong PIN attempts. Locked for 1 hour.' },
+        { status: 429 }
+      );
+    }
+
+    if (!providedPin) {
+      return NextResponse.json(
+        { ok: false, error: 'Unlock with your 4-digit PIN to use CineMate Chat.' },
+        { status: 401 }
+      );
+    }
+
+    if (providedPin !== expectedPin) {
+      const nextFails = await redis.incr(rlKey);
+      if (nextFails === 1) await redis.expire(rlKey, 3600);
+      const locked = nextFails >= 2;
+      return NextResponse.json(
+        {
+          ok: false,
+          error: locked
+            ? 'Too many wrong PIN attempts. Locked for 1 hour.'
+            : 'Incorrect PIN. 1 attempt remaining this hour.'
+        },
+        { status: locked ? 429 : 401 }
+      );
+    }
+
     const message = String(body.message || '').trim();
     const mediaList = Array.isArray(body.mediaList)
       ? body.mediaList.filter((m: any) => m && m.dataBase64).slice(0, 5)
@@ -31,7 +73,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const redis = getRedis();
     const state = await loadState(redis);
     const history = (
       Array.isArray(body.history) && body.history.length ? body.history : state.chatHistory || []

@@ -1749,6 +1749,7 @@ export default function CineMateApp() {
             sharedIncoming={sharedIncoming}
             onClearSharedIncoming={() => setSharedIncoming(null)}
             chatLocked={!unlockedPin}
+            unlockedPin={unlockedPin}
             onRequestUnlock={() => setPinModalOpen(true)}
             onChatSuccess={(data, userText) => {
               setChatHistory((prev) => [

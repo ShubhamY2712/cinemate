@@ -70,6 +70,7 @@ export default function CuratorChat({
   sharedIncoming,
   onClearSharedIncoming,
   chatLocked,
+  unlockedPin,
   onRequestUnlock
 }: {
   chatHistory: ChatMessage[];
@@ -85,6 +86,7 @@ export default function CuratorChat({
   sharedIncoming?: { text?: string; files?: File[] } | null;
   onClearSharedIncoming?: () => void;
   chatLocked?: boolean;
+  unlockedPin?: string;
   onRequestUnlock?: () => void;
 }) {
   const [input, setInput] = useState('');
@@ -158,6 +160,11 @@ export default function CuratorChat({
   };
 
   const sendChat = async (customText?: string, customMedia?: PendingMedia[]) => {
+    if (chatLocked || !unlockedPin) {
+      showToast('Unlock with your PIN to chat with CineMate.');
+      onRequestUnlock?.();
+      return;
+    }
     const msg = (customText !== undefined ? customText : input).trim();
     const files = customMedia !== undefined ? customMedia : mediaList;
     if (!msg && !files.length) return;
@@ -175,7 +182,10 @@ export default function CuratorChat({
     try {
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-cinemate-pin': unlockedPin
+        },
         body: JSON.stringify({
           message: msg,
           history: chatHistory.slice(-10).map((m) => ({ role: m.role, text: m.text })),
@@ -242,7 +252,7 @@ export default function CuratorChat({
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold/30 bg-gold/10 px-3.5 py-2.5">
             <div className="flex items-center gap-2 text-xs text-zinc-200">
               <Lock className="h-3.5 w-3.5 shrink-0 text-gold" />
-              <span>Past chat history is private. Unlock with your PIN to view previous messages.</span>
+              <span>CineMate Chat is locked. Unlock with your PIN to view history &amp; chat.</span>
             </div>
             {onRequestUnlock && (
               <button
@@ -432,40 +442,56 @@ export default function CuratorChat({
             </button>
           </div>
         )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void sendChat();
-          }}
-          className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
-        >
-          <label className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/50">
-            <Paperclip className="h-4 w-4 text-gold" />
-            <span>Upload Reel / Photos (1–5)</span>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="video/*,image/*"
-              multiple
-              onChange={handleFiles}
-              className="hidden"
-            />
-          </label>
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask CineMate or log a Watched & Loved title..."
-            className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold"
-          />
-          <button
-            type="submit"
-            disabled={sending}
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gold px-5 py-2 text-sm font-bold text-obsidian hover:bg-goldHover disabled:opacity-50"
+        {chatLocked ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-obsidian/70 px-4 py-3">
+            <div className="flex items-center gap-2 text-xs text-zinc-400">
+              <Lock className="h-4 w-4 shrink-0 text-gold" />
+              <span>Enter your 4-digit PIN to send messages or upload Reels.</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onRequestUnlock?.()}
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl bg-gold px-4 py-1.5 text-xs font-bold text-obsidian hover:bg-goldHover"
+            >
+              <Lock className="h-3.5 w-3.5" /> Unlock Chat
+            </button>
+          </div>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendChat();
+            }}
+            className="flex flex-col gap-2.5 sm:flex-row sm:items-center"
           >
-            <Send className="h-4 w-4" />
-            <span>{sending ? 'Thinking...' : 'Send'}</span>
-          </button>
-        </form>
+            <label className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-gold/50">
+              <Paperclip className="h-4 w-4 text-gold" />
+              <span>Upload Reel / Photos (1–5)</span>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="video/*,image/*"
+                multiple
+                onChange={handleFiles}
+                className="hidden"
+              />
+            </label>
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask CineMate or log a Watched & Loved title..."
+              className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold"
+            />
+            <button
+              type="submit"
+              disabled={sending}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gold px-5 py-2 text-sm font-bold text-obsidian hover:bg-goldHover disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" />
+              <span>{sending ? 'Thinking...' : 'Send'}</span>
+            </button>
+          </form>
+        )}
       </div>
     </section>
   );
