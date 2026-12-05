@@ -108,7 +108,7 @@ export async function GET(req: NextRequest) {
         'language (e.g. "Hindi" or "Tamil (Hindi Dubbed)"), genres (array of strings), hook (2-3 sentence spoiler-free storyline), whyWaitForIt (1 crisp sentence).'
       ].join('\n');
 
-      const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.4 });
+      const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.4, jsonMode: true });
       const picks = parseJsonArray(raw).slice(0, 6);
 
       const enriched = await Promise.all(
@@ -208,7 +208,7 @@ export async function POST(req: NextRequest) {
         .filter(Boolean)
         .join('\n');
 
-      const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.4 });
+      const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.4, jsonMode: true });
       const verdict = parseJsonObject(raw);
       if (!verdict) {
         return NextResponse.json({ ok: false, error: 'Could not generate Deep Verdict right now.' }, { status: 500 });
@@ -239,7 +239,7 @@ export async function POST(req: NextRequest) {
         '}'
       ].join('\n');
 
-      const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.45 });
+      const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.45, jsonMode: true });
       const deepDive = parseJsonObject(raw);
       if (!deepDive) {
         return NextResponse.json({ ok: false, error: 'Could not generate Post-Watch Deep Dive right now.' }, { status: 500 });
