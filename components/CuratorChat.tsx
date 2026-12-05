@@ -202,6 +202,34 @@ export default function CuratorChat({
     }
   };
 
+  if (chatLocked) {
+    return (
+      <section aria-label="CineMate Curator Chat" className="space-y-4">
+        <div className="glass-card relative overflow-hidden rounded-3xl border border-gold/25 px-6 py-12 text-center sm:py-16">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(230,184,79,0.14),transparent_62%)]" />
+          <div className="relative z-10 mx-auto flex max-w-md flex-col items-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-gold/45 bg-gradient-to-br from-gold/20 via-gold/10 to-transparent text-gold shadow-[0_0_36px_rgba(230,184,79,0.22)]">
+              <Lock className="h-7 w-7" />
+            </div>
+            <h2 className="mt-5 font-display text-2xl font-bold tracking-wide text-white">
+              Private Curator Vault
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-zinc-400 sm:text-sm">
+              Enter your 4-digit PIN to view past chats, upload Reels, or ask CineMate for picks.
+            </p>
+            <button
+              type="button"
+              onClick={() => onRequestUnlock?.()}
+              className="btn-gold-luxury mt-6 inline-flex min-h-[46px] items-center gap-2 rounded-xl px-7 py-2.5 text-sm font-bold tracking-wide"
+            >
+              <Lock className="h-4 w-4" /> Unlock Chat
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section aria-label="CineMate Curator Chat" className="space-y-4">
       <div className="glass-card rounded-2xl p-4 sm:p-5">
