@@ -636,6 +636,7 @@ export default function CineMateApp() {
     const ser = watchedVaultPool.filter((x) => x.type === 'series').length;
     const rated = watchedVaultPool.filter((x) => Number(x.rating) > 0);
     const avg = rated.length ? (rated.reduce((a, b) => a + Number(b.rating), 0) / rated.length).toFixed(1) : '—';
+    const fiveStarCount = rated.filter((x) => Number(x.rating) >= 4.5).length;
     const gCounts: Record<string, number> = {};
     const oCounts: Record<string, number> = {};
     watchedVaultPool.forEach((w) => {
@@ -644,9 +645,15 @@ export default function CineMateApp() {
       });
       if (w.ott && w.ott !== 'Check OTT') oCounts[w.ott] = (oCounts[w.ott] || 0) + 1;
     });
-    const topGenres = Object.entries(gCounts).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0]);
+    const topGenres = Object.entries(gCounts).sort((a, b) => b[1] - a[1]).slice(0, 4).map((e) => e[0]);
     const topOtt = Object.entries(oCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
-    return { mov, ser, avg, topGenres, topOtt };
+    const crownJewel =
+      [...watchedVaultPool].sort(
+        (a, b) =>
+          (Number(b.rating) || 0) - (Number(a.rating) || 0) ||
+          (b.poster ? 1 : 0) - (a.poster ? 1 : 0)
+      )[0] || null;
+    return { mov, ser, avg, fiveStarCount, topGenres, topOtt, crownJewel };
   }, [watchedVaultPool]);
 
   // Actions
@@ -1487,41 +1494,151 @@ export default function CineMateApp() {
 
             {/* Watched Vault Taste DNA Strip */}
             {statusFilter === 'Watched' && (
-              <div className="glass-card flex items-start gap-3.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
-                  <Star className="h-5 w-5 fill-current" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-display text-base font-bold text-white">Watched History &amp; Taste DNA</h3>
+              <motion.section
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                className="relative overflow-hidden rounded-3xl border border-gold/30 bg-gradient-to-br from-[#0d1714] via-[#0c0d11] to-[#12100c] shadow-[0_24px_60px_rgba(0,0,0,0.65)] ring-1 ring-inset ring-white/[0.04]"
+              >
+                {/* Atmospheric Crown Jewel blurred poster wash */}
+                {vaultDna.crownJewel?.poster && (
+                  <img
+                    src={vaultDna.crownJewel.poster}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.12] blur-2xl"
+                  />
+                )}
+                {/* Subtle luxury ambient glows */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background:
+                      'radial-gradient(ellipse 65% 55% at 50% 0%, rgba(212,175,55,0.14), transparent 70%), radial-gradient(circle at 0% 100%, rgba(16,86,66,0.22), transparent 55%)'
+                  }}
+                />
+                {/* Top architectural champagne-gold hairline */}
+                <div className="h-px w-full bg-gradient-to-r from-transparent via-gold/60 to-transparent" />
+
+                <div className="relative z-10 p-5 sm:p-6">
+                  {/* Header Row */}
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-3.5">
+                      <img
+                        src="/icon-192.png?v=a3"
+                        alt="CineMate Crest"
+                        className="h-11 w-11 shrink-0 rounded-xl border border-gold/40 object-cover shadow-[0_6px_20px_rgba(212,175,55,0.18)]"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-gold/85">
+                          Private Archive • Taste DNA
+                        </p>
+                        <h3 className="mt-0.5 font-display text-xl font-bold tracking-tight text-white sm:text-2xl">
+                          Watched History &amp; Taste DNA
+                        </h3>
+                      </div>
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => setWrappedOpen(true)}
-                      className="btn-gold-luxury inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                      className="btn-gold-luxury inline-flex min-h-[42px] w-full shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-bold tracking-wide shadow-[0_10px_28px_rgba(212,175,55,0.22)] transition active:scale-[0.98] sm:w-auto"
                     >
-                      <Sparkles className="h-3.5 w-3.5" /> CineMate Wrapped
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>CineMate Wrapped</span>
                     </button>
                   </div>
-                  <p className="text-xs text-zinc-300">
-                    {watchedVaultPool.length} titles ({vaultDna.mov} Movies • {vaultDna.ser} Series) • Average ★ {vaultDna.avg}
-                  </p>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {vaultDna.topOtt && (
-                      <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                        Top OTT: {vaultDna.topOtt}
-                      </span>
-                    )}
-                    {vaultDna.topGenres.map((g) => (
-                      <span
-                        key={g}
-                        className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-0.5 text-[11px] font-medium text-gold"
-                      >
-                        {g}
-                      </span>
-                    ))}
+
+                  {/* 3-Column Architectural Metrics Strip */}
+                  <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <div className="rounded-2xl border border-white/[0.07] bg-black/35 px-4 py-3 backdrop-blur-md">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
+                        Completed
+                      </p>
+                      <p className="mt-1 font-display text-2xl font-bold tabular-nums text-white">
+                        {watchedVaultPool.length}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-zinc-400">
+                        {vaultDna.mov} Movies • {vaultDna.ser} Series
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-white/[0.07] bg-black/35 px-4 py-3 backdrop-blur-md">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
+                        Avg Rating
+                      </p>
+                      <p className="mt-1 flex items-center gap-1.5 font-display text-2xl font-bold tabular-nums text-gold">
+                        <Star className="h-4 w-4 fill-gold text-gold" />
+                        <span>{vaultDna.avg}</span>
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-zinc-400">
+                        {vaultDna.fiveStarCount > 0 ? `${vaultDna.fiveStarCount} top-rated gems` : 'Personal archive score'}
+                      </p>
+                    </div>
+
+                    <div className="col-span-2 rounded-2xl border border-white/[0.07] bg-black/35 px-4 py-3 backdrop-blur-md sm:col-span-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
+                        #1 OTT Home
+                      </p>
+                      <div className="mt-1.5 flex items-center">
+                        {vaultDna.topOtt ? (
+                          <span
+                            className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold ${ottBadgeClass(vaultDna.topOtt)}`}
+                          >
+                            {vaultDna.topOtt}
+                          </span>
+                        ) : (
+                          <span className="font-display text-lg font-semibold text-zinc-400">—</span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-[11px] text-zinc-400">Most watched platform</p>
+                    </div>
                   </div>
+
+                  {/* Signature Genres & Crown Jewel Footer */}
+                  {(vaultDna.topGenres.length > 0 || vaultDna.crownJewel) && (
+                    <div className="mt-4 flex flex-col gap-3 border-t border-white/[0.08] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                      {vaultDna.topGenres.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                            Signature Genres
+                          </span>
+                          {vaultDna.topGenres.map((g) => (
+                            <span
+                              key={g}
+                              className="rounded-full border border-gold/25 bg-gold/[0.07] px-3 py-1 text-[11px] font-medium text-[#ebd594]"
+                            >
+                              {g}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {vaultDna.crownJewel && (
+                        <button
+                          type="button"
+                          onClick={() => setDetailItem(vaultDna.crownJewel)}
+                          className="group inline-flex max-w-full items-center gap-2 self-start rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-left transition hover:border-gold/40 hover:bg-gold/[0.07] sm:self-auto"
+                        >
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/80">
+                            Crown Jewel
+                          </span>
+                          <span className="h-3 w-px bg-white/15" />
+                          <span className="truncate text-xs font-semibold text-zinc-100 group-hover:text-white">
+                            {vaultDna.crownJewel.title}
+                          </span>
+                          {Number(vaultDna.crownJewel.rating) > 0 && (
+                            <span className="shrink-0 text-[11px] font-bold text-gold">
+                              ★ {Number(vaultDna.crownJewel.rating).toFixed(1)}
+                            </span>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-              </div>
+              </motion.section>
             )}
 
             {/* Movies */}
