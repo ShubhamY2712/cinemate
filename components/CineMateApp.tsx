@@ -30,7 +30,8 @@ import {
   BellOff,
   Send,
   LayoutGrid,
-  List
+  List,
+  X
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
@@ -1663,153 +1664,197 @@ export default function CineMateApp() {
             aria-label="Cinepicks"
             className="space-y-5"
           >
-            <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 sm:p-5">
-              <h2 className="font-display text-xl font-bold text-white">Cinepicks</h2>
+            {/* Minimal Luxury Cinepicks Header */}
+            <div className="glass-card flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4">
+              <div className="min-w-0">
+                <h2 className="font-display text-xl font-bold tracking-tight text-white">Cinepicks</h2>
+                <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-gold tabular-nums">
+                  <span className="h-1.5 w-1.5 rounded-full bg-gold/85" />
+                  {recommended.length > 0
+                    ? `${recommended.length} ${recommended.length === 1 ? 'pick ready' : 'picks ready'}`
+                    : 'Queue clear'}
+                </div>
+              </div>
               <button
                 type="button"
                 disabled={discoverBusy}
                 onClick={handleRunDiscovery}
-                className="btn-gold-luxury inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-50"
+                className="btn-gold-luxury inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold disabled:opacity-50 sm:px-4"
               >
-                <RefreshCw className={`h-4 w-4 ${discoverBusy ? 'animate-spin' : ''}`} />
-                {discoverBusy ? 'Discovering India OTTs...' : 'Run Live Discovery Now'}
+                <RefreshCw className={`h-3.5 w-3.5 ${discoverBusy ? 'animate-spin' : ''}`} />
+                {discoverBusy ? 'Discovering…' : 'Discover Picks'}
               </button>
             </div>
 
             {recommended.length ? (
               <div className="grid grid-cols-1 gap-4">
-                {recommended.map((item) => (
-                  <article key={item.id} className="glass-card relative overflow-hidden rounded-2xl">
-                    {(item.backdrop || item.poster) && (
-                      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.14]">
-                        <img
-                          referrerPolicy="no-referrer"
-                          src={item.backdrop || item.poster}
-                          alt=""
-                          className="h-full w-full scale-110 object-cover blur-2xl saturate-150"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-r from-[#0B0D14] via-[#0B0D14]/80 to-[#0B0D14]/65" />
-                      </div>
-                    )}
-                    <div className="relative z-10 flex flex-row items-stretch">
-                      <div className="flex shrink-0 items-start bg-black/25 p-2.5 sm:p-4">
-                        <div className="relative aspect-[2/3] w-28 overflow-hidden rounded-xl border border-white/10 bg-obsidian shadow-xl sm:w-40">
+                {recommended.map((item, idx) => {
+                  const metaParts = [
+                    item.type === 'series' ? 'Web Series' : 'Movie',
+                    item.runtime || '',
+                    item.language || 'English'
+                  ].filter(Boolean);
+                  const moodList = Array.isArray(item.mood) && item.mood.length
+                    ? item.mood
+                    : item.setting
+                    ? String(item.setting).split('/').map((s) => s.trim()).filter(Boolean)
+                    : [];
+                  const subtleChips = [...(item.genres || []).slice(0, 3), ...moodList.slice(0, 1)].slice(0, 4);
+
+                  return (
+                    <motion.article
+                      key={item.id}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.28, delay: Math.min(idx * 0.05, 0.25), ease: [0.22, 1, 0.36, 1] }}
+                      className="glass-card group relative overflow-hidden rounded-2xl border border-white/10 transition duration-300 hover:border-gold/35"
+                    >
+                      {/* Seamless Blurred Cinema Artwork Wash */}
+                      {(item.backdrop || item.poster) && (
+                        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.16]">
                           <img
                             referrerPolicy="no-referrer"
-                            src={item.poster || FALLBACK_POSTER}
-                            onError={(e) => {
-                              e.currentTarget.src = FALLBACK_POSTER;
-                            }}
-                            alt={item.title}
-                            className="h-full w-full object-cover"
+                            src={item.backdrop || item.poster}
+                            alt=""
+                            className="h-full w-full scale-110 object-cover blur-2xl saturate-150"
                           />
-                          <span className="absolute left-2 top-2 rounded-full bg-gold px-2.5 py-0.5 text-[10px] font-bold text-obsidian shadow">
-                            {item.badge || 'Pick'}
-                          </span>
+                          <div className="absolute inset-0 bg-gradient-to-r from-[#0B0D14] via-[#0B0D14]/82 to-[#0B0D14]/65" />
                         </div>
-                      </div>
-                      <div className="flex min-w-0 flex-1 flex-col p-3.5 sm:p-5">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <h3 className="text-base font-bold text-white sm:text-lg">
-                            {item.title}{' '}
-                            {item.year && <span className="text-sm font-semibold text-gold tabular-nums">({item.year})</span>}
-                          </h3>
-                          <span className="rounded-full border border-gold/35 bg-gold/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold">
-                            {item.type === 'series' ? 'Web Series' : 'Movie'}
-                          </span>
-                        </div>
-                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                          <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottBadgeClass(item.ott)}`}>
-                            {item.ott} • {item.ottTag || 'Included'}
-                          </span>
-                          {item.runtime && (
-                            <span className="rounded-md border border-violet-400/30 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-200 tabular-nums">
-                              {item.runtime}
+                      )}
+
+                      <div className="relative z-10 flex flex-col gap-4 p-4 sm:flex-row sm:items-stretch sm:gap-5 sm:p-5">
+                        {/* Top Row on Mobile / Left Poster on Desktop */}
+                        <div className="flex items-start gap-3.5 sm:block sm:shrink-0">
+                          <div className="poster-sheen relative aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-obsidian shadow-2xl sm:w-40 md:w-44">
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={item.poster || FALLBACK_POSTER}
+                              onError={(e) => {
+                                e.currentTarget.src = FALLBACK_POSTER;
+                              }}
+                              alt={item.title}
+                              className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.03]"
+                            />
+                            <span className="absolute left-2 top-2 rounded-full bg-gold/95 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-obsidian shadow">
+                              {item.badge || 'Pick'}
                             </span>
-                          )}
-                          <span className="rounded-md border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-200">
-                            {item.language || 'English'}
-                          </span>
-                        </div>
-                        <p className="mt-2.5 text-sm leading-relaxed text-zinc-200">{item.summary}</p>
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {(item.genres || []).slice(0, 4).map((g) => (
-                            <span
-                              key={g}
-                              className="rounded-md border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-[11px] font-medium text-amber-200"
-                            >
-                              {g}
-                            </span>
-                          ))}
-                          {(Array.isArray(item.mood) && item.mood.length
-                            ? item.mood
-                            : item.setting
-                            ? String(item.setting).split('/').map((s) => s.trim())
-                            : []
-                          )
-                            .filter(Boolean)
-                            .slice(0, 3)
-                            .map((m) => (
-                              <span
-                                key={m}
-                                className="rounded-md border border-white/10 bg-obsidian/80 px-2 py-0.5 text-[11px] text-zinc-300"
-                              >
-                                {m}
-                              </span>
-                            ))}
-                        </div>
-                        {item.finalBossReason && (
-                          <div className="mt-3 rounded-xl border border-gold/30 bg-gold/10 p-3 text-xs leading-relaxed text-zinc-100">
-                            <span className="font-bold text-gold">CineMate Verdict:</span> {item.finalBossReason}
                           </div>
-                        )}
-                        <div className="mt-auto flex flex-wrap gap-2 pt-4">
-                          <button
-                            type="button"
-                            onClick={() => handleApproveRec(item, 'active')}
-                            className="btn-gold-luxury inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
-                          >
-                            <Check className="h-4 w-4" /> Approve (+ Watchlist)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleApproveRec(item, 'future')}
-                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2 text-xs font-semibold text-amber-200"
-                          >
-                            <Clock className="h-3.5 w-3.5" /> Cinelounge
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDismissRec(item)}
-                            className="min-h-[42px] rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-300"
-                          >
-                            Not Approved
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setTrailerState({
-                                title: item.title,
-                                year: item.year,
-                                type: item.type,
-                                key: item.trailerKey
-                              })
-                            }
-                            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-xs font-semibold text-zinc-200"
-                          >
-                            <Play className="h-3.5 w-3.5 fill-current" /> Trailer
-                          </button>
+
+                          {/* Mobile-only Header beside Poster (prevents narrow text column below) */}
+                          <div className="min-w-0 flex-1 sm:hidden">
+                            <h3 className="font-display text-lg font-bold leading-snug text-white">
+                              {item.title}{' '}
+                              {item.year && (
+                                <span className="font-sans text-xs font-semibold text-gold/90 tabular-nums">({item.year})</span>
+                              )}
+                            </h3>
+                            <div className="mt-2">
+                              <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(item.ott)}`}>
+                                {item.ott} • {item.ottTag || 'Included'}
+                              </span>
+                            </div>
+                            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+                              {metaParts.join(' • ')}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Content Body (Full-width on Mobile, Right Column on Desktop) */}
+                        <div className="flex min-w-0 flex-1 flex-col">
+                          {/* Desktop Header */}
+                          <div className="hidden sm:block">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                              <h3 className="font-display text-xl font-bold tracking-tight text-white">
+                                {item.title}{' '}
+                                {item.year && (
+                                  <span className="font-sans text-sm font-semibold text-gold/90 tabular-nums">({item.year})</span>
+                                )}
+                              </h3>
+                              <span className="text-xs font-medium text-zinc-400">
+                                {metaParts.join(' • ')}
+                              </span>
+                            </div>
+                            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                              <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottBadgeClass(item.ott)}`}>
+                                {item.ott} • {item.ottTag || 'Included'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <p className="text-sm leading-relaxed text-zinc-200/95 sm:mt-3">{item.summary}</p>
+
+                          {/* Subtle Monochrome Editorial Chips (max 4) */}
+                          {subtleChips.length > 0 && (
+                            <div className="mt-3 flex flex-wrap gap-1.5">
+                              {subtleChips.map((chip) => (
+                                <span
+                                  key={chip}
+                                  className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300"
+                                >
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Editorial Left-Accented Curator Verdict */}
+                          {item.finalBossReason && (
+                            <div className="mt-3.5 rounded-r-xl border-l-2 border-gold/75 bg-white/[0.035] px-3.5 py-2.5 text-xs leading-relaxed text-zinc-200">
+                              <span className="font-semibold text-gold">CineMate Verdict</span>
+                              <span className="mx-1.5 text-zinc-500">—</span>
+                              {item.finalBossReason}
+                            </div>
+                          )}
+
+                          {/* Balanced Action Bar: Full-width + 3-col on Mobile, Crisp Row on Desktop */}
+                          <div className="mt-auto grid grid-cols-3 gap-2 pt-4 sm:flex sm:flex-wrap sm:items-center">
+                            <button
+                              type="button"
+                              onClick={() => handleApproveRec(item, 'active')}
+                              className="btn-gold-luxury col-span-3 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold sm:col-span-1 sm:flex-1"
+                            >
+                              <Plus className="h-4 w-4" /> Cinephile
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleApproveRec(item, 'future')}
+                              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-gold/15 sm:min-h-[42px] sm:px-3.5"
+                            >
+                              <Clock className="h-3.5 w-3.5" /> Cinelounge
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setTrailerState({
+                                  title: item.title,
+                                  year: item.year,
+                                  type: item.type,
+                                  key: item.trailerKey
+                                })
+                              }
+                              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/30 hover:text-white sm:min-h-[42px] sm:px-3.5"
+                            >
+                              <Play className="h-3.5 w-3.5 fill-current" /> Trailer
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDismissRec(item)}
+                              className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-xs font-semibold text-zinc-400 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300 sm:min-h-[42px] sm:px-3.5"
+                            >
+                              <X className="h-3.5 w-3.5" /> Drop
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </motion.article>
+                  );
+                })}
               </div>
             ) : (
               <div className="glass-card rounded-2xl p-8 text-center">
                 <p className="text-sm text-zinc-300">No pending picks right now.</p>
                 <p className="mt-1 text-xs text-zinc-400">
-                  Tap &ldquo;Run Live Discovery Now&rdquo; above to pull verified India OTT picks immediately.
+                  Tap &ldquo;Discover Picks&rdquo; above to pull verified India OTT recommendations.
                 </p>
               </div>
             )}
