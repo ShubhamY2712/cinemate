@@ -2856,6 +2856,21 @@ export default function CineMateApp() {
                     const ed = ch?.releaseDate ? formatEditorialDate(ch.releaseDate) : null;
                     const displayTitle = ch?.title || item.title;
                     const displayNote = ch?.label || item.nextSeasonAlert || '';
+                    const chapterMonthYear =
+                      ch?.releaseDate && !isNaN(new Date(ch.releaseDate).getTime())
+                        ? new Date(ch.releaseDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+                        : '';
+                    const chapterStatusTag = isLive
+                      ? ''
+                      : isSequel
+                      ? chapterMonthYear
+                        ? `In Theatres • ${chapterMonthYear}`
+                        : 'Coming Soon'
+                      : ch?.releaseDate
+                      ? chapterMonthYear
+                        ? `Expected ${chapterMonthYear}`
+                        : 'Coming Soon'
+                      : 'Coming Soon';
                     const alreadyTracked = watchlist.some(
                       (w) =>
                         w.status !== 'Watched' &&
@@ -2938,23 +2953,34 @@ export default function CineMateApp() {
                               {displayNote}
                             </p>
 
-                            <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-                              <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${ottBadgeClass(ch?.ott || item.ott)}`}>
-                                {ch?.ott || item.ott || 'OTT'}
-                              </span>
+                            {/* Same Coming Soon / In Theatres tag as Cinephile (or live OTT pill once streaming) */}
+                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                              {chapterStatusTag ? (
+                                <span className="inline-flex items-center rounded-full border border-gold/45 bg-[#090B12]/82 px-2.5 py-0.5 text-[10px] font-bold text-[#ebd594] backdrop-blur-md">
+                                  {chapterStatusTag}
+                                </span>
+                              ) : (
+                                <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${ottBadgeClass(ch?.ott || item.ott)}`}>
+                                  {ch?.ott || item.ott || 'OTT'}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Exact same full-size Add to Cinephile button as Cinepicks */}
+                            <div className="mt-auto pt-3.5">
                               {isLive && item.url ? (
                                 <a
                                   href={item.url}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="btn-gold-luxury inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                                  className="btn-gold-luxury inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl px-5 py-2 text-xs font-bold tracking-wide"
                                 >
-                                  <Play className="h-3 w-3 fill-current" /> Watch Now
+                                  <Play className="h-4 w-4 fill-current" /> Watch Now
                                 </a>
                               ) : alreadyTracked ? (
-                                <span className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl border border-emerald-400/35 bg-[#0d261e]/85 px-3 py-1.5 text-[11px] font-semibold text-[#a7e3cb]">
-                                  <Check className="h-3.5 w-3.5" /> In Cinephile
+                                <span className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-400/35 bg-[#0d261e]/85 px-5 py-2 text-xs font-bold tracking-wide text-[#a7e3cb]">
+                                  <Check className="h-4 w-4" /> In Cinephile
                                 </span>
                               ) : (
                                 <button
@@ -2963,9 +2989,9 @@ export default function CineMateApp() {
                                     e.stopPropagation();
                                     handleTrackNextChapter(item);
                                   }}
-                                  className="btn-gold-luxury inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-bold transition active:scale-[0.98]"
+                                  className="btn-gold-luxury inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl px-5 py-2 text-xs font-bold tracking-wide"
                                 >
-                                  <Plus className="h-3.5 w-3.5" /> Cinephile
+                                  <Plus className="h-4 w-4" /> Add to Cinephile
                                 </button>
                               )}
                             </div>
