@@ -189,3 +189,218 @@ export function getReleaseAlertInfo(item: any, source: 'watchlist' | 'recommende
   }
   return { badge: `Releases in ${diffDays}d`, tone: 'border-gold/40 bg-gold/15 text-gold' };
 }
+
+export const APPROVED_CORE_GENRES = [
+  'Action & Adventure',
+  'Thriller & Mystery',
+  'Crime & Detective',
+  'Fantasy & Mythology',
+  'Horror Comedy',
+  'Drama',
+  'Comedy & Satire',
+  'Comedy Thriller',
+  'Romance',
+  'Documentary & True Crime',
+  'Anime & Animation',
+  'Historical & Period',
+  'Biopic & Sports',
+  'Family',
+  'Indian Army & Historical War'
+];
+
+export const APPROVED_CORE_MOODS = [
+  'Light & Feel-Good',
+  'Romantic / Heartwarming',
+  'Mind-Bending / Smart',
+  'Dark & Gritty',
+  'Emotional / Tearjerker',
+  'Laugh-Out-Loud Comedy',
+  'Cozy / Comfort Watch',
+  'Epic / High-Scale',
+  'Slow-Burn / Atmospheric',
+  'Fast-Paced / Bingeable',
+  'Nostalgic'
+];
+
+const NOISE_TAGS = new Set([
+  'holiday',
+  'christmas',
+  'festive',
+  'solo',
+  'solo watch',
+  'date night',
+  'family night',
+  'watched & loved',
+  'royal rom-com',
+  'festive rom-com',
+  'slapstick',
+  'warm',
+  'witty',
+  'edge-of-seat / tense',
+  'edge-of-seat',
+  'tense',
+  'solo / late night',
+  'solo / date night / family',
+  'late night'
+]);
+
+const GENRE_ALIAS_MAP: Record<string, string[]> = {
+  'action': ['Action & Adventure'],
+  'adventure': ['Action & Adventure'],
+  'action & thriller': ['Action & Adventure', 'Thriller & Mystery'],
+  'thriller': ['Thriller & Mystery'],
+  'mystery': ['Thriller & Mystery'],
+  'crime': ['Crime & Detective'],
+  'detective': ['Crime & Detective'],
+  'fantasy': ['Fantasy & Mythology'],
+  'mythology': ['Fantasy & Mythology'],
+  'fantasy & family': ['Fantasy & Mythology', 'Family'],
+  'comedy': ['Comedy & Satire'],
+  'satire': ['Comedy & Satire'],
+  'comedy & romance': ['Comedy & Satire', 'Romance'],
+  'rom-com': ['Comedy & Satire', 'Romance'],
+  'romcom': ['Comedy & Satire', 'Romance'],
+  'drama & mystery': ['Drama', 'Thriller & Mystery'],
+  'animation': ['Anime & Animation'],
+  'anime': ['Anime & Animation'],
+  'documentary': ['Documentary & True Crime'],
+  'true crime': ['Documentary & True Crime'],
+  'historical': ['Historical & Period'],
+  'period': ['Historical & Period'],
+  'biopic': ['Biopic & Sports'],
+  'sports': ['Biopic & Sports'],
+  'war': ['Indian Army & Historical War']
+};
+
+const MOOD_ALIAS_MAP: Record<string, string> = {
+  'feel-good': 'Light & Feel-Good',
+  'feel good': 'Light & Feel-Good',
+  'lighthearted': 'Light & Feel-Good',
+  'light & feel-good': 'Light & Feel-Good',
+  'romantic': 'Romantic / Heartwarming',
+  'heartwarming': 'Romantic / Heartwarming',
+  'romantic / heartwarming': 'Romantic / Heartwarming',
+  'mind-bending': 'Mind-Bending / Smart',
+  'smart': 'Mind-Bending / Smart',
+  'dark': 'Dark & Gritty',
+  'gritty': 'Dark & Gritty',
+  'emotional': 'Emotional / Tearjerker',
+  'tearjerker': 'Emotional / Tearjerker',
+  'laugh-out-loud': 'Laugh-Out-Loud Comedy',
+  'cozy': 'Cozy / Comfort Watch',
+  'comfort watch': 'Cozy / Comfort Watch',
+  'epic': 'Epic / High-Scale',
+  'high-scale': 'Epic / High-Scale',
+  'slow-burn': 'Slow-Burn / Atmospheric',
+  'atmospheric': 'Slow-Burn / Atmospheric',
+  'fast-paced': 'Fast-Paced / Bingeable',
+  'bingeable': 'Fast-Paced / Bingeable',
+  'nostalgic': 'Nostalgic'
+};
+
+export function normalizeGenresForDisplay(
+  rawGenres: unknown,
+  extraGenres: string[] = [],
+  allowNew = false
+): string[] {
+  const approvedMap = new Map<string, string>();
+  [...APPROVED_CORE_GENRES, ...(extraGenres || [])].forEach((g) => {
+    const clean = String(g || '').trim();
+    if (clean) approvedMap.set(clean.toLowerCase(), clean);
+  });
+
+  const rawList = Array.isArray(rawGenres)
+    ? rawGenres
+    : rawGenres
+    ? String(rawGenres).split(',').map((s) => s.trim())
+    : [];
+
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (val: string) => {
+    const key = val.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(val);
+    }
+  };
+
+  for (const raw of rawList) {
+    const clean = String(raw || '').trim();
+    if (!clean) continue;
+    const low = clean.toLowerCase();
+    if (NOISE_TAGS.has(low)) continue;
+    if (approvedMap.has(low)) {
+      push(approvedMap.get(low)!);
+      continue;
+    }
+    if (GENRE_ALIAS_MAP[low]) {
+      GENRE_ALIAS_MAP[low].forEach((mapped) => {
+        if (approvedMap.has(mapped.toLowerCase())) push(approvedMap.get(mapped.toLowerCase())!);
+      });
+      continue;
+    }
+    if (allowNew) {
+      push(clean);
+    }
+  }
+  return out;
+}
+
+export function normalizeMoodsForDisplay(
+  rawMood: unknown,
+  extraMoods: string[] = [],
+  allowNew = false
+): string[] {
+  const approvedMap = new Map<string, string>();
+  [...APPROVED_CORE_MOODS, ...(extraMoods || [])].forEach((m) => {
+    const clean = String(m || '').trim();
+    if (clean) approvedMap.set(clean.toLowerCase(), clean);
+  });
+
+  const rawList: string[] = [];
+  if (Array.isArray(rawMood)) {
+    rawMood.forEach((m) => {
+      String(m || '')
+        .split(',')
+        .forEach((part) => {
+          const p = part.trim();
+          if (p) rawList.push(p);
+        });
+    });
+  } else if (rawMood) {
+    String(rawMood)
+      .split(',')
+      .forEach((part) => {
+        const p = part.trim();
+        if (p) rawList.push(p);
+      });
+  }
+
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (val: string) => {
+    const key = val.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(val);
+    }
+  };
+
+  for (const clean of rawList) {
+    const low = clean.toLowerCase();
+    if (NOISE_TAGS.has(low)) continue;
+    if (approvedMap.has(low)) {
+      push(approvedMap.get(low)!);
+      continue;
+    }
+    if (MOOD_ALIAS_MAP[low] && approvedMap.has(MOOD_ALIAS_MAP[low].toLowerCase())) {
+      push(approvedMap.get(MOOD_ALIAS_MAP[low].toLowerCase())!);
+      continue;
+    }
+    if (allowNew) {
+      push(clean);
+    }
+  }
+  return out;
+}

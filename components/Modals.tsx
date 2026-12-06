@@ -6,7 +6,7 @@ import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary 
 import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause } from 'lucide-react';
 import type { ProfileMemory, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
-import { formatStars, ottBadgeClass } from '@/lib/formatChat';
+import { formatStars, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass } from '@/lib/formatChat';
 
 export function TrailerModal({
   trailer,
@@ -116,12 +116,14 @@ export function TrailerModal({
 
 export function DetailDrawer({
   item,
+  profileMemory,
   onClose,
   onOpenTrailer,
   onMarkWatched,
   onMarkPaused
 }: {
   item: WatchlistItem | null;
+  profileMemory?: ProfileMemory;
   onClose: () => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
   onMarkWatched?: (item: WatchlistItem) => void;
@@ -266,18 +268,31 @@ export function DetailDrawer({
                 </div>
               )}
 
-              {(item.genres || []).length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(item.genres || []).map((g) => (
-                    <span
-                      key={g}
-                      className="rounded-full border border-gold/25 bg-gold/[0.07] px-3 py-1 text-[11px] font-medium text-[#ebd594]"
-                    >
-                      {g}
-                    </span>
-                  ))}
-                </div>
-              )}
+              {(() => {
+                const drawerGenres = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false).slice(0, 3);
+                const drawerMoods = normalizeMoodsForDisplay(item.mood, profileMemory?.extraMoods || [], false).slice(0, 2);
+                if (!drawerGenres.length && !drawerMoods.length) return null;
+                return (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {drawerGenres.map((g) => (
+                      <span
+                        key={g}
+                        className="rounded-full border border-gold/30 bg-gold/[0.08] px-3 py-1 text-[11px] font-medium text-[#ebd594]"
+                      >
+                        {g}
+                      </span>
+                    ))}
+                    {drawerMoods.map((mood) => (
+                      <span
+                        key={mood}
+                        className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-3 py-1 text-[11px] font-medium text-[#a7e3cb]"
+                      >
+                        {mood}
+                      </span>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* 2-Tier Editorial Action Footer */}
               <div className="space-y-2.5 border-t border-white/[0.07] pt-4">
@@ -309,24 +324,30 @@ export function DetailDrawer({
                   </button>
                 </div>
 
-                {/* Tier 2: Status & Curator Utility Actions */}
-                <div className="flex flex-wrap gap-2">
+                {/* Tier 2: Status & Curator Utility Actions (Flush Edge-to-Edge with Tier 1) */}
+                <div
+                  className={`grid gap-2 ${
+                    item.status !== 'Watched' && onMarkWatched && onMarkPaused
+                      ? 'grid-cols-2 sm:grid-cols-4'
+                      : 'grid-cols-2'
+                  }`}
+                >
                   {item.status !== 'Watched' && onMarkWatched && (
                     <button
                       type="button"
                       onClick={() => onMarkWatched(item)}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:bg-gold/12 hover:text-gold active:scale-[0.98]"
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:bg-gold/12 hover:text-gold active:scale-[0.98]"
                     >
-                      <Eye className="h-3.5 w-3.5" /> Watched
+                      <Eye className="h-3.5 w-3.5 shrink-0" /> Watched
                     </button>
                   )}
                   {item.status !== 'Watched' && onMarkPaused && (
                     <button
                       type="button"
                       onClick={() => onMarkPaused(item)}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:bg-gold/12 hover:text-gold active:scale-[0.98]"
+                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:bg-gold/12 hover:text-gold active:scale-[0.98]"
                     >
-                      <Pause className="h-3.5 w-3.5" /> Paused
+                      <Pause className="h-3.5 w-3.5 shrink-0" /> Paused
                     </button>
                   )}
                   <button
@@ -358,9 +379,9 @@ export function DetailDrawer({
                         setVerdictBusy(false);
                       }
                     }}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-gold/40 bg-gradient-to-r from-[#0e231c] via-[#121c18] to-gold/15 px-3.5 py-2 text-xs font-bold text-gold transition hover:border-gold/70 hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-gold/40 bg-gradient-to-r from-[#0e231c] via-[#121c18] to-gold/15 px-3 py-2 text-xs font-bold text-gold transition hover:border-gold/70 hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
                   >
-                    <Sparkles className="h-3.5 w-3.5" /> {verdictBusy ? 'Analyzing...' : verdict ? 'Refresh Verdict' : 'Deep Verdict'}
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" /> {verdictBusy ? 'Analyzing...' : verdict ? 'Refresh' : 'Deep Verdict'}
                   </button>
                   <button
                     type="button"
@@ -373,9 +394,9 @@ export function DetailDrawer({
                         setSharing(false);
                       }
                     }}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:text-gold active:scale-[0.98] disabled:opacity-50"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:text-gold active:scale-[0.98] disabled:opacity-50"
                   >
-                    <Share2 className="h-3.5 w-3.5" /> {sharing ? 'Creating...' : 'Share Card'}
+                    <Share2 className="h-3.5 w-3.5 shrink-0" /> {sharing ? 'Creating...' : 'Share Card'}
                   </button>
                 </div>
               </div>

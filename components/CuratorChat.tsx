@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { FALLBACK_POSTER } from '@/lib/seed';
-import { formatChatReplyHtml, ottBadgeClass } from '@/lib/formatChat';
+import {formatChatReplyHtml, ottBadgeClass, normalizeGenresForDisplay, normalizeMoodsForDisplay} from '@/lib/formatChat';
 
 interface PendingMedia {
   name: string;
@@ -395,8 +395,8 @@ export default function CuratorChat({
                       const pickerOpen = ratingPickerKey === cardKey;
                       const ottCls = ottBadgeClass(r.ott || '');
                       const formatLabel = r.type === 'series' ? 'Web Series' : 'Movie';
-                      const genresList = (r.genres || []).filter((g) => g && g !== 'Watched & Loved').slice(0, 3);
-                      const moodsList = (Array.isArray(r.mood) ? r.mood : r.mood ? [String(r.mood)] : []).filter(Boolean).slice(0, 2);
+                      const genresList = normalizeGenresForDisplay(r.genres, profileMemory?.extraGenres || [], true).slice(0, 3);
+                      const moodsList = normalizeMoodsForDisplay(r.mood, profileMemory?.extraMoods || [], true).slice(0, 2);
 
                       return (
                         <motion.article

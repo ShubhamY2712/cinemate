@@ -7,6 +7,7 @@ import {
   fetchTmdbIndiaInfo
 } from '@/lib/curator.js';
 import { runDiscoveryTask } from '@/lib/discoverTask';
+import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, normalizeGenresForDisplay, normalizeMoodsForDisplay } from '@/lib/formatChat';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -149,6 +150,34 @@ export async function POST(req: NextRequest) {
       }
       if (!rec) return NextResponse.json({ ok: false, error: 'Recommended item not found' }, { status: 404 });
 
+      const pm: any = state.profileMemory || {};
+      const existingExtraGenres: string[] = Array.isArray(pm.extraGenres) ? [...pm.extraGenres] : [];
+      const existingExtraMoods: string[] = Array.isArray(pm.extraMoods) ? [...pm.extraMoods] : [];
+
+      const cleanedGenres = normalizeGenresForDisplay(rec.genres, existingExtraGenres, true);
+      const cleanedMoods = normalizeMoodsForDisplay(rec.mood, existingExtraMoods, true);
+
+      // Strictly on approval: promote any genuinely new Genre or Mood into Taste Profile
+      const knownGenreKeys = new Set([...APPROVED_CORE_GENRES, ...existingExtraGenres].map((g) => g.toLowerCase()));
+      const knownMoodKeys = new Set([...APPROVED_CORE_MOODS, ...existingExtraMoods].map((m) => m.toLowerCase()));
+      cleanedGenres.forEach((g) => {
+        if (!knownGenreKeys.has(g.toLowerCase())) {
+          knownGenreKeys.add(g.toLowerCase());
+          existingExtraGenres.push(g);
+        }
+      });
+      cleanedMoods.forEach((m) => {
+        if (!knownMoodKeys.has(m.toLowerCase())) {
+          knownMoodKeys.add(m.toLowerCase());
+          existingExtraMoods.push(m);
+        }
+      });
+      state.profileMemory = {
+        ...pm,
+        extraGenres: existingExtraGenres,
+        extraMoods: existingExtraMoods
+      };
+
       if (
         !state.watchlist.some(
           (x: any) =>
@@ -165,9 +194,9 @@ export async function POST(req: NextRequest) {
           ott: rec.ott || '',
           ottTag: rec.ottTag || 'Included',
           runtime: rec.runtime || '',
-          genres: rec.genres || [],
+          genres: cleanedGenres,
           language: rec.language || 'English',
-          mood: rec.mood || [rec.setting || 'Solo Watch'],
+          mood: cleanedMoods,
           hook: rec.summary || rec.hook || '',
           poster: rec.poster || '',
           backdrop: rec.backdrop || '',
@@ -182,7 +211,12 @@ export async function POST(req: NextRequest) {
         });
       }
       await saveState(redis, state);
-      return NextResponse.json({ ok: true, watchlist: state.watchlist, recommended: state.recommended });
+      return NextResponse.json({
+        ok: true,
+        watchlist: state.watchlist,
+        recommended: state.recommended,
+        profileMemory: state.profileMemory
+      });
     }
 
     if (action === 'dismiss') {

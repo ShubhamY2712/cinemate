@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
-import { formatStars, getReleaseAlertInfo, isStaleForBell, ottBadgeClass } from '@/lib/formatChat';
+import { formatStars, getReleaseAlertInfo, isStaleForBell, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass } from '@/lib/formatChat';
 import { generateAndShareCard } from '@/lib/shareCard';
 import CuratorChat from './CuratorChat';
 import {
@@ -558,9 +558,8 @@ export default function CineMateApp() {
     };
     CORE_GENRES.forEach(add);
     (profileMemory?.extraGenres || []).forEach(add);
-    watchlist.forEach((x) => (x.genres || []).forEach(add));
     return ['All', ...Array.from(map.values()).sort((x, y) => x.localeCompare(y))];
-  }, [watchlist, profileMemory]);
+  }, [profileMemory]);
 
   const moodOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -571,27 +570,21 @@ export default function CineMateApp() {
       if (!map.has(key)) map.set(key, v);
     };
     CORE_MOODS.forEach(add);
-    PROFILE_MOODS.forEach(add);
     (profileMemory?.extraMoods || []).forEach(add);
-    watchlist.forEach((x) => {
-      if (Array.isArray(x.mood)) x.mood.forEach(add);
-      else if (x.mood) add(String(x.mood));
-    });
     return Array.from(map.values());
-  }, [watchlist, profileMemory]);
+  }, [profileMemory]);
 
   const matchesFilters = (item: WatchlistItem) => {
+    const normGenres = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false);
+    const normMoods = normalizeMoodsForDisplay(item.mood, profileMemory?.extraMoods || [], false);
     if (search.trim()) {
       const q = search.toLowerCase();
-      const hay = `${item.title} ${item.hook || ''} ${(item.genres || []).join(' ')} ${Array.isArray(item.mood) ? item.mood.join(' ') : item.mood || ''} ${item.ott || ''}`.toLowerCase();
+      const hay = `${item.title} ${item.hook || ''} ${normGenres.join(' ')} ${normMoods.join(' ')} ${item.ott || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     if (ottFilter !== 'All' && !(item.ott || '').toLowerCase().includes(ottFilter.toLowerCase())) return false;
-    if (genreFilter !== 'All' && !(item.genres || []).some((g) => g.toLowerCase() === genreFilter.toLowerCase())) return false;
-    if (moodFilter !== 'All') {
-      const mStr = (Array.isArray(item.mood) ? item.mood.join(' ') : item.mood || '').toLowerCase();
-      if (!mStr.includes(moodFilter.split('/')[0].trim().toLowerCase())) return false;
-    }
+    if (genreFilter !== 'All' && !normGenres.some((g) => g.toLowerCase() === genreFilter.toLowerCase())) return false;
+    if (moodFilter !== 'All' && !normMoods.some((m) => m.toLowerCase() === moodFilter.toLowerCase())) return false;
     const st = item.status || 'To Watch';
     if (statusFilter === 'All') {
       if (st === 'Watched') return false;
@@ -728,8 +721,9 @@ export default function CineMateApp() {
       if (res?.ok) {
         if (Array.isArray(res.watchlist)) setWatchlist(res.watchlist);
         if (Array.isArray(res.recommended)) setRecommended(res.recommended);
+        if (res.profileMemory) setProfileMemory(res.profileMemory);
         if (Array.isArray(res.watchlist)) persistCache(res.watchlist, res.recommended || recommended);
-        showToast(section === 'future' ? `Added ${rec.title} to Cinelounge!` : `Added ${rec.title} to Watchlist!`);
+        showToast(section === 'future' ? `Added ${rec.title} to Cinelounge!` : `Added ${rec.title} to Cinephile!`);
       }
     });
   };
@@ -925,10 +919,8 @@ export default function CineMateApp() {
     const lockedParked = isParked && !unlockedPin;
     const ottCls = ottBadgeClass(item.ott);
     const formatLabel = item.type === 'series' ? 'Web Series' : 'Movie';
-    const genresList = (item.genres || []).filter((g) => g && g !== 'Watched & Loved').slice(0, 3);
-    const moodsList = (Array.isArray(item.mood) ? item.mood : item.mood ? String(item.mood).split(',').map((s) => s.trim()) : [])
-      .filter(Boolean)
-      .slice(0, 2);
+    const genresList = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false).slice(0, 3);
+    const moodsList = normalizeMoodsForDisplay(item.mood, profileMemory?.extraMoods || [], false).slice(0, 2);
     const relInfo = getReleaseAlertInfo(item, 'watchlist');
     const statusTone = isWatched
       ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
@@ -1108,7 +1100,7 @@ export default function CineMateApp() {
                 {genresList.map((g) => (
                   <span
                     key={g}
-                    className="rounded-full border border-gold/25 bg-gold/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-[#ebd594]"
+                    className="rounded-full border border-gold/30 bg-gold/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-[#ebd594]"
                   >
                     {g}
                   </span>
@@ -1116,7 +1108,7 @@ export default function CineMateApp() {
                 {moodsList.map((m) => (
                   <span
                     key={m}
-                    className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300"
+                    className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-2.5 py-0.5 text-[11px] font-medium text-[#a7e3cb]"
                   >
                     {m}
                   </span>
@@ -2000,14 +1992,8 @@ export default function CineMateApp() {
                     item.runtime || ''
                   ].filter(Boolean);
                   const languageLabel = item.language || 'English';
-                  const genresList = (item.genres || []).filter((g) => g && g !== 'Watched & Loved').slice(0, 3);
-                  const moodsList = (
-                    Array.isArray(item.mood) && item.mood.length
-                      ? item.mood
-                      : item.setting
-                      ? String(item.setting).split('/').map((s) => s.trim()).filter(Boolean)
-                      : []
-                  ).slice(0, 2);
+                  const genresList = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], true).slice(0, 3);
+                  const moodsList = normalizeMoodsForDisplay(item.mood, profileMemory?.extraMoods || [], true).slice(0, 2);
 
                   return (
                     <motion.article
@@ -2059,9 +2045,7 @@ export default function CineMateApp() {
                             <span className="absolute left-2 top-2 rounded-full bg-gold/95 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-obsidian shadow">
                               {item.badge || 'Pick'}
                             </span>
-                            <span className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full border border-gold/45 bg-black/70 text-gold shadow-lg backdrop-blur-md transition group-hover/poster:scale-110 group-hover/poster:border-gold group-hover/poster:bg-gold group-hover/poster:text-obsidian">
-                              <Play className="h-3.5 w-3.5 translate-x-[1px] fill-current" />
-                            </span>
+
                           </button>
 
                           {/* Mobile-only Header beside Poster (prevents narrow text column below) */}
@@ -2160,14 +2144,14 @@ export default function CineMateApp() {
                             <button
                               type="button"
                               onClick={() => handleApproveRec(item, 'future')}
-                              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-emerald-400/30 bg-[#0d261e]/85 px-4 py-2 text-xs font-semibold text-[#b5e8d4] transition hover:border-emerald-400/55 hover:bg-[#123328] active:scale-[0.98] sm:min-w-[132px]"
+                              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-emerald-400/45 bg-gradient-to-b from-[#133A2C] to-[#0B241B] px-4 py-2 text-xs font-semibold text-[#d2f5e6] shadow-[inset_0_1px_0_rgba(167,243,208,0.18)] transition hover:border-emerald-300/65 hover:from-[#184837] hover:to-[#0F2F23] active:scale-[0.98] sm:min-w-[132px]"
                             >
                               <Clock className="h-3.5 w-3.5" /> Cinelounge
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDismissRec(item)}
-                              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-[#2A1015]/85 px-4 py-2 text-xs font-semibold text-rose-200/95 transition hover:border-rose-400/60 hover:bg-[#3A141C] active:scale-[0.98] sm:min-w-[108px]"
+                              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-rose-400/45 bg-gradient-to-b from-[#451722] to-[#2B0D14] px-4 py-2 text-xs font-semibold text-[#ffd9e2] shadow-[inset_0_1px_0_rgba(253,164,175,0.16)] transition hover:border-rose-300/65 hover:from-[#571D2B] hover:to-[#38111A] active:scale-[0.98] sm:min-w-[108px]"
                             >
                               <X className="h-3.5 w-3.5" /> Drop
                             </button>
@@ -2382,7 +2366,7 @@ export default function CineMateApp() {
                         )}
 
                         <div className="relative z-10 flex items-stretch gap-3.5 p-3.5 sm:gap-4 sm:p-4">
-                          <div className="poster-sheen relative aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-obsidian shadow-xl sm:w-28">
+                          <div className="poster-sheen relative aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-obsidian shadow-xl sm:w-24">
                             <img
                               referrerPolicy="no-referrer"
                               src={item.poster || FALLBACK_POSTER}
@@ -2415,7 +2399,7 @@ export default function CineMateApp() {
                               )}
                             </div>
 
-                            <h4 className="mt-2 line-clamp-2 font-display text-base font-bold leading-snug text-white transition group-hover:text-gold sm:text-lg">
+                            <h4 className="mt-1.5 line-clamp-2 font-display text-base font-bold leading-snug text-white transition group-hover:text-gold sm:text-lg">
                               {item.title}{' '}
                               {item.year && (
                                 <span className="font-sans text-xs font-semibold text-gold/90 tabular-nums">({item.year})</span>
@@ -2423,19 +2407,45 @@ export default function CineMateApp() {
                             </h4>
 
                             {summary && (
-                              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-zinc-300/95">
+                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-300/95">
                                 {summary}
                               </p>
                             )}
 
-                            <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
+                            {(() => {
+                              const cbGenres = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false).slice(0, 2);
+                              const cbMoods = normalizeMoodsForDisplay((item as any).mood, profileMemory?.extraMoods || [], false).slice(0, 1);
+                              if (!cbGenres.length && !cbMoods.length) return null;
+                              return (
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                  {cbGenres.map((g) => (
+                                    <span
+                                      key={g}
+                                      className="rounded-full border border-gold/30 bg-gold/[0.08] px-2.5 py-0.5 text-[10px] font-medium text-[#ebd594]"
+                                    >
+                                      {g}
+                                    </span>
+                                  ))}
+                                  {cbMoods.map((m) => (
+                                    <span
+                                      key={m}
+                                      className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-2.5 py-0.5 text-[10px] font-medium text-[#a7e3cb]"
+                                    >
+                                      {m}
+                                    </span>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+
+                            <div className="mt-auto pt-2.5">
                               {ottUrl ? (
                                 <a
                                   href={ottUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="btn-gold-luxury inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-bold tracking-wide"
+                                  className="btn-gold-luxury inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold tracking-wide"
                                 >
                                   <Play className="h-3.5 w-3.5 fill-current" /> Watch Now
                                 </a>
@@ -2446,7 +2456,7 @@ export default function CineMateApp() {
                                     e.stopPropagation();
                                     setActivePage('recommended');
                                   }}
-                                  className="btn-gold-luxury inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-bold tracking-wide"
+                                  className="btn-gold-luxury inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold tracking-wide"
                                 >
                                   Review in Cinepicks <ArrowUpRight className="h-3.5 w-3.5" />
                                 </button>
@@ -2709,6 +2719,7 @@ export default function CineMateApp() {
       <TrailerModal trailer={trailerState} onClose={() => setTrailerState(null)} />
       <DetailDrawer
         item={detailItem}
+        profileMemory={profileMemory}
         onClose={() => setDetailItem(null)}
         onOpenTrailer={(t) => {
           setDetailItem(null);
