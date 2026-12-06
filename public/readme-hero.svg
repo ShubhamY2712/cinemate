@@ -1,0 +1,106 @@
+<svg width="1200" height="320" viewBox="0 0 1200 320" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E1513"/>
+      <stop offset="50%" stop-color="#0B0D14"/>
+      <stop offset="100%" stop-color="#12100B"/>
+    </linearGradient>
+    <radialGradient id="goldGlow" cx="24%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="emeraldGlow" cx="82%" cy="85%" r="50%">
+      <stop offset="0%" stop-color="#133A2C" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#133A2C" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="goldText" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#F5E3B0"/>
+      <stop offset="100%" stop-color="#D4AF37"/>
+    </linearGradient>
+    <linearGradient id="hairline" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#D4AF37" stop-opacity="0.85"/>
+      <stop offset="55%" stop-color="#F7E7B8" stop-opacity="1"/>
+      <stop offset="80%" stop-color="#10B981" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="shimmer" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#F7E7B8" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
+    </linearGradient>
+    <style>
+      @keyframes pulseDot {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.35; }
+      }
+      @keyframes sweep {
+        0% { transform: translateX(-400px); }
+        100% { transform: translateX(1300px); }
+      }
+      .live-dot { animation: pulseDot 2.2s ease-in-out infinite; }
+      .gold-sweep { animation: sweep 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+      .serif { font-family: Georgia, 'Playfair Display', 'Times New Roman', serif; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+    </style>
+  </defs>
+
+  <!-- Velvet Obsidian Surface -->
+  <rect x="1" y="1" width="1198" height="318" rx="24" fill="url(#bg)" stroke="#D4AF37" stroke-opacity="0.26" stroke-width="1.2"/>
+  <rect x="1" y="1" width="1198" height="318" rx="24" fill="url(#goldGlow)"/>
+  <rect x="1" y="1" width="1198" height="318" rx="24" fill="url(#emeraldGlow)"/>
+
+  <!-- Top Champagne-Gold Hairline + Shimmer -->
+  <rect x="24" y="1" width="1152" height="1.5" fill="url(#hairline)"/>
+  <rect class="gold-sweep" x="0" y="1" width="260" height="2" fill="url(#shimmer)"/>
+
+  <!-- Eyebrow Pill -->
+  <rect x="64" y="46" width="256" height="28" rx="14" fill="#133A2C" fill-opacity="0.82" stroke="#34D399" stroke-opacity="0.4" stroke-width="1"/>
+  <circle class="live-dot" cx="84" cy="60" r="4" fill="#34D399"/>
+  <text x="98" y="64" class="sans" fill="#A7E3CB" font-size="11" font-weight="700" letter-spacing="1.8">AI PRODUCT CASE STUDY • LIVE PWA</text>
+
+  <!-- Brand Wordmark -->
+  <text x="64" y="142" class="serif" fill="url(#goldText)" font-size="66" font-weight="700" letter-spacing="2">CINEMATE</text>
+
+  <!-- Subtitle -->
+  <text x="66" y="182" class="sans" fill="#E5E7EB" font-size="19" font-weight="500" opacity="0.92">
+    AI-Native Personal OTT Curator &amp; Release Intelligence Platform for India
+  </text>
+  <text x="66" y="210" class="sans" fill="#9CA3AF" font-size="14" font-weight="400">
+    Zero-hallucination India OTT discovery • Taste DNA ranking • Theatrical-to-OTT lifecycle • Rich Web Push alerts
+  </text>
+
+  <!-- Quiet-Luxury Design System Pills -->
+  <g transform="translate(64, 240)">
+    <rect x="0" y="0" width="174" height="32" rx="16" fill="#D4AF37" fill-opacity="0.14" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="1"/>
+    <text x="87" y="20" text-anchor="middle" class="sans" fill="#EBD594" font-size="12" font-weight="600">Taste DNA Engine</text>
+
+    <rect x="188" y="0" width="212" height="32" rx="16" fill="#0D261E" fill-opacity="0.9" stroke="#34D399" stroke-opacity="0.4" stroke-width="1"/>
+    <text x="294" y="20" text-anchor="middle" class="sans" fill="#A7E3CB" font-size="12" font-weight="600">Live TMDB India Grounding</text>
+
+    <rect x="414" y="0" width="196" height="32" rx="16" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1"/>
+    <text x="512" y="20" text-anchor="middle" class="sans" fill="#E5E7EB" font-size="12" font-weight="600">45-Day Cooldown Loop</text>
+
+    <rect x="624" y="0" width="184" height="32" rx="16" fill="#D4AF37" fill-opacity="0.14" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="1"/>
+    <text x="716" y="20" text-anchor="middle" class="sans" fill="#EBD594" font-size="12" font-weight="600">Next Chapters Radar</text>
+  </g>
+
+  <!-- Right-Side Gilded Metric Plaque -->
+  <g transform="translate(930, 58)">
+    <rect x="0" y="0" width="210" height="204" rx="20" fill="#090B12" fill-opacity="0.86" stroke="#D4AF37" stroke-opacity="0.38" stroke-width="1.2"/>
+    <rect x="20" y="0" width="170" height="1.5" fill="url(#hairline)"/>
+    <text x="105" y="34" text-anchor="middle" class="sans" fill="#D4AF37" font-size="10" font-weight="700" letter-spacing="2.4">PRODUCTION METRICS</text>
+
+    <text x="105" y="78" text-anchor="middle" class="serif" fill="url(#goldText)" font-size="34" font-weight="700">$0 / mo</text>
+    <text x="105" y="98" text-anchor="middle" class="sans" fill="#9CA3AF" font-size="11" font-weight="500">Serverless Operating Cost</text>
+
+    <line x1="28" y1="118" x2="182" y2="118" stroke="#FFFFFF" stroke-opacity="0.09"/>
+
+    <text x="60" y="152" text-anchor="middle" class="serif" fill="#A7E3CB" font-size="24" font-weight="700">5</text>
+    <text x="60" y="170" text-anchor="middle" class="sans" fill="#9CA3AF" font-size="10" font-weight="600">PUSH TRIGGERS</text>
+
+    <text x="150" y="152" text-anchor="middle" class="serif" fill="#EBD594" font-size="24" font-weight="700">7d</text>
+    <text x="150" y="170" text-anchor="middle" class="sans" fill="#9CA3AF" font-size="10" font-weight="600">LIVE WINDOW</text>
+  </g>
+</svg>
