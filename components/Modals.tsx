@@ -362,7 +362,7 @@ export function DetailDrawer({
     return () => {
       cancelled = true;
     };
-  }, [item, activePartKey, activePart]);
+  }, [itemId, activePartKey]);
 
   // Keyboard ArrowLeft / ArrowRight navigation
   useEffect(() => {
@@ -507,16 +507,16 @@ export function DetailDrawer({
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
+          exit={{ opacity: 0, pointerEvents: 'none' }}
+          transition={{ duration: 0.15 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/82 backdrop-blur-md sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/84 backdrop-blur-[3px] sm:items-center sm:p-4"
         >
           <motion.div
-            initial={{ y: 36, opacity: 0, scale: 0.98 }}
+            initial={{ y: 24, opacity: 0, scale: 0.985 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 28, opacity: 0, scale: 0.98 }}
-            transition={{ type: 'spring', stiffness: 340, damping: 32 }}
+            exit={{ y: 18, opacity: 0, scale: 0.985 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
@@ -527,13 +527,11 @@ export function DetailDrawer({
 
             {/* Scrollable Card Content */}
             <div className="flex-1 overflow-y-auto overflow-x-hidden">
-              <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={safeSlideIdx}
-                  initial={{ opacity: 0, x: slideDir * 28, scale: 0.988 }}
-                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: -slideDir * 28, scale: 0.988 }}
-                  transition={{ type: 'spring', stiffness: 360, damping: 34, mass: 0.85 }}
+                  initial={{ opacity: 0, x: slideDir * 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                 >
                   {/* Uncropped 16:9 Widescreen Backdrop Header (clean — zero overlapping swipe pill) */}
                   <div className="relative aspect-[16/9] min-h-[230px] max-h-[330px] w-full overflow-hidden bg-obsidian">
@@ -561,7 +559,7 @@ export function DetailDrawer({
                         onClick={() => onToggleFavourite(item)}
                         aria-label={isFavourite ? `Remove ${item.title} from Favourites` : `Add ${item.title} to Favourites`}
                         title={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
-                        className={`absolute left-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition active:scale-95 ${
+                        className={`absolute left-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border transition active:scale-95 ${
                           isFavourite
                             ? 'border-gold/65 bg-gold/20 text-gold shadow-[0_0_20px_rgba(212,175,55,0.28)]'
                             : 'border-white/20 bg-black/65 text-zinc-100 hover:border-gold/60 hover:text-gold'
@@ -574,7 +572,7 @@ export function DetailDrawer({
                     <button
                       onClick={onClose}
                       aria-label="Close details"
-                      className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/65 text-zinc-100 backdrop-blur-md transition hover:border-gold/60 hover:text-gold active:scale-95"
+                      className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/65 text-zinc-100 transition hover:border-gold/60 hover:text-gold active:scale-95"
                     >
                       <X className="h-5 w-5" />
                     </button>
@@ -588,28 +586,28 @@ export function DetailDrawer({
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center rounded-full border border-gold/40 bg-black/55 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-gold backdrop-blur-md">
+                          <span className="inline-flex items-center rounded-full border border-gold/40 bg-black/55 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-gold">
                             {slideTypePill}
                           </span>
                           {slideOtt && (
                             <span
-                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-md ${ottBadgeClass(
+                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(
                                 slideOtt
                               )}`}
                             >
                               {slideOtt}
                             </span>
                           )}
-                          <span className="inline-flex items-center rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-[11px] font-medium text-zinc-200 backdrop-blur-md">
+                          <span className="inline-flex items-center rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-[11px] font-medium text-zinc-200">
                             {item.language || 'English'}
                           </span>
                           {slideTmdbRating && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/55 px-2 py-0.5 text-[11px] font-bold tabular-nums text-amber-300 backdrop-blur-md">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/55 px-2 py-0.5 text-[11px] font-bold tabular-nums text-amber-300">
                               ★ {slideTmdbRating}
                             </span>
                           )}
                           {slideUserRating > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-gold/55 bg-[#0d261e]/90 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-gold shadow-[0_0_16px_rgba(212,175,55,0.2)] backdrop-blur-md">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-gold/55 bg-[#0d261e]/90 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-gold shadow-[0_0_16px_rgba(212,175,55,0.2)]">
                               ★ {slideUserRating.toFixed(1)}
                             </span>
                           )}
@@ -864,13 +862,11 @@ export function DetailDrawer({
                         </div>
 
                         {/* Compact Inline Single-Season / Single-Part Star Rating Strip */}
-                        <AnimatePresence>
                           {inlineRateOpen && activePart && onRateSinglePart && (
                             <motion.div
-                              initial={{ opacity: 0, height: 0 }}
-                              animate={{ opacity: 1, height: 'auto' }}
-                              exit={{ opacity: 0, height: 0 }}
-                              transition={{ duration: 0.18 }}
+                              initial={{ opacity: 0, y: 6 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: 0.16 }}
                               className="overflow-hidden"
                             >
                               <div className="mt-1 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-gold/35 bg-[#0e1c17]/90 px-3.5 py-2.5">
@@ -916,19 +912,16 @@ export function DetailDrawer({
                               </div>
                             </motion.div>
                           )}
-                        </AnimatePresence>
                       </div>
                     )}
 
                     {verdictErr && <p className="text-xs text-rose-400">{verdictErr}</p>}
 
-                    <AnimatePresence>
                       {verdict && !isOverviewSlide && (
                         <motion.div
-                          initial={{ opacity: 0, y: 12, scale: 0.98 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: 8 }}
-                          transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.18 }}
                           className="relative overflow-hidden rounded-2xl border border-gold/30 bg-gradient-to-br from-[#0e1b16] via-[#0e1017] to-[#13110d] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.5)] ring-1 ring-inset ring-white/[0.04]"
                         >
                           <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
@@ -972,15 +965,13 @@ export function DetailDrawer({
                           )}
                         </motion.div>
                       )}
-                    </AnimatePresence>
                   </div>
                 </motion.div>
-              </AnimatePresence>
             </div>
 
             {/* Dedicated Frosted Obsidian-Gold Swipe Navigation Dock (pinned cleanly at bottom — never covers artwork) */}
             {isSwipeable && (
-              <div className="shrink-0 border-t border-gold/20 bg-[#090b0f]/95 px-4 py-2.5 backdrop-blur-xl">
+              <div className="shrink-0 border-t border-gold/20 bg-[#090b0f] px-4 py-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <button
                     type="button"
@@ -1012,15 +1003,13 @@ export function DetailDrawer({
                             aria-label={idx === 0 ? 'Overview' : visibleParts[idx - 1]?.label || `Slide ${idx}`}
                             className="relative flex h-2 items-center justify-center p-0.5"
                           >
-                            {active ? (
-                              <motion.span
-                                layoutId="cinemate-swipe-dot"
-                                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                                className="block h-1.5 w-5 rounded-full bg-gold shadow-[0_0_10px_rgba(212,175,55,0.55)]"
-                              />
-                            ) : (
-                              <span className="block h-1.5 w-1.5 rounded-full bg-white/25 transition hover:bg-white/55" />
-                            )}
+                            <span
+                              className={`block h-1.5 rounded-full transition-all duration-200 ${
+                                active
+                                  ? 'w-5 bg-gold shadow-[0_0_10px_rgba(212,175,55,0.55)]'
+                                  : 'w-1.5 bg-white/25 hover:bg-white/55'
+                              }`}
+                            />
                           </button>
                         );
                       })}

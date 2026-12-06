@@ -1353,7 +1353,7 @@ export default function CineMateApp() {
                 const isAnnounced = /^announced$/i.test(statusTxt.trim());
                 return (
                   <span
-                    className={`max-w-[78%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold backdrop-blur-md ${
+                    className={`max-w-[78%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${
                       isAnnounced
                         ? 'border-emerald-400/45 bg-[#0d261e]/92 text-[#a7e3cb]'
                         : 'border-gold/45 bg-[#090B12]/82 text-[#ebd594]'
@@ -1364,7 +1364,7 @@ export default function CineMateApp() {
                 );
               })()
             ) : (
-              <span className={`max-w-[72%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold backdrop-blur-md ${ottCls}`}>
+              <span className={`max-w-[72%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${ottCls}`}>
                 {item.ott}
               </span>
             )}
@@ -1373,21 +1373,21 @@ export default function CineMateApp() {
               const inVaultView = statusFilter === 'Watched';
               if ((inVaultView || isWatched) && item.rating) {
                 return (
-                  <span className="shrink-0 rounded-full border border-gold/50 bg-black/70 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md tabular-nums">
+                  <span className="shrink-0 rounded-full border border-gold/50 bg-black/70 px-2 py-0.5 text-[10px] font-bold text-gold tabular-nums">
                     ★ {Number(item.rating).toFixed(1).replace(/\.0$/, '')}
                   </span>
                 );
               }
               if (item.status === 'Half-Watched') {
                 return (
-                  <span className="shrink-0 rounded-full border border-gold/55 bg-[#090B12]/85 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md">
+                  <span className="shrink-0 rounded-full border border-gold/55 bg-[#090B12]/85 px-2 py-0.5 text-[10px] font-bold text-gold">
                     {upNextLabel || 'Paused'}
                   </span>
                 );
               }
               return null;
             })() || (relInfo ? (
-              <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold backdrop-blur-md ${relInfo.tone}`}>
+              <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold ${relInfo.tone}`}>
                 {relInfo.badge}
               </span>
             ) : null)}
