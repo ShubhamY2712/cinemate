@@ -18,6 +18,7 @@ import {
   Star
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
+import { GUEST_CHAT_SHOWCASE } from '@/lib/guestShowcase';
 import { FALLBACK_POSTER } from '@/lib/seed';
 import {formatChatReplyHtml, ottBadgeClass, normalizeGenresForDisplay, normalizeMoodsForDisplay} from '@/lib/formatChat';
 
@@ -86,6 +87,7 @@ export default function CuratorChat({
   sharedIncoming,
   onClearSharedIncoming,
   chatLocked,
+  guestPreview = false,
   unlockedPin,
   onRequestUnlock
 }: {
@@ -104,11 +106,13 @@ export default function CuratorChat({
   sharedIncoming?: { text?: string; files?: File[] } | null;
   onClearSharedIncoming?: () => void;
   chatLocked?: boolean;
+  guestPreview?: boolean;
   unlockedPin?: string;
   onRequestUnlock?: () => void;
 }) {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [activeDemoId, setActiveDemoId] = useState<string | null>(null);
   const [ratingPickerKey, setRatingPickerKey] = useState<string | null>(null);
   const [mediaList, setMediaList] = useState<PendingMedia[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -234,15 +238,16 @@ export default function CuratorChat({
   };
 
   if (chatLocked) {
+    const activeDemo = GUEST_CHAT_SHOWCASE.find((d) => d.id === activeDemoId) || null;
     return (
       <section aria-label="CineMate Curator Chat" className="space-y-4">
-        <div className="glass-card relative overflow-hidden rounded-3xl border border-gold/25 px-6 py-12 text-center sm:py-16">
+        <div className="glass-card relative overflow-hidden rounded-3xl border border-gold/25 px-6 py-10 text-center sm:py-12">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(230,184,79,0.14),transparent_62%)]" />
           <div className="relative z-10 mx-auto flex max-w-md flex-col items-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-gold/45 bg-gradient-to-br from-gold/20 via-gold/10 to-transparent text-gold shadow-[0_0_36px_rgba(230,184,79,0.22)]">
-              <Lock className="h-7 w-7" />
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-gold/45 bg-gradient-to-br from-gold/20 via-gold/10 to-transparent text-gold shadow-[0_0_36px_rgba(230,184,79,0.22)]">
+              <Lock className="h-6 w-6" />
             </div>
-            <h2 className="mt-5 font-display text-2xl font-bold tracking-wide text-white">
+            <h2 className="mt-4 font-display text-2xl font-bold tracking-wide text-white">
               Private Curator Vault
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-zinc-400 sm:text-sm">
@@ -251,12 +256,66 @@ export default function CuratorChat({
             <button
               type="button"
               onClick={() => onRequestUnlock?.()}
-              className="btn-gold-luxury mt-6 inline-flex min-h-[46px] items-center gap-2 rounded-xl px-7 py-2.5 text-sm font-bold tracking-wide"
+              className="btn-gold-luxury mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-7 py-2.5 text-sm font-bold tracking-wide"
             >
               <Lock className="h-4 w-4" /> Unlock Chat
             </button>
           </div>
         </div>
+
+        {guestPreview && (
+          <div className="glass-card rounded-3xl border border-gold/25 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-[#0d261e]/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em] text-[#a7e3cb]">
+                  <Sparkles className="h-3 w-3" /> Preview
+                </span>
+                <h3 className="mt-2 font-display text-lg font-bold text-white">Try Interactive Curator Prompts</h3>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Pre-verified India OTT responses — zero API quota used, personal vault untouched.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              {GUEST_CHAT_SHOWCASE.map((demo) => {
+                const selected = activeDemoId === demo.id;
+                return (
+                  <button
+                    key={demo.id}
+                    type="button"
+                    onClick={() => setActiveDemoId(demo.id)}
+                    className={`rounded-2xl border p-3.5 text-left transition ${
+                      selected
+                        ? 'border-gold/60 bg-gold/10 shadow-[0_0_24px_rgba(212,175,55,0.14)]'
+                        : 'border-white/10 bg-white/[0.03] hover:border-gold/40 hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    <span className="inline-block rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 text-[10px] font-bold text-[#ebd594]">
+                      {demo.tag}
+                    </span>
+                    <p className="mt-2 text-xs font-semibold leading-snug text-zinc-100">{demo.prompt}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeDemo && (
+              <div className="mt-4 space-y-3 rounded-2xl border border-white/10 bg-[#090B12]/90 p-4">
+                <div className="flex justify-end">
+                  <div className="max-w-[88%] rounded-2xl rounded-br-md border border-gold/35 bg-gold/15 px-3.5 py-2 text-xs font-medium text-[#f7e7b8]">
+                    {activeDemo.prompt}
+                  </div>
+                </div>
+                <div className="flex justify-start">
+                  <div className="max-w-[94%] space-y-2 rounded-2xl rounded-bl-md border border-emerald-400/25 bg-[#0D1419] px-4 py-3 text-xs leading-relaxed text-zinc-200 whitespace-pre-line">
+                    {activeDemo.reply.replace(/\*\*/g, '')}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
     );
   }

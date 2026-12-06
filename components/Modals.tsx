@@ -5,6 +5,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
 import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw } from 'lucide-react';
 import type { ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
+import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
+import { computeExplainableMatch } from '@/lib/guestShowcase';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
 import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, formatStars, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass } from '@/lib/formatChat';
 
@@ -322,11 +324,12 @@ export function DetailDrawer({
               <div className="space-y-2.5 border-t border-white/[0.07] pt-4">
                 {/* Tier 1: Primary Playback Actions */}
                 <div className="flex flex-wrap gap-2.5">
-                  {item.url && (
+                  {(item.url || item.ott) && (
                     <a
-                      href={item.url}
+                      href={getCanonicalOttUrl(item.url, item.ott || live?.ott, item.title)}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={(e) => handleSmartWatchClick(e, item.url, item.ott || live?.ott, item.title)}
                       className="btn-gold-luxury inline-flex min-h-[42px] flex-1 items-center justify-center rounded-xl px-5 py-2 text-xs font-bold tracking-wide shadow-[0_8px_24px_rgba(212,175,55,0.22)] transition active:scale-[0.98]"
                     >
                       Watch Now
@@ -771,16 +774,20 @@ export function HalfWatchedModal({
 export function PickForMeModal({
   open,
   watchlist,
+  profileMemory,
   extraGenres = [],
   extraMoods = [],
+  guestPreview = false,
   onClose,
   onOpenTrailer,
   onOpenDetails
 }: {
   open: boolean;
   watchlist: WatchlistItem[];
+  profileMemory?: ProfileMemory | null;
   extraGenres?: string[];
   extraMoods?: string[];
+  guestPreview?: boolean;
   onClose: () => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
   onOpenDetails?: (item: WatchlistItem) => void;
@@ -862,6 +869,14 @@ export function PickForMeModal({
 
   const runPick = async (isNext = false) => {
     const nextExcluded = isNext && pick ? [...excludeIds.slice(-8), pick.id] : excludeIds;
+    if (guestPreview) {
+      setBusy(true);
+      setTimeout(() => {
+        runLocalFallback(nextExcluded);
+        setBusy(false);
+      }, 220);
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch('/api/pick', {
@@ -894,6 +909,20 @@ export function PickForMeModal({
 
   const pickGenres = pick ? normalizeGenresForDisplay(pick.genres, extraGenres, false).slice(0, 3) : [];
   const pickMoods = pick ? normalizeMoodsForDisplay(pick.mood, extraMoods, false).slice(0, 2) : [];
+  const explainable = useMemo(
+    () =>
+      pick
+        ? computeExplainableMatch(pick, {
+            watchlist,
+            profileMemory,
+            timeOpt,
+            settingOpt,
+            genreOpt,
+            moodOpt
+          })
+        : null,
+    [pick, watchlist, profileMemory, timeOpt, settingOpt, genreOpt, moodOpt]
+  );
 
   return (
     <AnimatePresence>
@@ -1145,12 +1174,57 @@ export function PickForMeModal({
                     )}
                   </div>
                 </div>
+                {/* Explainable AI — Taste DNA Match Breakdown */}
+                {explainable && (
+                  <div className="mt-3.5 rounded-xl border border-gold/25 bg-white/[0.025] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold/90">
+                        Why This Pick • Taste DNA
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-[#0d261e]/90 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[#a7e3cb]">
+                        {explainable.score}% Match
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#133A2C] via-emerald-400 to-gold transition-all duration-500"
+                        style={{ width: `${explainable.score}%` }}
+                      />
+                    </div>
+                    <div className="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      {explainable.signals.map((sig) => (
+                        <div
+                          key={sig.label}
+                          className="flex items-start justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#090B12]/80 px-2.5 py-1.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">{sig.label}</p>
+                            <p className="truncate text-[11px] text-zinc-200">{sig.detail}</p>
+                          </div>
+                          <span
+                            className={`shrink-0 font-mono text-[10px] font-bold tabular-nums ${
+                              sig.tone === 'gold'
+                                ? 'text-gold'
+                                : sig.tone === 'emerald'
+                                  ? 'text-[#a7e3cb]'
+                                  : 'text-zinc-300'
+                            }`}
+                          >
+                            {sig.weight}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="mt-3.5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                  {pick.url && (
+                  {(pick.url || pick.ott) && (
                     <a
-                      href={pick.url}
+                      href={getCanonicalOttUrl(pick.url, pick.ott, pick.title)}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={(e) => handleSmartWatchClick(e, pick.url, pick.ott, pick.title)}
                       className="btn-gold-luxury inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" /> Watch Now

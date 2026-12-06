@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Lock,
   Unlock,
+  Cpu,
   Settings,
   Play,
   Shuffle,
@@ -40,6 +41,9 @@ import { AVATAR_DATA_URI, FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from 
 import { formatStars, getReleaseAlertInfo, isStaleForBell, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass } from '@/lib/formatChat';
 import { generateAndShareCard } from '@/lib/shareCard';
 import CuratorChat from './CuratorChat';
+import AiEngineDrawer from './AiEngineDrawer';
+import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
+import { GUEST_DEMO_CINEPICKS } from '@/lib/guestShowcase';
 import {
   CORE_GENRES,
   CORE_MOODS,
@@ -165,7 +169,13 @@ export default function CineMateApp() {
   };
 
   const [unlockedPin, setUnlockedPin] = useState<string>('');
+  const [isOwnerDevice, setIsOwnerDevice] = useState<boolean>(false);
+  const [manualPreview, setManualPreview] = useState<boolean>(false);
+  const [aiEngineOpen, setAiEngineOpen] = useState<boolean>(false);
+  const [dismissedCount, setDismissedCount] = useState<number>(0);
+  const [demoDismissedIds, setDemoDismissedIds] = useState<string[]>([]);
   const [pinModalOpen, setPinModalOpen] = useState(false);
+  const guestPreview = !unlockedPin && (!isOwnerDevice || manualPreview);
   const pendingActionRef = useRef<((pin: string) => void) | null>(null);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -213,6 +223,7 @@ export default function CineMateApp() {
           } catch {}
         }
         if (Array.isArray(d.recommended)) setRecommended(d.recommended);
+        if (Array.isArray(d.dismissed)) setDismissedCount(d.dismissed.length);
         if (Array.isArray(d.chatHistory)) setChatHistory(d.chatHistory);
         if (d.profileMemory) setProfileMemory(d.profileMemory);
       })
@@ -224,7 +235,13 @@ export default function CineMateApp() {
     let savedPin = '';
     try {
       savedPin = sessionStorage.getItem(PIN_SESSION_KEY) || '';
-      if (savedPin) setUnlockedPin(savedPin);
+      if (savedPin) {
+        setUnlockedPin(savedPin);
+        setIsOwnerDevice(true);
+        localStorage.setItem('cinemate_owner_device', '1');
+      } else if (localStorage.getItem('cinemate_owner_device') === '1') {
+        setIsOwnerDevice(true);
+      }
       const cached = localStorage.getItem(STORAGE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached);
@@ -429,8 +446,11 @@ export default function CineMateApp() {
     const res = await apiPost({ action: 'verifyPin' }, pin);
     if (res?.ok) {
       setUnlockedPin(pin);
+      setIsOwnerDevice(true);
+      setManualPreview(false);
       try {
         sessionStorage.setItem(PIN_SESSION_KEY, pin);
+        localStorage.setItem('cinemate_owner_device', '1');
       } catch {}
       fetchLiveState(pin);
       showToast('Edit Mode unlocked!');
@@ -1447,11 +1467,12 @@ export default function CineMateApp() {
 
             {/* Tactile Action Bar */}
             <div className="flex flex-wrap items-center gap-2">
-              {item.url ? (
+              {(item.url || item.ott) ? (
                 <a
-                  href={item.url}
+                  href={getCanonicalOttUrl(item.url, item.ott, item.title)}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(e) => handleSmartWatchClick(e, item.url, item.ott, item.title)}
                   className="btn-gold-luxury inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold tracking-wide shadow-[0_6px_20px_rgba(212,175,55,0.2)] transition active:scale-[0.98]"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" /> Watch Now
@@ -1647,8 +1668,18 @@ export default function CineMateApp() {
             })}
           </nav>
 
-          {/* Lock & Settings */}
+          {/* AI Engine, Lock & Settings */}
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAiEngineOpen(true)}
+              aria-label="Open AI Engine Telemetry"
+              title="AI Engine Telemetry"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/30 bg-gold/[0.06] px-2.5 py-2 text-xs font-semibold text-[#ebd594] transition hover:border-gold/60 hover:bg-gold/12 sm:px-3"
+            >
+              <Cpu className="h-4 w-4 text-gold" />
+              <span className="hidden md:inline">AI Engine</span>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -2525,6 +2556,135 @@ export default function CineMateApp() {
                   );
                 })}
               </div>
+            ) : guestPreview ? (
+              (() => {
+                const visibleDemos = GUEST_DEMO_CINEPICKS.filter((d) => !demoDismissedIds.includes(d.id));
+                return (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gold/25 bg-gold/[0.05] px-4 py-2.5">
+                      <div className="flex items-center gap-2 text-xs text-zinc-200">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-[#0d261e]/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#a7e3cb]">
+                          Preview
+                        </span>
+                        <span>Interactive sample batch — try the 45-day cooldown &amp; curation flow (zero vault writes).</span>
+                      </div>
+                      {demoDismissedIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDemoDismissedIds([])}
+                          className="rounded-lg border border-gold/35 bg-gold/10 px-2.5 py-1 text-[11px] font-semibold text-gold hover:bg-gold/20"
+                        >
+                          Reset Preview
+                        </button>
+                      )}
+                    </div>
+                    {visibleDemos.length > 0 ? (
+                      <div className="grid grid-cols-1 gap-4">
+                        {visibleDemos.map((item) => (
+                          <article
+                            key={item.id}
+                            className="glass-card relative overflow-hidden rounded-2xl border border-white/10 p-4 sm:p-5"
+                          >
+                            <div className="flex flex-col gap-4 sm:flex-row sm:items-stretch sm:gap-5">
+                              <div className="flex items-start gap-3.5 sm:block sm:shrink-0">
+                                <div className="relative aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-obsidian sm:w-36">
+                                  <img
+                                    referrerPolicy="no-referrer"
+                                    src={item.poster || FALLBACK_POSTER}
+                                    onError={(e) => {
+                                      e.currentTarget.src = FALLBACK_POSTER;
+                                    }}
+                                    alt={item.title}
+                                    className="h-full w-full object-cover object-top"
+                                  />
+                                  <span className="absolute left-2 top-2 rounded-full border border-gold/45 bg-[#090B12]/85 px-2 py-0.5 text-[10px] font-bold text-gold">
+                                    Preview
+                                  </span>
+                                </div>
+                                <div className="min-w-0 flex-1 sm:hidden">
+                                  <h3 className="font-display text-lg font-bold text-white">
+                                    {item.title} <span className="font-sans text-xs text-gold/90">({item.year})</span>
+                                  </h3>
+                                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                    <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${ottBadgeClass(item.ott)}`}>
+                                      {item.ott} • {item.ottTag}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex min-w-0 flex-1 flex-col">
+                                <div className="hidden sm:flex sm:items-baseline sm:justify-between sm:gap-2">
+                                  <h3 className="font-display text-xl font-bold text-white">
+                                    {item.title} <span className="font-sans text-sm text-gold/90">({item.year})</span>
+                                  </h3>
+                                  <span className="text-xs text-zinc-400">{item.runtime}</span>
+                                </div>
+                                <div className="mt-2 hidden flex-wrap items-center gap-2 sm:flex">
+                                  <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${ottBadgeClass(item.ott)}`}>
+                                    {item.ott} • {item.ottTag}
+                                  </span>
+                                  <span className="rounded-full border border-white/20 bg-white/[0.07] px-2.5 py-0.5 text-[11px] text-zinc-100">
+                                    {item.language}
+                                  </span>
+                                </div>
+                                <p className="mt-2.5 text-sm leading-relaxed text-zinc-200/95">{item.summary}</p>
+                                {item.finalBossReason && (
+                                  <p className="mt-2 border-l-2 border-gold/50 pl-2.5 text-xs text-zinc-300">
+                                    {item.finalBossReason}
+                                  </p>
+                                )}
+                                <div className="mt-4 flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDemoDismissedIds((prev) => [...prev, item.id]);
+                                      showToast(`Preview: Added ${item.title} to Cinephile (vault untouched).`);
+                                    }}
+                                    className="btn-gold-luxury inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
+                                  >
+                                    <Plus className="h-4 w-4" /> Add to Cinephile
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDemoDismissedIds((prev) => [...prev, item.id]);
+                                      showToast(`Preview: Parked ${item.title} in 45-Day Cooldown (vault untouched).`);
+                                    }}
+                                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-emerald-400/45 bg-[#133A2C] px-4 py-2 text-xs font-semibold text-[#d2f5e6]"
+                                  >
+                                    <Clock className="h-3.5 w-3.5" /> Recommend Later (45d)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDemoDismissedIds((prev) => [...prev, item.id]);
+                                      showToast(`Preview: Flagged ${item.title} for 45d India OTT re-check.`);
+                                    }}
+                                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-rose-400/45 bg-[#38111A] px-4 py-2 text-xs font-semibold text-[#ffd9e2]"
+                                  >
+                                    <X className="h-3.5 w-3.5" /> Drop
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="glass-card rounded-2xl p-8 text-center">
+                        <p className="text-sm text-zinc-200">You&apos;ve reviewed all preview picks!</p>
+                        <button
+                          type="button"
+                          onClick={() => setDemoDismissedIds([])}
+                          className="btn-gold-luxury mt-4 inline-flex items-center gap-2 rounded-xl px-5 py-2 text-xs font-bold"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" /> Replay Preview Batch
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
             ) : (
               <div className="glass-card rounded-2xl p-8 text-center">
                 <p className="text-sm text-zinc-300">No pending picks right now.</p>
@@ -2750,12 +2910,12 @@ export default function CineMateApp() {
                             })()}
 
                             <div className="mt-auto pt-2.5">
-                              {ottUrl ? (
+                              {(ottUrl || item.ott) ? (
                                 <a
-                                  href={ottUrl}
+                                  href={getCanonicalOttUrl(ottUrl, item.ott, item.title)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
+                                  onClick={(e) => handleSmartWatchClick(e, ottUrl, item.ott, item.title)}
                                   className="btn-gold-luxury inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold tracking-wide"
                                 >
                                   <Play className="h-3.5 w-3.5 fill-current" /> Watch Now
@@ -3196,12 +3356,12 @@ export default function CineMateApp() {
 
                             {/* Exact same full-size Add to Cinephile button as Cinepicks */}
                             <div className="mt-3">
-                              {isLive && item.url ? (
+                              {isLive && (item.url || item.ott) ? (
                                 <a
-                                  href={item.url}
+                                  href={getCanonicalOttUrl(item.url, item.ott, item.title)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
+                                  onClick={(e) => handleSmartWatchClick(e, item.url, item.ott, item.title)}
                                   className="btn-gold-luxury inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl px-5 py-2 text-xs font-bold tracking-wide"
                                 >
                                   <Play className="h-4 w-4 fill-current" /> Watch Now
@@ -3289,6 +3449,7 @@ export default function CineMateApp() {
             sharedIncoming={sharedIncoming}
             onClearSharedIncoming={() => setSharedIncoming(null)}
             chatLocked={!unlockedPin}
+            guestPreview={guestPreview}
             unlockedPin={unlockedPin}
             onRequestUnlock={() => setPinModalOpen(true)}
             onChatSuccess={(data, userText) => {
@@ -3387,11 +3548,31 @@ export default function CineMateApp() {
       <WatchedRatingModal item={watchedModalItem} onClose={() => setWatchedModalItem(null)} onSave={handleSaveWatched} />
       <HalfWatchedModal item={halfModalItem} onClose={() => setHalfModalItem(null)} onSave={handleSaveHalf} />
       <DismissRecModal item={dismissModalItem} source={dismissModalSource} onClose={() => setDismissModalItem(null)} onConfirm={handleConfirmDismissRec} />
+      <AiEngineDrawer
+        open={aiEngineOpen}
+        onClose={() => setAiEngineOpen(false)}
+        activeQueueCount={activePool.length}
+        watchedVaultCount={watchedVaultPool.length}
+        cinebellCount={cinebellBuckets.live.length + cinebellBuckets.upcoming.length + seasonAlerts.length}
+        cooldownCount={dismissedCount}
+        isUnlocked={Boolean(unlockedPin)}
+        isOwnerDevice={isOwnerDevice}
+        manualPreview={manualPreview}
+        onToggleManualPreview={() => {
+          setManualPreview((prev) => {
+            const next = !prev;
+            showToast(next ? 'Preview enabled' : 'Preview disabled');
+            return next;
+          });
+        }}
+      />
       <PickForMeModal
         open={pick2Open}
         watchlist={watchlist}
+        profileMemory={profileMemory}
         extraGenres={profileMemory?.extraGenres || []}
         extraMoods={profileMemory?.extraMoods || []}
+        guestPreview={guestPreview}
         onClose={() => setPick2Open(false)}
         onOpenTrailer={(t) => {
           setPick2Open(false);
