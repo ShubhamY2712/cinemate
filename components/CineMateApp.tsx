@@ -168,9 +168,10 @@ export default function CineMateApp() {
 
   const [unlockedPin, setUnlockedPin] = useState<string>('');
   const [isOwnerDevice, setIsOwnerDevice] = useState<boolean>(false);
+  const [ownerHydrated, setOwnerHydrated] = useState<boolean>(false);
   const [demoDismissedIds, setDemoDismissedIds] = useState<string[]>([]);
   const [pinModalOpen, setPinModalOpen] = useState(false);
-  const guestPreview = !unlockedPin && !isOwnerDevice;
+  const guestPreview = ownerHydrated && !unlockedPin && !isOwnerDevice;
   const pendingActionRef = useRef<((pin: string) => void) | null>(null);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -236,6 +237,7 @@ export default function CineMateApp() {
       } else if (localStorage.getItem('cinemate_owner_device') === '1') {
         setIsOwnerDevice(true);
       }
+      setOwnerHydrated(true);
       const cached = localStorage.getItem(STORAGE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached);
@@ -889,15 +891,39 @@ export default function CineMateApp() {
     });
   };
 
-  const handleApproveRec = (rec: RecommendedItem, section: 'active' | 'future') => {
+  const handleApproveRec = (
+    rec: RecommendedItem,
+    section: 'active' | 'future',
+    seasonOpts?: { selectedSeasons?: number[]; totalSeasons?: number }
+  ) => {
     requireUnlock(async (pin) => {
-      const res = await apiPost({ action: 'approve', id: rec.id, item: rec, section }, pin);
+      const res = await apiPost(
+        {
+          action: 'approve',
+          id: rec.id,
+          item: rec,
+          section,
+          selectedSeasons: seasonOpts?.selectedSeasons,
+          totalSeasons: seasonOpts?.totalSeasons
+        },
+        pin
+      );
       if (res?.ok) {
         if (Array.isArray(res.watchlist)) setWatchlist(res.watchlist);
         if (Array.isArray(res.recommended)) setRecommended(res.recommended);
         if (res.profileMemory) setProfileMemory(res.profileMemory);
         if (Array.isArray(res.watchlist)) persistCache(res.watchlist, res.recommended || recommended);
-        showToast(section === 'future' ? `Added ${rec.title} to Cinelounge!` : `Added ${rec.title} to Cinephile!`);
+        const sel = seasonOpts?.selectedSeasons;
+        const tot = seasonOpts?.totalSeasons || 0;
+        const suffix =
+          tot >= 2 && sel && sel.length > 0 && sel.length < tot
+            ? ` (S${sel.join(', S')})`
+            : '';
+        showToast(
+          section === 'future'
+            ? `Added ${rec.title}${suffix} to Cinelounge!`
+            : `Added ${rec.title}${suffix} to Cinephile!`
+        );
       }
     });
   };
@@ -1055,13 +1081,31 @@ export default function CineMateApp() {
     });
   };
 
-  const handleMarkWatchedFromChat = (rec: RecommendedItem, rating: number) => {
+  const handleMarkWatchedFromChat = (
+    rec: RecommendedItem,
+    rating: number,
+    seasonOpts?: { watchedSeasons?: number[]; totalSeasons?: number }
+  ) => {
     requireUnlock(async (pin) => {
-      const res = await apiPost({ action: 'markWatchedFromChat', item: rec, rating }, pin);
+      const res = await apiPost(
+        {
+          action: 'markWatchedFromChat',
+          item: rec,
+          rating,
+          watchedSeasons: seasonOpts?.watchedSeasons,
+          totalSeasons: seasonOpts?.totalSeasons
+        },
+        pin
+      );
       if (res?.ok && Array.isArray(res.watchlist)) {
         setWatchlist(res.watchlist);
+        if (res.profileMemory) setProfileMemory(res.profileMemory);
         persistCache(res.watchlist, recommended);
-        showToast(`Saved "${rec.title}" (★ ${rating.toFixed(1)}) to Watched Vault!`);
+        if (res.partialSummary) {
+          showToast(`Saved "${rec.title}" (${res.partialSummary})!`);
+        } else {
+          showToast(`Saved "${rec.title}" (★ ${rating.toFixed(1)}) to Watched Vault!`);
+        }
       }
     });
   };

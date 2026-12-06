@@ -67,6 +67,25 @@ export async function GET(req: NextRequest) {
   }
 }
 
+function formatSeasonRange(nums: number[]): string {
+  const sorted = Array.from(new Set(nums.filter((n) => Number.isFinite(n) && n >= 1))).sort((a, b) => a - b);
+  if (!sorted.length) return '';
+  const ranges: string[] = [];
+  let start = sorted[0];
+  let prev = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === prev + 1) {
+      prev = sorted[i];
+    } else {
+      ranges.push(start === prev ? `S${start}` : `S${start}–S${prev}`);
+      start = sorted[i];
+      prev = sorted[i];
+    }
+  }
+  ranges.push(start === prev ? `S${start}` : `S${start}–S${prev}`);
+  return ranges.join(', ');
+}
+
 function getClientIp(req: NextRequest): string {
   const fwd = req.headers.get('x-forwarded-for');
   if (fwd) return fwd.split(',')[0].trim().slice(0, 64);
@@ -190,13 +209,31 @@ export async function POST(req: NextRequest) {
         extraMoods: existingExtraMoods
       };
 
-      if (
-        !state.watchlist.some(
-          (x: any) =>
-            String(x.id) === String(rec.id) ||
-            String(x.title || '').toLowerCase() === String(rec.title || '').toLowerCase()
-        )
-      ) {
+      const totalSeasons = Number(body.totalSeasons || 0);
+      const selectedSeasons: number[] = Array.isArray(body.selectedSeasons)
+        ? body.selectedSeasons.map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n) && n >= 1)
+        : [];
+      const isPartialAdd = totalSeasons >= 2 && selectedSeasons.length > 0 && selectedSeasons.length < totalSeasons;
+      const selectedSet = new Set(selectedSeasons);
+      const addProgressNote = isPartialAdd ? `Up Next: ${formatSeasonRange(selectedSeasons)}` : '';
+      const addParts =
+        totalSeasons >= 2
+          ? Array.from({ length: totalSeasons }, (_, i) => {
+              const s = i + 1;
+              return {
+                label: `S${s}`,
+                title: `Season ${s}`,
+                status: isPartialAdd ? (selectedSet.has(s) ? 'To Watch' : 'Watched') : 'To Watch'
+              };
+            })
+          : [];
+
+      const existingWl = state.watchlist.find(
+        (x: any) =>
+          String(x.id) === String(rec.id) ||
+          String(x.title || '').toLowerCase() === String(rec.title || '').toLowerCase()
+      );
+      if (!existingWl) {
         state.watchlist.push({
           id: rec.id,
           type: rec.type || 'movie',
@@ -215,14 +252,20 @@ export async function POST(req: NextRequest) {
           trailerKey: rec.trailerKey || '',
           url: rec.url || '',
           status: 'To Watch',
-          progressNote: '',
+          progressNote: addProgressNote,
           dropReason: '',
-          parts: [],
+          parts: addParts,
           releaseDate: rec.releaseDate || '',
           theatricalDate: rec.theatricalDate || '',
           expectedLabel: rec.expectedLabel || '',
           addedAt: new Date().toISOString()
         });
+      } else if (isPartialAdd) {
+        existingWl.section = body.section === 'future' ? 'future' : 'active';
+        existingWl.status = existingWl.status === 'Watched' ? 'Half-Watched' : existingWl.status || 'To Watch';
+        existingWl.progressNote = addProgressNote;
+        existingWl.parts = addParts;
+        existingWl.updatedAt = new Date().toISOString();
       }
       await saveState(redis, state);
       return NextResponse.json({
@@ -370,13 +413,53 @@ export async function POST(req: NextRequest) {
       if (!cleanTitle) return NextResponse.json({ ok: false, error: 'Missing title' }, { status: 400 });
       const now = new Date().toISOString();
       const watchedAt = now.slice(0, 10);
+
+      const totalSeasons = Number(body.totalSeasons || 0);
+      const watchedSeasons: number[] = Array.isArray(body.watchedSeasons)
+        ? body.watchedSeasons.map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n) && n >= 1)
+        : [];
+      const isPartial = totalSeasons >= 2 && watchedSeasons.length > 0 && watchedSeasons.length < totalSeasons;
+      const watchedSet = new Set(watchedSeasons);
+      const remainingSeasons = isPartial
+        ? Array.from({ length: totalSeasons }, (_, i) => i + 1).filter((s) => !watchedSet.has(s))
+        : [];
+      const nextStatus = isPartial ? 'Half-Watched' : 'Watched';
+      const nextProgress = isPartial
+        ? `Watched ${formatSeasonRange(watchedSeasons)} • Up Next: ${formatSeasonRange(remainingSeasons)}`
+        : '';
+      const nextParts =
+        totalSeasons >= 2
+          ? Array.from({ length: totalSeasons }, (_, i) => {
+              const s = i + 1;
+              return {
+                label: `S${s}`,
+                title: `Season ${s}`,
+                status: isPartial ? (watchedSet.has(s) ? 'Watched' : 'To Watch') : 'Watched'
+              };
+            })
+          : [];
+
+      // Feed rating into Taste DNA Watched Vault signals regardless of partial vs full
+      const pm: any = state.profileMemory || {};
+      const nextRatings: Record<string, number> = { ...(pm.watchedRatings || {}), [cleanTitle]: rating };
+      state.profileMemory = {
+        watchedAndLoved: Array.isArray(pm.watchedAndLoved) ? pm.watchedAndLoved : [],
+        watchedRatings: nextRatings,
+        extraGenres: Array.isArray(pm.extraGenres) ? pm.extraGenres : [],
+        extraMoods: Array.isArray(pm.extraMoods) ? pm.extraMoods : [],
+        tasteNotes: pm.tasteNotes || ''
+      };
+
       const existing = state.watchlist.find(
         (x: any) => String(x.title || '').trim().toLowerCase() === cleanTitle.toLowerCase()
       );
       if (existing) {
-        existing.status = 'Watched';
+        existing.section = 'active';
+        existing.status = nextStatus;
         existing.rating = rating;
-        existing.watchedAt = existing.watchedAt || watchedAt;
+        existing.progressNote = nextProgress;
+        if (nextParts.length) existing.parts = nextParts;
+        if (!isPartial) existing.watchedAt = existing.watchedAt || watchedAt;
         existing.updatedAt = now;
       } else {
         state.watchlist.push({
@@ -396,17 +479,22 @@ export async function POST(req: NextRequest) {
           backdrop: rec.backdrop || '',
           trailerKey: rec.trailerKey || '',
           url: rec.url || '',
-          status: 'Watched',
+          status: nextStatus,
           rating,
-          watchedAt,
+          watchedAt: isPartial ? '' : watchedAt,
           addedAt: now,
-          progressNote: '',
+          progressNote: nextProgress,
           dropReason: '',
-          parts: []
+          parts: nextParts
         });
       }
       await saveState(redis, state);
-      return NextResponse.json({ ok: true, watchlist: state.watchlist });
+      return NextResponse.json({
+        ok: true,
+        watchlist: state.watchlist,
+        profileMemory: state.profileMemory,
+        partialSummary: nextProgress
+      });
     }
 
     if (action === 'toggleFavourite') {

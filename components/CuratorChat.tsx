@@ -98,8 +98,16 @@ export default function CuratorChat({
   onClearPendingPrompt: () => void;
   onChatSuccess: (data: any, userText: string) => void;
   onClearChat: () => void;
-  onAddRec: (rec: RecommendedItem, section: 'active' | 'future') => void;
-  onMarkWatched: (rec: RecommendedItem, rating: number) => void;
+  onAddRec: (
+    rec: RecommendedItem,
+    section: 'active' | 'future',
+    seasonOpts?: { selectedSeasons?: number[]; totalSeasons?: number }
+  ) => void;
+  onMarkWatched: (
+    rec: RecommendedItem,
+    rating: number,
+    seasonOpts?: { watchedSeasons?: number[]; totalSeasons?: number }
+  ) => void;
   onToggleFavourite: (rec: RecommendedItem) => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
   showToast: (msg: string) => void;
@@ -114,7 +122,84 @@ export default function CuratorChat({
   const [sending, setSending] = useState(false);
   const [activeDemoId, setActiveDemoId] = useState<string | null>(null);
   const [ratingPickerKey, setRatingPickerKey] = useState<string | null>(null);
+  const [addPickerKey, setAddPickerKey] = useState<string | null>(null);
+  const [seasonCountMap, setSeasonCountMap] = useState<Record<string, number>>({});
+  const [seasonLoadingKey, setSeasonLoadingKey] = useState<string | null>(null);
+  const [selectedSeasons, setSelectedSeasons] = useState<number[]>([]);
   const [mediaList, setMediaList] = useState<PendingMedia[]>([]);
+
+  const parseSeasonCountLocal = (r: RecommendedItem): number => {
+    if (r.type !== 'series') return 1;
+    const blob = `${r.runtime || ''} ${r.summary || ''} ${r.finalBossReason || ''}`;
+    const m = blob.match(/(\d+)\s*seasons?/i);
+    return m ? Math.min(20, Math.max(1, Number(m[1]))) : 0;
+  };
+
+  const resolveSeasonCount = async (cardKey: string, r: RecommendedItem): Promise<number> => {
+    if (r.type !== 'series') return 1;
+    if (seasonCountMap[cardKey] !== undefined) return seasonCountMap[cardKey];
+    const local = parseSeasonCountLocal(r);
+    if (local >= 2) {
+      setSeasonCountMap((prev) => ({ ...prev, [cardKey]: local }));
+      return local;
+    }
+    setSeasonLoadingKey(cardKey);
+    try {
+      const qs = new URLSearchParams({ action: 'details', title: r.title, year: r.year || '', type: 'series' });
+      const res = await fetch(`/api/state?${qs.toString()}`, { cache: 'no-store' });
+      const data = await res.json();
+      const sStr = String(data?.details?.seasons || '');
+      const m = sStr.match(/(\d+)\s*season/i);
+      const count = m ? Math.min(20, Math.max(1, Number(m[1]))) : 1;
+      setSeasonCountMap((prev) => ({ ...prev, [cardKey]: count }));
+      return count;
+    } catch {
+      setSeasonCountMap((prev) => ({ ...prev, [cardKey]: 1 }));
+      return 1;
+    } finally {
+      setSeasonLoadingKey((cur) => (cur === cardKey ? null : cur));
+    }
+  };
+
+  const handleOpenWatchedPicker = async (cardKey: string, r: RecommendedItem) => {
+    if (ratingPickerKey === cardKey) {
+      setRatingPickerKey(null);
+      return;
+    }
+    setAddPickerKey(null);
+    setRatingPickerKey(cardKey);
+    const count = await resolveSeasonCount(cardKey, r);
+    if (count >= 2) {
+      setSelectedSeasons(Array.from({ length: count }, (_, i) => i + 1));
+    } else {
+      setSelectedSeasons([]);
+    }
+  };
+
+  const handleOpenAddPicker = async (cardKey: string, r: RecommendedItem) => {
+    if (r.type !== 'series') {
+      onAddRec(r, 'active');
+      return;
+    }
+    if (addPickerKey === cardKey) {
+      setAddPickerKey(null);
+      return;
+    }
+    const count = await resolveSeasonCount(cardKey, r);
+    if (count < 2) {
+      onAddRec(r, 'active');
+      return;
+    }
+    setRatingPickerKey(null);
+    setSelectedSeasons(Array.from({ length: count }, (_, i) => i + 1));
+    setAddPickerKey(cardKey);
+  };
+
+  const toggleSeasonNum = (n: number) => {
+    setSelectedSeasons((prev) =>
+      prev.includes(n) ? (prev.length > 1 ? prev.filter((x) => x !== n) : prev) : [...prev, n].sort((a, b) => a - b)
+    );
+  };
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -496,7 +581,7 @@ export default function CuratorChat({
                                 <button
                                   type="button"
                                   disabled={inCinephile}
-                                  onClick={() => onAddRec(r, 'active')}
+                                  onClick={() => handleOpenAddPicker(cardKey, r)}
                                   title={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
                                   aria-label={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
                                   className={`flex h-10 w-full items-center justify-center rounded-xl border transition duration-200 active:scale-95 ${
@@ -527,7 +612,7 @@ export default function CuratorChat({
 
                                 <button
                                   type="button"
-                                  onClick={() => setRatingPickerKey((prev) => (prev === cardKey ? null : cardKey))}
+                                  onClick={() => handleOpenWatchedPicker(cardKey, r)}
                                   title={isWatched ? `Watched (★ ${Number(matchedWl?.rating || 0).toFixed(1)}) — tap to update rating` : 'Mark as Watched'}
                                   aria-label="Mark as Watched"
                                   className={`flex h-10 w-full items-center justify-center rounded-xl border transition duration-200 active:scale-95 ${
@@ -640,7 +725,7 @@ export default function CuratorChat({
                                 <button
                                   type="button"
                                   disabled={inCinephile}
-                                  onClick={() => onAddRec(r, 'active')}
+                                  onClick={() => handleOpenAddPicker(cardKey, r)}
                                   title={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
                                   aria-label={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
                                   className={`flex h-10 w-full items-center justify-center rounded-xl border transition duration-200 active:scale-95 ${
@@ -671,7 +756,7 @@ export default function CuratorChat({
 
                                 <button
                                   type="button"
-                                  onClick={() => setRatingPickerKey((prev) => (prev === cardKey ? null : cardKey))}
+                                  onClick={() => handleOpenWatchedPicker(cardKey, r)}
                                   title={isWatched ? `Watched (★ ${Number(matchedWl?.rating || 0).toFixed(1)}) — tap to update rating` : 'Mark as Watched'}
                                   aria-label="Mark as Watched"
                                   className={`flex h-10 w-full items-center justify-center rounded-xl border transition duration-200 active:scale-95 ${
@@ -698,40 +783,178 @@ export default function CuratorChat({
                                 </button>
                               </div>
 
-                              {/* On-Tap Star Rating Strip (ONLY visible when Eye is tapped; never auto-selects 5★) */}
+                              {/* On-Tap Star Rating + Multi-Season Picker Strip */}
                               <AnimatePresence>
-                                {pickerOpen && (
-                                  <motion.div
-                                    initial={{ opacity: 0, y: -4, scale: 0.98 }}
-                                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gold/35 bg-black/65 px-3.5 py-2 backdrop-blur-md"
-                                  >
-                                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gold/85">
-                                      <Star className="h-3.5 w-3.5 fill-gold text-gold" /> Rate for Watched Vault
-                                    </span>
-                                    <div className="flex flex-wrap items-center gap-1">
-                                      {[1, 2, 3, 3.5, 4, 4.5, 5].map((val) => (
+                                {pickerOpen && (() => {
+                                  const totalS = seasonCountMap[cardKey] || 1;
+                                  const isMulti = r.type === 'series' && totalS >= 2;
+                                  const allSelected = isMulti && selectedSeasons.length === totalS;
+                                  const remaining = isMulti
+                                    ? Array.from({ length: totalS }, (_, i) => i + 1).filter((s) => !selectedSeasons.includes(s))
+                                    : [];
+                                  return (
+                                    <motion.div
+                                      initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                                      className="space-y-2.5 rounded-2xl border border-gold/35 bg-black/70 px-3.5 py-2.5 backdrop-blur-md"
+                                    >
+                                      {seasonLoadingKey === cardKey && (
+                                        <p className="text-[11px] text-zinc-400">Checking seasons…</p>
+                                      )}
+                                      {isMulti && (
+                                        <div className="space-y-1.5 border-b border-white/[0.08] pb-2">
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#a7e3cb]">
+                                              Seasons Watched
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setSelectedSeasons(Array.from({ length: totalS }, (_, i) => i + 1))
+                                              }
+                                              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
+                                                allSelected
+                                                  ? 'border-gold/60 bg-gold/20 text-gold'
+                                                  : 'border-white/15 bg-white/[0.04] text-zinc-300 hover:border-gold/40'
+                                              }`}
+                                            >
+                                              All ({totalS})
+                                            </button>
+                                          </div>
+                                          <div className="flex flex-wrap gap-1.5">
+                                            {Array.from({ length: totalS }, (_, i) => i + 1).map((s) => {
+                                              const on = selectedSeasons.includes(s);
+                                              return (
+                                                <button
+                                                  key={s}
+                                                  type="button"
+                                                  onClick={() => toggleSeasonNum(s)}
+                                                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold tabular-nums transition ${
+                                                    on
+                                                      ? 'border-emerald-400/55 bg-[#0d261e] text-[#a7e3cb]'
+                                                      : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-gold/35 hover:text-zinc-200'
+                                                  }`}
+                                                >
+                                                  S{s}
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                          <p className="text-[10.5px] text-zinc-400">
+                                            {allSelected
+                                              ? 'Saves full series to Watched Vault.'
+                                              : `Single Smart Card: Half-Watched (Up Next: S${remaining.join(', S')}) + feeds Taste DNA.`}
+                                          </p>
+                                        </div>
+                                      )}
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gold/85">
+                                          <Star className="h-3.5 w-3.5 fill-gold text-gold" /> Rate for Taste DNA
+                                        </span>
+                                        <div className="flex flex-wrap items-center gap-1">
+                                          {[1, 2, 3, 3.5, 4, 4.5, 5].map((val) => (
+                                            <button
+                                              key={val}
+                                              type="button"
+                                              onClick={() => {
+                                                onMarkWatched(
+                                                  r,
+                                                  val,
+                                                  isMulti ? { watchedSeasons: selectedSeasons, totalSeasons: totalS } : undefined
+                                                );
+                                                setRatingPickerKey(null);
+                                              }}
+                                              className={`rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums transition active:scale-95 ${
+                                                isWatched && Number(matchedWl?.rating) === val
+                                                  ? 'bg-gold text-obsidian'
+                                                  : 'text-gold/90 hover:bg-gold/20 hover:text-gold'
+                                              }`}
+                                            >
+                                              {val.toFixed(1)}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    </motion.div>
+                                  );
+                                })()}
+                              </AnimatePresence>
+
+                              {/* On-Tap Multi-Season Picker for + Add to Cinephile */}
+                              <AnimatePresence>
+                                {addPickerKey === cardKey && (() => {
+                                  const totalS = seasonCountMap[cardKey] || 1;
+                                  if (totalS < 2) return null;
+                                  const allSelected = selectedSeasons.length === totalS;
+                                  return (
+                                    <motion.div
+                                      initial={{ opacity: 0, y: -4, scale: 0.98 }}
+                                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                                      className="space-y-2.5 rounded-2xl border border-gold/35 bg-black/70 px-3.5 py-2.5 backdrop-blur-md"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-gold/90">
+                                          Pick Seasons to Add
+                                        </span>
                                         <button
-                                          key={val}
                                           type="button"
-                                          onClick={() => {
-                                            onMarkWatched(r, val);
-                                            setRatingPickerKey(null);
-                                          }}
-                                          className={`rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums transition active:scale-95 ${
-                                            isWatched && Number(matchedWl?.rating) === val
-                                              ? 'bg-gold text-obsidian'
-                                              : 'text-gold/90 hover:bg-gold/20 hover:text-gold'
+                                          onClick={() =>
+                                            setSelectedSeasons(Array.from({ length: totalS }, (_, i) => i + 1))
+                                          }
+                                          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
+                                            allSelected
+                                              ? 'border-gold/60 bg-gold/20 text-gold'
+                                              : 'border-white/15 bg-white/[0.04] text-zinc-300 hover:border-gold/40'
                                           }`}
                                         >
-                                          {val.toFixed(1)}
+                                          All ({totalS})
                                         </button>
-                                      ))}
-                                    </div>
-                                  </motion.div>
-                                )}
+                                      </div>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {Array.from({ length: totalS }, (_, i) => i + 1).map((s) => {
+                                          const on = selectedSeasons.includes(s);
+                                          return (
+                                            <button
+                                              key={s}
+                                              type="button"
+                                              onClick={() => toggleSeasonNum(s)}
+                                              className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold tabular-nums transition ${
+                                                on
+                                                  ? 'border-gold/60 bg-gold/20 text-gold'
+                                                  : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-gold/35 hover:text-zinc-200'
+                                              }`}
+                                            >
+                                              S{s}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                      <div className="flex items-center justify-end gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => setAddPickerKey(null)}
+                                          className="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] font-medium text-zinc-400 hover:text-white"
+                                        >
+                                          Cancel
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            onAddRec(r, 'active', { selectedSeasons, totalSeasons: totalS });
+                                            setAddPickerKey(null);
+                                          }}
+                                          className="btn-gold-luxury rounded-lg px-3.5 py-1.5 text-[11px] font-bold"
+                                        >
+                                          + Add {allSelected ? 'All Seasons' : `S${selectedSeasons.join(', S')}`}
+                                        </button>
+                                      </div>
+                                    </motion.div>
+                                  );
+                                })()}
                               </AnimatePresence>
                             </div>
                           </div>
