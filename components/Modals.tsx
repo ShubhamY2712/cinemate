@@ -2046,24 +2046,34 @@ export function WrappedModal({
 
 export function DismissRecModal({
   item,
+  source = 'recommended',
   onClose,
   onConfirm
 }: {
   item: (RecommendedItem | WatchlistItem) | null;
+  source?: 'recommended' | 'cinelounge';
   onClose: () => void;
-  onConfirm: (item: RecommendedItem | WatchlistItem, reason: string) => void;
+  onConfirm: (
+    item: RecommendedItem | WatchlistItem,
+    reason: string,
+    extra?: { rating?: number; review?: string }
+  ) => void;
 }) {
   const [selected, setSelected] = useState<string>('');
   const [note, setNote] = useState<string>('');
+  const [watchedRating, setWatchedRating] = useState<number>(4);
 
   useEffect(() => {
     if (item) {
       setSelected('');
       setNote('');
+      setWatchedRating(4);
     }
   }, [item]);
 
   const reasons = [
+    'Recommend Later',
+    'Not Available on India OTT',
     'Already Watched',
     'Not My Vibe',
     'No Hindi Dub',
@@ -2072,8 +2082,18 @@ export function DismissRecModal({
     'Not Interested in Genre'
   ];
 
+  const isAlreadyWatched = selected === 'Already Watched';
+  const isSnooze =
+    selected === 'Recommend Later' ||
+    selected === 'Not Available on India OTT' ||
+    /\blater\b|not right now|sometime later/i.test(note);
+
   const submit = (quick = false) => {
     if (!item) return;
+    if (!quick && isAlreadyWatched) {
+      onConfirm(item, 'Already Watched', { rating: watchedRating, review: note.trim() });
+      return;
+    }
     const finalReason = quick
       ? 'Not Approved'
       : [selected, note.trim()].filter(Boolean).join(' — ') || 'Not Approved';
@@ -2096,17 +2116,24 @@ export function DismissRecModal({
             exit={{ scale: 0.95, opacity: 0 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-md overflow-hidden rounded-3xl border border-rose-400/30 bg-gradient-to-b from-[#141422] via-[#0B0D16] to-[#080910] p-5 shadow-[0_28px_72px_rgba(0,0,0,0.85)] sm:p-6"
+            className="relative w-full max-w-md overflow-hidden rounded-3xl border border-gold/25 bg-gradient-to-b from-[#141422] via-[#0B0D16] to-[#080910] p-5 shadow-[0_28px_72px_rgba(0,0,0,0.85)] sm:p-6"
           >
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/45 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-rose-300/85">Drop from Cinepicks</p>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/85">
+                  {source === 'cinelounge' ? 'Drop from Cinelounge' : 'Drop from Cinepicks'}
+                </p>
                 <h3 className="mt-0.5 line-clamp-1 font-display text-lg font-bold text-white">
-                  {item.title} {item.year && <span className="font-sans text-xs font-semibold text-gold/90">({item.year})</span>}
+                  {item.title}{' '}
+                  {item.year && <span className="font-sans text-xs font-semibold text-gold/90">({item.year})</span>}
                 </h3>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  Optional — helps CineMate sharpen future recommendations.
+                  {isAlreadyWatched
+                    ? 'Rate it to move straight into your Watched Vault & Taste DNA.'
+                    : isSnooze
+                    ? 'Snoozes for 45 days before Cinepicks re-checks or resurfaces it.'
+                    : 'Optional — helps CineMate sharpen future recommendations.'}
                 </p>
               </div>
               <button
@@ -2122,22 +2149,54 @@ export function DismissRecModal({
             <div className="mt-4">
               <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Quick Reason</p>
               <div className="flex flex-wrap gap-1.5">
-                {reasons.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setSelected(selected === r ? '' : r)}
-                    className={`min-h-[34px] rounded-xl border px-3 py-1 text-xs transition ${
-                      selected === r
-                        ? 'border-rose-400/55 bg-rose-500/20 font-semibold text-rose-200 shadow-[0_0_14px_rgba(244,63,94,0.16)]'
-                        : 'border-white/10 bg-white/[0.03] font-medium text-zinc-300 hover:border-rose-400/35 hover:text-white'
-                    }`}
-                  >
-                    {r}
-                  </button>
-                ))}
+                {reasons.map((r) => {
+                  const active = selected === r;
+                  const activeCls =
+                    r === 'Already Watched'
+                      ? 'border-gold/60 bg-gold/20 font-semibold text-gold shadow-[0_0_14px_rgba(230,184,79,0.2)]'
+                      : r === 'Recommend Later' || r === 'Not Available on India OTT'
+                      ? 'border-emerald-400/55 bg-[#0d261e]/90 font-semibold text-[#a7e3cb] shadow-[0_0_14px_rgba(16,185,129,0.16)]'
+                      : 'border-rose-400/55 bg-rose-500/20 font-semibold text-rose-200 shadow-[0_0_14px_rgba(244,63,94,0.16)]';
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setSelected(active ? '' : r)}
+                      className={`min-h-[34px] rounded-xl border px-3 py-1 text-xs transition ${
+                        active
+                          ? activeCls
+                          : 'border-white/10 bg-white/[0.03] font-medium text-zinc-300 hover:border-gold/35 hover:text-white'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  );
+                })}
               </div>
             </div>
+
+            {isAlreadyWatched && (
+              <div className="mt-3.5 rounded-2xl border border-gold/25 bg-gold/[0.06] p-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold/90">Your Rating</p>
+                <div className="mt-2 flex items-center gap-2">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setWatchedRating(star)}
+                      className={`flex h-9 w-9 items-center justify-center rounded-xl border text-sm font-bold transition ${
+                        star <= watchedRating
+                          ? 'border-gold/65 bg-gold/20 text-gold shadow-[0_0_12px_rgba(230,184,79,0.2)]'
+                          : 'border-white/10 bg-white/[0.03] text-zinc-500 hover:border-gold/35 hover:text-gold/70'
+                      }`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                  <span className="ml-auto text-xs font-bold text-gold tabular-nums">{watchedRating} / 5</span>
+                </div>
+              </div>
+            )}
 
             <div className="mt-3.5">
               <input
@@ -2147,25 +2206,39 @@ export function DismissRecModal({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') submit(false);
                 }}
-                placeholder="Optional note (e.g., not in the mood for spy dramas)…"
-                className="min-h-[40px] w-full rounded-xl border border-white/12 bg-obsidian/90 px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:border-gold/60 focus:outline-none"
+                placeholder={
+                  isAlreadyWatched
+                    ? 'Optional quick review note for your Watched Vault...'
+                    : 'Or add a custom note (e.g., recommend me later, slow pacing)...'
+                }
+                className="w-full rounded-xl border border-white/12 bg-black/45 px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 outline-none transition focus:border-gold/55"
               />
             </div>
 
-            <div className="mt-4 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => submit(false)}
-                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-400/50 bg-gradient-to-b from-[#571D2B] to-[#38111A] px-4 py-2 text-xs font-bold text-[#ffd9e2] shadow-[inset_0_1px_0_rgba(253,164,175,0.2)] transition hover:border-rose-300/70 hover:from-[#682334] hover:to-[#451520]"
-              >
-                <X className="h-3.5 w-3.5" /> {selected || note.trim() ? 'Drop & Learn' : 'Drop Title'}
-              </button>
+            <div className="mt-5 flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => submit(true)}
-                className="inline-flex min-h-[42px] shrink-0 items-center justify-center rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white"
+                className="min-h-[42px] rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white"
               >
                 Quick Drop
+              </button>
+              <button
+                type="button"
+                onClick={() => submit(false)}
+                className={
+                  isAlreadyWatched
+                    ? 'btn-gold-luxury min-h-[42px] flex-1 rounded-xl px-4 py-2 text-xs font-bold tracking-wide transition'
+                    : isSnooze
+                    ? 'min-h-[42px] flex-1 rounded-xl border border-emerald-400/50 bg-gradient-to-b from-[#133A2C] to-[#0B241B] px-4 py-2 text-xs font-bold text-[#d2f5e6] transition hover:brightness-110'
+                    : 'min-h-[42px] flex-1 rounded-xl border border-rose-400/50 bg-gradient-to-b from-[#4a1826] to-[#2c0e17] px-4 py-2 text-xs font-bold text-rose-100 transition hover:brightness-110'
+                }
+              >
+                {isAlreadyWatched
+                  ? `Save to Watched Vault (${watchedRating}★)`
+                  : isSnooze
+                  ? 'Snooze 45 Days'
+                  : 'Drop & Teach CineMate'}
               </button>
             </div>
           </motion.div>

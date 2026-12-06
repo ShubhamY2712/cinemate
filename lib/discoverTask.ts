@@ -293,6 +293,105 @@ export async function runNextChaptersScanOnly(redis: any) {
   return { count: chapters.length, chapters };
 }
 
+// Bonus Cooldown Resurfacer (separate from the 3 fresh Cinepicks, max +2 per run):
+// - 'later' (45-day cooldown): resurfaces as 'Revisit Pick'
+// - 'unavailable_in' (45-day cooldown): re-checks live TMDB India OTT; resurfaces as 'Now on India OTT' if streaming, else extends 45d
+async function resurfaceCooldownPicks(state: any, existingTitles: Set<string>): Promise<{ added: number; titles: string[] }> {
+  const dismissed: any[] = Array.isArray(state.dismissed) ? state.dismissed : [];
+  if (!dismissed.length) return { added: 0, titles: [] };
+
+  const now = Date.now();
+  const kept: any[] = [];
+  let bonusAdded = 0;
+  const bonusTitles: string[] = [];
+
+  for (const entry of dismissed) {
+    const rType = entry?.revisitType;
+    const snoozeMs = entry?.snoozeUntil ? new Date(entry.snoozeUntil).getTime() : NaN;
+    if (!rType || isNaN(snoozeMs) || snoozeMs > now || bonusAdded >= 2) {
+      kept.push(entry);
+      continue;
+    }
+
+    const snap = entry.itemSnapshot || {};
+    const title = String(snap.title || entry.title || '').trim();
+    const clean = title.toLowerCase();
+    if (!clean || existingTitles.has(clean)) {
+      kept.push(entry);
+      continue;
+    }
+
+    try {
+      const tmdb = await fetchTmdbIndiaInfo(title, snap.year || entry.year || '', snap.type || 'auto');
+      if (rType === 'unavailable_in') {
+        if (!tmdb?.ottAvailableInIndia) {
+          // Still not streaming in India -> quietly extend cooldown another 45 days
+          kept.push({ ...entry, snoozeUntil: new Date(now + 45 * 86400000).toISOString() });
+          continue;
+        }
+        existingTitles.add(clean);
+        state.recommended.push({
+          id: 'rev_' + Math.random().toString(36).slice(2, 10),
+          type: snap.type || tmdb.mediaType || 'movie',
+          title,
+          year: String(snap.year || tmdb.year || entry.year || ''),
+          summary: snap.summary || tmdb.overview || '',
+          genres: Array.isArray(snap.genres) ? snap.genres : [],
+          mood: Array.isArray(snap.mood) ? snap.mood : [],
+          language: snap.language || 'English',
+          ott: tmdb.ott || snap.ott || 'OTT',
+          ottTag: 'Included',
+          runtime: snap.runtime || tmdb.runtime || '',
+          finalBossReason: `Previously unavailable in India — now confirmed streaming on ${tmdb.ott || 'Indian OTT'}.`,
+          badge: 'Now on India OTT',
+          poster: tmdb.poster || snap.poster || '',
+          backdrop: tmdb.backdrop || snap.backdrop || '',
+          trailerKey: tmdb.trailerKey || snap.trailerKey || '',
+          voteAverage: tmdb.voteAverage || snap.voteAverage || '',
+          cast: (tmdb.cast && tmdb.cast.length ? tmdb.cast : snap.cast) || [],
+          url: tmdb.tmdbLink || snap.url || '',
+          releaseDate: tmdb.indiaDigitalDate || tmdb.firstAirDate || '',
+          createdAt: new Date().toISOString()
+        });
+        bonusAdded++;
+        bonusTitles.push(title);
+      } else if (rType === 'later') {
+        existingTitles.add(clean);
+        state.recommended.push({
+          id: 'rev_' + Math.random().toString(36).slice(2, 10),
+          type: snap.type || tmdb?.mediaType || 'movie',
+          title,
+          year: String(snap.year || tmdb?.year || entry.year || ''),
+          summary: snap.summary || tmdb?.overview || '',
+          genres: Array.isArray(snap.genres) ? snap.genres : [],
+          mood: Array.isArray(snap.mood) ? snap.mood : [],
+          language: snap.language || 'English',
+          ott: tmdb?.ott || snap.ott || 'Netflix',
+          ottTag: tmdb?.ottTag || snap.ottTag || 'Included',
+          runtime: snap.runtime || tmdb?.runtime || '',
+          finalBossReason: 'Resurfaced after your 45-day Recommend Later cooldown — ready whenever you are.',
+          badge: 'Revisit Pick',
+          poster: tmdb?.poster || snap.poster || '',
+          backdrop: tmdb?.backdrop || snap.backdrop || '',
+          trailerKey: tmdb?.trailerKey || snap.trailerKey || '',
+          voteAverage: tmdb?.voteAverage || snap.voteAverage || '',
+          cast: (tmdb?.cast && tmdb.cast.length ? tmdb.cast : snap.cast) || [],
+          url: snap.url || tmdb?.tmdbLink || '',
+          releaseDate: tmdb?.indiaDigitalDate || tmdb?.firstAirDate || '',
+          createdAt: new Date().toISOString()
+        });
+        bonusAdded++;
+        bonusTitles.push(title);
+      }
+    } catch {
+      kept.push(entry);
+    }
+  }
+
+  state.dismissed = kept;
+  return { added: bonusAdded, titles: bonusTitles };
+}
+
 export async function runDiscoveryTask(redis: any) {
   const state = await loadState(redis);
   const existingTitles = new Set([
@@ -383,8 +482,19 @@ export async function runDiscoveryTask(redis: any) {
     }
   } catch (err: any) {
     discoverError = String(err?.message || err || 'Discovery failed');
-    // Continue so live OTT & Next Chapters push alerts still run
+    // Continue so bonus cooldown resurfacer, live OTT & Next Chapters push alerts still run
   }
+
+  // Bonus Resurfaced Picks (max +2 per run, strictly separate from the 3 fresh Gemini Cinepicks)
+  try {
+    const activeTitles = new Set([
+      ...(state.watchlist || []).map((x: any) => String(x.title || '').toLowerCase().trim()),
+      ...(state.recommended || []).map((x: any) => String(x.title || '').toLowerCase().trim())
+    ]);
+    const bonus = await resurfaceCooldownPicks(state, activeTitles);
+    added += bonus.added;
+    newlyAddedTitles.push(...bonus.titles);
+  } catch {}
 
   // Scan live TMDB for Next Chapters + verify premiere/OTT dates across watchlist
   const [newlyAnnouncedOtt] = await Promise.all([

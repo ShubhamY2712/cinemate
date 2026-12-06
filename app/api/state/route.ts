@@ -233,41 +233,134 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (action === 'dropFromWatchlist') {
-      const idx = state.watchlist.findIndex((x: any) => String(x.id) === String(body.id));
-      const dropped = idx >= 0 ? state.watchlist.splice(idx, 1)[0] : body.item;
-      if (dropped) {
-        const exists = state.dismissed.some(
-          (d: any) => String(d.title || '').toLowerCase().trim() === String(dropped.title || '').toLowerCase().trim()
+    if (action === 'dropFromWatchlist' || action === 'dismiss') {
+      const isFromWatchlist = action === 'dropFromWatchlist';
+      const idx = isFromWatchlist
+        ? state.watchlist.findIndex((x: any) => String(x.id) === String(body.id))
+        : state.recommended.findIndex((x: any) => String(x.id) === String(body.id));
+      const target =
+        idx >= 0
+          ? isFromWatchlist
+            ? state.watchlist.splice(idx, 1)[0]
+            : state.recommended.splice(idx, 1)[0]
+          : body.item;
+
+      const reasonStr = String(body.reason || (isFromWatchlist ? 'Dropped from Cinelounge' : 'Skip'));
+      const isAlreadyWatched = /^already watched/i.test(reasonStr);
+      const isUnavailableIn = /not available on india ott/i.test(reasonStr);
+      const isLater = /recommend later|\blater\b|not right now|sometime later/i.test(reasonStr);
+
+      if (target && isAlreadyWatched) {
+        const rating = Math.max(1, Math.min(5, Number(body.rating) || 4));
+        const review = String(body.review || '').trim();
+        const watchedAt = new Date().toISOString().slice(0, 10);
+        const existingIdx = state.watchlist.findIndex(
+          (w: any) => String(w.title || '').toLowerCase().trim() === String(target.title || '').toLowerCase().trim()
         );
-        if (!exists) {
-          state.dismissed.push({
-            id: dropped.id,
-            title: dropped.title,
-            year: dropped.year || '',
-            reason: body.reason || 'Dropped from Cinelounge',
-            dismissedAt: new Date().toISOString()
+        if (existingIdx >= 0) {
+          state.watchlist[existingIdx] = {
+            ...state.watchlist[existingIdx],
+            section: 'active',
+            status: 'Watched',
+            rating,
+            userReview: review || state.watchlist[existingIdx].userReview || '',
+            watchedAt,
+            updatedAt: new Date().toISOString()
+          };
+        } else {
+          state.watchlist.push({
+            id: target.id || 'wl_' + Math.random().toString(36).slice(2, 10),
+            type: target.type || 'movie',
+            section: 'active',
+            title: target.title,
+            year: target.year || '',
+            ott: target.ott || '',
+            ottTag: target.ottTag || 'Included',
+            runtime: target.runtime || '',
+            genres: Array.isArray(target.genres) ? target.genres : [],
+            language: target.language || 'English',
+            mood: target.mood || [],
+            hook: target.summary || target.hook || '',
+            poster: target.poster || '',
+            backdrop: target.backdrop || '',
+            trailerKey: target.trailerKey || '',
+            voteAverage: target.voteAverage || '',
+            cast: Array.isArray(target.cast) ? target.cast : [],
+            url: target.url || '',
+            status: 'Watched',
+            rating,
+            userReview: review,
+            watchedAt,
+            addedAt: target.addedAt || new Date().toISOString(),
+            updatedAt: new Date().toISOString()
           });
         }
+        const pm: any = state.profileMemory || { watchedAndLoved: [], watchedRatings: {}, extraGenres: [], extraMoods: [], tasteNotes: '' };
+        pm.watchedRatings = { ...(pm.watchedRatings || {}), [target.title]: rating };
+        if (rating >= 4) {
+          const loved: string[] = Array.isArray(pm.watchedAndLoved) ? [...pm.watchedAndLoved] : [];
+          if (!loved.some((t) => String(t).toLowerCase().trim() === String(target.title).toLowerCase().trim())) {
+            loved.push(target.title);
+          }
+          pm.watchedAndLoved = loved;
+        }
+        state.profileMemory = pm;
+        await saveState(redis, state);
+        return NextResponse.json({
+          ok: true,
+          savedToVault: true,
+          watchlist: state.watchlist,
+          recommended: state.recommended,
+          profileMemory: state.profileMemory
+        });
       }
-      await saveState(redis, state);
-      return NextResponse.json({ ok: true, watchlist: state.watchlist, dismissed: state.dismissed });
-    }
 
-    if (action === 'dismiss') {
-      const idx = state.recommended.findIndex((x: any) => String(x.id) === String(body.id));
-      const rec = idx >= 0 ? state.recommended.splice(idx, 1)[0] : body.item;
-      if (rec) {
+      if (target) {
+        const cleanTitle = String(target.title || '').toLowerCase().trim();
+        state.dismissed = (state.dismissed || []).filter(
+          (d: any) => String(d.title || '').toLowerCase().trim() !== cleanTitle
+        );
+        const revisitType = isUnavailableIn ? 'unavailable_in' : isLater ? 'later' : '';
+        const snoozeUntil = revisitType ? new Date(Date.now() + 45 * 86400000).toISOString() : '';
         state.dismissed.push({
-          id: rec.id,
-          title: rec.title,
-          year: rec.year || '',
-          reason: body.reason || 'Skip',
-          dismissedAt: new Date().toISOString()
+          id: target.id,
+          title: target.title,
+          year: target.year || '',
+          reason: reasonStr,
+          dismissedAt: new Date().toISOString(),
+          ...(revisitType
+            ? {
+                revisitType,
+                snoozeUntil,
+                itemSnapshot: {
+                  type: target.type || 'movie',
+                  title: target.title,
+                  year: target.year || '',
+                  summary: target.summary || target.hook || '',
+                  genres: Array.isArray(target.genres) ? target.genres : [],
+                  mood: Array.isArray(target.mood) ? target.mood : target.mood ? [String(target.mood)] : [],
+                  language: target.language || 'English',
+                  ott: target.ott || '',
+                  ottTag: target.ottTag || 'Included',
+                  runtime: target.runtime || '',
+                  poster: target.poster || '',
+                  backdrop: target.backdrop || '',
+                  trailerKey: target.trailerKey || '',
+                  voteAverage: target.voteAverage || '',
+                  cast: Array.isArray(target.cast) ? target.cast : [],
+                  url: target.url || ''
+                }
+              }
+            : {})
         });
       }
       await saveState(redis, state);
-      return NextResponse.json({ ok: true, recommended: state.recommended });
+      return NextResponse.json({
+        ok: true,
+        watchlist: state.watchlist,
+        recommended: state.recommended,
+        dismissed: state.dismissed
+      });
     }
 
     if (action === 'markWatchedFromChat') {

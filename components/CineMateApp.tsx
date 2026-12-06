@@ -876,7 +876,7 @@ export default function CineMateApp() {
     const isLive = Boolean(ch?.isLive);
     const rawDate = ch?.releaseDate || '';
     const monthYear = rawDate && !isNaN(new Date(rawDate).getTime())
-      ? new Date(rawDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+      ? new Date(rawDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
       : '';
 
     let releaseDate = '';
@@ -940,32 +940,41 @@ export default function CineMateApp() {
     });
   };
 
-  const handleConfirmDismissRec = (target: RecommendedItem | WatchlistItem, reason: string) => {
+  const handleConfirmDismissRec = (
+    target: RecommendedItem | WatchlistItem,
+    reason: string,
+    extra?: { rating?: number; review?: string }
+  ) => {
     const src = dismissModalSource;
     setDismissModalItem(null);
     requireUnlock(async (pin) => {
-      if (src === 'cinelounge') {
-        const res = await apiPost(
-          { action: 'dropFromWatchlist', id: target.id, item: target, reason: reason || 'Dropped from Cinelounge' },
-          pin
-        );
-        if (res?.ok && Array.isArray(res.watchlist)) {
-          setWatchlist(res.watchlist);
-          persistCache(res.watchlist, recommended);
-          showToast(
-            reason && reason !== 'Not Approved'
-              ? `Dropped ${target.title} — saved to CineMate taste memory.`
-              : `Dropped ${target.title} from Cinelounge.`
-          );
-        }
-      } else {
-        const res = await apiPost(
-          { action: 'dismiss', id: target.id, item: target, reason: reason || 'Not Approved' },
-          pin
-        );
-        if (res?.ok && Array.isArray(res.recommended)) {
-          setRecommended(res.recommended);
-          persistCache(watchlist, res.recommended);
+      const action = src === 'cinelounge' ? 'dropFromWatchlist' : 'dismiss';
+      const res = await apiPost(
+        {
+          action,
+          id: target.id,
+          item: target,
+          reason: reason || (src === 'cinelounge' ? 'Dropped from Cinelounge' : 'Not Approved'),
+          ...(extra?.rating ? { rating: extra.rating } : {}),
+          ...(extra?.review ? { review: extra.review } : {})
+        },
+        pin
+      );
+      if (res?.ok) {
+        const nextWl = Array.isArray(res.watchlist) ? res.watchlist : watchlist;
+        const nextRec = Array.isArray(res.recommended) ? res.recommended : recommended;
+        if (Array.isArray(res.watchlist)) setWatchlist(res.watchlist);
+        if (Array.isArray(res.recommended)) setRecommended(res.recommended);
+        if (res.profileMemory) setProfileMemory(res.profileMemory);
+        persistCache(nextWl, nextRec);
+
+        if (res.savedToVault) {
+          showToast(`Saved ${target.title} (${extra?.rating || 4}★) to Watched Vault!`);
+        } else if (/not available on india ott/i.test(reason)) {
+          showToast(`Snoozed ${target.title} — Cinepicks will re-check India OTT in 45 days.`);
+        } else if (/recommend later|\blater\b|not right now|sometime later/i.test(reason)) {
+          showToast(`Snoozed ${target.title} — Cinepicks can revisit it in 45 days.`);
+        } else {
           showToast(
             reason && reason !== 'Not Approved'
               ? `Dropped ${target.title} — saved to CineMate taste memory.`
@@ -2613,7 +2622,7 @@ export default function CineMateApp() {
                         )}
 
                         <div className="relative z-10 flex h-full items-stretch gap-3.5 p-3.5 sm:gap-4 sm:p-4">
-                          <div className="poster-sheen relative aspect-[2/3] w-[112px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[128px]">
+                          <div className="poster-sheen relative aspect-[2/3] w-[126px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[156px]">
                             <img
                               referrerPolicy="no-referrer"
                               src={item.poster || FALLBACK_POSTER}
@@ -2751,12 +2760,25 @@ export default function CineMateApp() {
                           if (isWatchlist) setDetailItem(item as WatchlistItem);
                           else setActivePage('recommended');
                         }}
-                        className="glass-card group relative cursor-pointer overflow-hidden rounded-2xl border border-white/10 transition duration-300 hover:border-gold/45 hover:shadow-[0_14px_38px_rgba(212,175,55,0.1)]"
+                        className="glass-card group relative cursor-pointer overflow-hidden rounded-2xl border border-gold/20 transition duration-300 hover:-translate-y-0.5 hover:border-gold/55 hover:shadow-[0_18px_46px_rgba(230,184,79,0.14)]"
                       >
-                        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-gold/45 to-transparent opacity-55 transition-opacity duration-300 group-hover:opacity-100" />
-                        <div className="flex items-stretch gap-3.5 p-3.5 sm:p-4">
-                          {/* Framed 2:3 Poster */}
-                          <div className="poster-sheen relative aspect-[2/3] w-[84px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[96px]">
+                        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent opacity-65 transition-opacity duration-300 group-hover:opacity-100" />
+                        {/* Atmospheric Blurred Artwork Wash */}
+                        {(item.backdrop || item.poster) && (
+                          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.14]">
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={item.backdrop || item.poster}
+                              alt=""
+                              className="h-full w-full scale-110 object-cover blur-2xl saturate-150"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-r from-[#0B0D14] via-[#0B0D14]/84 to-[#0B0D14]/65" />
+                          </div>
+                        )}
+
+                        <div className="relative z-10 flex h-full items-stretch gap-3.5 p-3.5 sm:gap-4 sm:p-4">
+                          {/* Larger Uncropped 2:3 Collector Poster */}
+                          <div className="poster-sheen relative aspect-[2/3] w-[96px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/50 sm:w-[108px]">
                             <img
                               referrerPolicy="no-referrer"
                               src={item.poster || FALLBACK_POSTER}
@@ -2770,58 +2792,75 @@ export default function CineMateApp() {
 
                           {/* Editorial Premiere Details */}
                           <div className="flex min-w-0 flex-1 flex-col">
-                            {/* Top Row: Calendar Date Block + Countdown Pill */}
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="inline-flex items-center gap-2">
-                                {ed ? (
-                                  <span className="inline-flex items-baseline gap-1 rounded-lg border border-gold/30 bg-gold/10 px-2 py-0.5 text-[11px] font-bold tracking-wide text-gold tabular-nums">
-                                    <span>{ed.month}</span>
-                                    <span className="text-xs text-white">{ed.day}</span>
-                                  </span>
-                                ) : (
-                                  <span className="rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] font-semibold text-zinc-300">
-                                    TBA
-                                  </span>
-                                )}
-                                <span className="rounded-full border border-amber-400/35 bg-amber-400/12 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 tabular-nums">
-                                  {countdownLabel}
+                            {/* Single Clean Date Stamp + Countdown Pill (No duplicate date, no arrow) */}
+                            <div className="flex flex-wrap items-center gap-2">
+                              {ed ? (
+                                <span className="inline-flex items-baseline gap-1 rounded-lg border border-gold/40 bg-gold/[0.14] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-gold shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] tabular-nums">
+                                  <span>{ed.month}</span>
+                                  <span className="text-xs text-white">{ed.day}</span>
                                 </span>
-                              </div>
-                              <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-gold" />
+                              ) : (
+                                <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-300">
+                                  TBA
+                                </span>
+                              )}
+                              <span className="rounded-full border border-amber-400/35 bg-amber-400/12 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 tabular-nums">
+                                {countdownLabel}
+                              </span>
                             </div>
 
-                            {/* Full Non-Truncated Title */}
-                            <h4 className="mt-2 line-clamp-2 font-display text-[15px] font-bold leading-snug text-white transition group-hover:text-gold sm:text-base">
+                            {/* Editorial Serif Title */}
+                            <h4 className="mt-2 line-clamp-2 font-display text-[15px] font-bold leading-snug text-white transition group-hover:text-gold sm:text-[17px]">
                               {item.title}{' '}
                               {item.year && (
                                 <span className="font-sans text-xs font-semibold text-gold/85 tabular-nums">({item.year})</span>
                               )}
                             </h4>
 
-                            {/* OTT Pill + Optional Theatre Tag */}
-                            <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2.5">
-                              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(item.ott)}`}>
-                                {item.ott || 'Expected OTT'}
-                              </span>
-                              {isTheatre && (
-                                <span className="rounded-full border border-white/12 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-zinc-300">
-                                  Theatre → OTT
-                                </span>
-                              )}
-                              {ed && (
-                                <span className="ml-auto hidden text-[11px] text-zinc-400 sm:inline">
-                                  {ed.full}
-                                </span>
-                              )}
-                            </div>
+                            {/* 2-Line Storyline Hook filling empty middle cleanly */}
+                            {((item as any).hook || (item as any).summary) && (
+                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-300/90">
+                                {(item as any).hook || (item as any).summary}
+                              </p>
+                            )}
+
+                            {/* Bottom Row: OTT Badge + 1-2 Genre/Mood Micro-Pills + Optional Theatre -> OTT */}
+                            {(() => {
+                              const pcGenre = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false)[0];
+                              const pcMood = normalizeMoodsForDisplay((item as any).mood, profileMemory?.extraMoods || [], false)[0];
+                              return (
+                                <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2.5">
+                                  <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${ottBadgeClass(item.ott)}`}>
+                                    {item.ott || 'Expected OTT'}
+                                  </span>
+                                  {isTheatre && (
+                                    <span className="rounded-full border border-gold/30 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold/95">
+                                      Theatre → OTT
+                                    </span>
+                                  )}
+                                  {pcGenre && (
+                                    <span className="rounded-full border border-gold/25 bg-gold/[0.08] px-2 py-0.5 text-[10px] font-medium text-[#ebd594]">
+                                      {pcGenre}
+                                    </span>
+                                  )}
+                                  {pcMood && (
+                                    <span className="rounded-full border border-emerald-400/25 bg-[#0d261e]/85 px-2 py-0.5 text-[10px] font-medium text-[#a7e3cb]">
+                                      {pcMood}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
                         </div>
 
-                        {/* Subtle Countdown Progress Hairline */}
-                        <div className="h-[2px] w-full bg-white/[0.04]">
-                          <div
-                            className="h-full bg-gradient-to-r from-gold/30 via-gold/75 to-amber-300 transition-all duration-500"
-                            style={{ width: `${progressPct}%` }}
+                        {/* Animated Champagne-Gold Countdown Progress Rail */}
+                        <div className="relative z-10 h-[2px] w-full bg-white/[0.05]">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${progressPct}%` }}
+                            transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                            className="h-full bg-gradient-to-r from-gold/35 via-gold to-emerald-300/90 shadow-[0_0_10px_rgba(230,184,79,0.65)]"
                           />
                         </div>
                       </motion.article>
@@ -2835,20 +2874,30 @@ export default function CineMateApp() {
               )}
             </div>
 
-            {/* TIER 3: NEXT CHAPTERS (RETURNING SEASONS & SEQUELS FROM WATCHED VAULT) */}
-            {seasonAlerts.length > 0 && (
+            {/* TIER 3: NEXT CHAPTERS (RETURNING SEASONS & SEQUELS FROM WATCHED VAULT — DEDUPED AGAINST LIVE & CALENDAR) */}
+            {(() => {
+              const higherTierTitles = new Set([
+                ...cinebellBuckets.live.map((e) => String(e.item.title || '').trim().toLowerCase()),
+                ...cinebellBuckets.upcoming.map((e) => String(e.item.title || '').trim().toLowerCase())
+              ]);
+              const visibleNextChapters = seasonAlerts.filter((item) => {
+                const k = String(item.nextChapter?.title || item.title || '').trim().toLowerCase();
+                return !higherTierTitles.has(k);
+              });
+              if (!visibleNextChapters.length) return null;
+              return (
               <div className="space-y-3.5">
                 <div className="flex items-center justify-between border-b border-white/10 pb-2">
                   <h3 className="flex items-center gap-2 font-display text-base font-bold tracking-wide text-white">
                     <Sparkles className="h-4 w-4 text-gold" /> Next Chapters
                   </h3>
                   <span className="text-xs font-medium text-zinc-400 tabular-nums">
-                    {seasonAlerts.length} {seasonAlerts.length === 1 ? 'chapter' : 'chapters'}
+                    {visibleNextChapters.length} {visibleNextChapters.length === 1 ? 'chapter' : 'chapters'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-                  {seasonAlerts.map((item, idx) => {
+                  {visibleNextChapters.map((item, idx) => {
                     const ch = item.nextChapter;
                     const isSequel = ch?.kind === 'sequel';
                     const isLive = Boolean(ch?.isLive);
@@ -2858,7 +2907,7 @@ export default function CineMateApp() {
                     const displayNote = ch?.label || item.nextSeasonAlert || '';
                     const chapterMonthYear =
                       ch?.releaseDate && !isNaN(new Date(ch.releaseDate).getTime())
-                        ? new Date(ch.releaseDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+                        ? new Date(ch.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                         : '';
                     const chapterStatusTag = isLive
                       ? ''
@@ -2901,7 +2950,7 @@ export default function CineMateApp() {
 
                         <div className="relative z-10 flex h-full items-stretch gap-3.5 p-3.5 sm:p-4">
                           {/* True 2:3 Framed Poster + Gold Heart Favourite Seal */}
-                          <div className="poster-sheen relative aspect-[2/3] w-[76px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_12px_28px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[88px]">
+                          <div className="poster-sheen relative aspect-[2/3] w-[104px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[120px]">
                             <img
                               referrerPolicy="no-referrer"
                               src={ch?.poster || item.poster || FALLBACK_POSTER}
@@ -2936,11 +2985,11 @@ export default function CineMateApp() {
                               {isLive ? (
                                 <span className="live-pulse inline-flex items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
                                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                                  Now Live
+                                  Streaming Now
                                 </span>
-                              ) : ed ? (
-                                <span className="rounded-full border border-white/12 bg-white/[0.05] px-2.5 py-0.5 text-[10px] font-semibold text-zinc-300 tabular-nums">
-                                  {ed.full}
+                              ) : chapterStatusTag ? (
+                                <span className="inline-flex items-center rounded-full border border-gold/45 bg-[#090B12]/82 px-2.5 py-0.5 text-[10px] font-bold text-[#ebd594] backdrop-blur-md">
+                                  {chapterStatusTag}
                                 </span>
                               ) : null}
                             </div>
@@ -2953,18 +3002,13 @@ export default function CineMateApp() {
                               {displayNote}
                             </p>
 
-                            {/* Same Coming Soon / In Theatres tag as Cinephile (or live OTT pill once streaming) */}
-                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                              {chapterStatusTag ? (
-                                <span className="inline-flex items-center rounded-full border border-gold/45 bg-[#090B12]/82 px-2.5 py-0.5 text-[10px] font-bold text-[#ebd594] backdrop-blur-md">
-                                  {chapterStatusTag}
-                                </span>
-                              ) : (
+                            {isLive && (
+                              <div className="mt-2 flex flex-wrap items-center gap-1.5">
                                 <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${ottBadgeClass(ch?.ott || item.ott)}`}>
                                   {ch?.ott || item.ott || 'OTT'}
                                 </span>
-                              )}
-                            </div>
+                              </div>
+                            )}
 
                             {/* Exact same full-size Add to Cinephile button as Cinepicks */}
                             <div className="mt-auto pt-3.5">
@@ -3002,7 +3046,8 @@ export default function CineMateApp() {
                   })}
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* 60-Day Stale Nudges */}
             {staleBellItems.length > 0 && (
@@ -3157,7 +3202,7 @@ export default function CineMateApp() {
       />
       <WatchedRatingModal item={watchedModalItem} onClose={() => setWatchedModalItem(null)} onSave={handleSaveWatched} />
       <HalfWatchedModal item={halfModalItem} onClose={() => setHalfModalItem(null)} onSave={handleSaveHalf} />
-      <DismissRecModal item={dismissModalItem} onClose={() => setDismissModalItem(null)} onConfirm={handleConfirmDismissRec} />
+      <DismissRecModal item={dismissModalItem} source={dismissModalSource} onClose={() => setDismissModalItem(null)} onConfirm={handleConfirmDismissRec} />
       <PickForMeModal
         open={pick2Open}
         watchlist={watchlist}
