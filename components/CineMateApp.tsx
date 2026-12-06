@@ -176,7 +176,7 @@ export default function CineMateApp() {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pick2Open, setPick2Open] = useState(false);
-  const [trailerState, setTrailerState] = useState<{ title: string; year?: string; type?: string; key?: string } | null>(null);
+  const [trailerState, setTrailerState] = useState<{ title: string; year?: string; type?: string; key?: string; skipAutoFetch?: boolean } | null>(null);
   const [detailItem, setDetailItem] = useState<WatchlistItem | null>(null);
   const [expandedReviewId, setExpandedReviewId] = useState<string | null>(null);
   const [postWatchItem, setPostWatchItem] = useState<WatchlistItem | null>(null);
@@ -710,6 +710,19 @@ export default function CineMateApp() {
     return true;
   };
 
+  const getDisplayYear = (it: WatchlistItem) => {
+    if (Array.isArray(it.parts) && it.parts.length >= 2) {
+      const yrs = it.parts
+        .map((p) => String(p.year || '').match(/\d{4}/)?.[0])
+        .filter((y): y is string => Boolean(y))
+        .sort();
+      if (yrs.length >= 2) {
+        return yrs[0] === yrs[yrs.length - 1] ? yrs[0] : `${yrs[0]}–${yrs[yrs.length - 1]}`;
+      }
+    }
+    return it.year || '';
+  };
+
   const displayPool = statusFilter === 'Watched' ? watchedVaultPool : activePool;
   const filteredMovies = useMemo(
     () => displayPool.filter((x) => x.type !== 'series' && matchesFilters(x)),
@@ -944,7 +957,7 @@ export default function CineMateApp() {
     target: WatchlistItem,
     partIndex: number,
     partRating: number,
-    resolvedParts: Array<{ label: string; title: string; year?: string; status: string; rating?: number }>
+    resolvedParts: Array<{ label: string; title: string; year?: string; runtime?: string; note?: string; ott?: string; status: string; rating?: number }>
   ) => {
     requireUnlock(async (pin) => {
       const updatedParts = resolvedParts.map((p, idx) =>
@@ -1387,7 +1400,7 @@ export default function CineMateApp() {
             </h3>
             <div className="mt-1 flex items-center justify-between gap-1.5 text-[11px] text-zinc-300">
               <span className="truncate tabular-nums">
-                <span className="font-semibold text-gold">{item.year || ''}</span>
+                <span className="font-semibold text-gold">{getDisplayYear(item)}</span>
                 {item.runtime ? ` • ${item.runtime}` : ''}
               </span>
             </div>
@@ -1558,8 +1571,8 @@ export default function CineMateApp() {
                   >
                     <h3 className="font-display text-lg font-bold leading-snug tracking-tight text-white transition group-hover:text-white sm:text-xl">
                       {item.title}{' '}
-                      {item.year && (
-                        <span className="text-sm font-normal tabular-nums text-gold/90 sm:text-base">({item.year})</span>
+                      {getDisplayYear(item) && (
+                        <span className="text-sm font-normal tabular-nums text-gold/90 sm:text-base">({getDisplayYear(item)})</span>
                       )}
                     </h3>
                   </button>
