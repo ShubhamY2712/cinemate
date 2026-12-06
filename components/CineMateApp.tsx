@@ -88,6 +88,24 @@ function formatCountdownDHM(releaseDate: string, nowMs: number): string {
   return `${Math.max(1, mins)}m`;
 }
 
+function getCountdownParts(releaseDate: string, nowMs: number): { days: string; hours: string; mins: string; isToday: boolean } | null {
+  if (!releaseDate) return null;
+  const target = new Date(`${releaseDate.slice(0, 10)}T00:00:00+05:30`).getTime();
+  if (isNaN(target)) return null;
+  const diffMs = target - nowMs;
+  if (diffMs <= 0) return { days: '00', hours: '00', mins: '00', isToday: true };
+  const totalMin = Math.floor(diffMs / 60000);
+  const days = Math.floor(totalMin / 1440);
+  const hours = Math.floor((totalMin % 1440) / 60);
+  const mins = totalMin % 60;
+  return {
+    days: String(days).padStart(2, '0'),
+    hours: String(hours).padStart(2, '0'),
+    mins: String(mins).padStart(2, '0'),
+    isToday: false
+  };
+}
+
 const STORAGE_KEY = 'cinemate_v3_cache';
 const PIN_SESSION_KEY = 'cinemate_pin_v3';
 
@@ -104,6 +122,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 
 export default function CineMateApp() {
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const [widePosterIds, setWidePosterIds] = useState<Record<string, boolean>>({});
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(Date.now()), 60000);
     return () => window.clearInterval(id);
@@ -2610,7 +2629,7 @@ export default function CineMateApp() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="space-y-3.5">
                   {cinebellBuckets.live.map((entry, idx) => {
                     const { item, isWatchlist, releaseDate, summary } = entry;
                     const ed = formatEditorialDate(releaseDate);
@@ -2799,22 +2818,45 @@ export default function CineMateApp() {
                         )}
 
                         <div className="relative z-10 flex h-full items-stretch gap-3.5 p-3.5 sm:gap-5 sm:p-4">
-                          {/* Unified Left-Edge 2:3 Collector Poster */}
-                          <div className="poster-sheen relative aspect-[2/3] w-[112px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/50 sm:w-[128px]">
-                            <img
-                              referrerPolicy="no-referrer"
-                              src={item.poster || FALLBACK_POSTER}
-                              onError={(e) => {
-                                e.currentTarget.src = FALLBACK_POSTER;
-                              }}
-                              alt={item.title}
-                              className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.04]"
-                            />
-                          </div>
+                          {/* Uncropped 2:3 Collector Poster (auto-switches to frosted object-contain for square/wide promo art) */}
+                          {(() => {
+                            const isWideArt = Boolean(
+                              widePosterIds[item.id] || /1080x1080|keralatv\.in|aguamenti\.news/i.test(String(item.poster || ''))
+                            );
+                            return (
+                              <div className="poster-sheen relative aspect-[2/3] w-[112px] shrink-0 self-center overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/50 sm:w-[128px]">
+                                {isWideArt && item.poster && (
+                                  <img
+                                    aria-hidden="true"
+                                    referrerPolicy="no-referrer"
+                                    src={item.poster}
+                                    alt=""
+                                    className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover opacity-45 blur-xl saturate-150"
+                                  />
+                                )}
+                                <img
+                                  referrerPolicy="no-referrer"
+                                  src={item.poster || FALLBACK_POSTER}
+                                  onLoad={(e) => {
+                                    const img = e.currentTarget;
+                                    if (img.naturalWidth && img.naturalHeight && img.naturalWidth / img.naturalHeight > 0.82) {
+                                      setWidePosterIds((prev) => (prev[item.id] ? prev : { ...prev, [item.id]: true }));
+                                    }
+                                  }}
+                                  onError={(e) => {
+                                    e.currentTarget.src = FALLBACK_POSTER;
+                                  }}
+                                  alt={item.title}
+                                  className={`relative z-10 h-full w-full transition duration-500 group-hover:scale-[1.03] ${
+                                    isWideArt ? 'object-contain object-center p-1' : 'object-cover object-top'
+                                  }`}
+                                />
+                              </div>
+                            );
+                          })()}
 
-                          {/* Editorial Premiere Details */}
-                          <div className="flex min-w-0 flex-1 flex-col">
-                            {/* Top Row: Mobile Date+Chronograph + OTT Pill (Desktop shows luxury Calendar Monogram on right) */}
+                          {/* Vertically Centered Editorial Premiere Details (Zero hollow vertical gap) */}
+                          <div className="flex min-w-0 flex-1 flex-col justify-center">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="inline-flex items-baseline gap-1 rounded-lg border border-gold/40 bg-gold/[0.14] px-2 py-0.5 text-[11px] font-bold tracking-wide text-gold tabular-nums sm:hidden">
                                 {ed ? (
@@ -2840,8 +2882,7 @@ export default function CineMateApp() {
                               )}
                             </div>
 
-                            {/* Editorial Serif Title */}
-                            <h4 className="mt-2 line-clamp-2 font-display text-base font-bold leading-snug text-white transition group-hover:text-gold sm:text-lg">
+                            <h4 className="mt-2 line-clamp-2 font-display text-base font-bold leading-snug text-white transition group-hover:text-gold sm:text-[19px]">
                               {item.title}{' '}
                               {item.year && (
                                 <span className="font-sans text-xs font-semibold text-gold/85 tabular-nums">({item.year})</span>
@@ -2854,20 +2895,18 @@ export default function CineMateApp() {
                               </p>
                             )}
 
-                            {/* 2-Line Storyline Hook */}
                             {((item as any).hook || (item as any).summary) && (
                               <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-zinc-300/95">
                                 {(item as any).hook || (item as any).summary}
                               </p>
                             )}
 
-                            {/* Single-Row Genre (Gold) & Mood (Emerald) Pills */}
                             {(() => {
                               const pcGenres = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false).slice(0, 3);
                               const pcMoods = normalizeMoodsForDisplay((item as any).mood, profileMemory?.extraMoods || [], false).slice(0, 2);
                               if (!pcGenres.length && !pcMoods.length) return null;
                               return (
-                                <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
+                                <div className="mt-3 flex flex-wrap items-center gap-1.5">
                                   {pcGenres.map((g) => (
                                     <span
                                       key={g}
@@ -2889,19 +2928,52 @@ export default function CineMateApp() {
                             })()}
                           </div>
 
-                          {/* Right-Aligned Luxury Premiere Calendar Monogram (sm+ / Desktop) */}
-                          <div className="hidden shrink-0 flex-col items-center justify-center rounded-2xl border border-gold/30 bg-[#090B12]/78 px-4 py-3 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md sm:flex sm:min-w-[132px]">
-                            <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-gold/85">
-                              {ed ? ed.month : 'TBA'}
-                            </span>
-                            <span className="mt-0.5 font-display text-3xl font-bold leading-none text-white tabular-nums">
-                              {ed ? ed.day : '—'}
-                            </span>
-                            <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/12 px-2.5 py-0.5 text-[10px] font-bold tracking-tight text-amber-200 tabular-nums">
-                              <Clock className="h-2.5 w-2.5 text-gold" />
-                              {releaseDate ? formatCountdownDHM(releaseDate, nowTick) : countdownLabel}
-                            </span>
-                          </div>
+                          {/* Gilded Premiere Chronograph Plaque (sm+ / Desktop) */}
+                          {(() => {
+                            const parts = getCountdownParts(releaseDate, nowTick);
+                            return (
+                              <div className="relative hidden shrink-0 flex-col items-center justify-center overflow-hidden rounded-2xl border border-gold/35 bg-gradient-to-b from-[#17140d]/95 via-[#0c0e16]/95 to-[#090b12]/95 px-4 py-3.5 text-center shadow-[0_12px_32px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,240,190,0.16)] ring-1 ring-inset ring-gold/15 sm:flex sm:min-w-[178px]">
+                                <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/80 to-transparent" />
+                                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_18%,rgba(230,184,79,0.22),transparent_68%)]" />
+                                <span className="relative z-10 text-[9px] font-bold uppercase tracking-[0.26em] text-gold/80">
+                                  Premieres
+                                </span>
+                                <div className="relative z-10 mt-1 flex items-baseline gap-1.5">
+                                  <span className="font-display text-sm font-bold uppercase tracking-[0.14em] text-gold/95">
+                                    {ed ? ed.month : 'TBA'}
+                                  </span>
+                                  <span className="bg-gradient-to-b from-white via-[#f7e7b8] to-[#d4af37] bg-clip-text font-display text-3xl font-bold leading-none text-transparent tabular-nums">
+                                    {ed ? ed.day : '—'}
+                                  </span>
+                                </div>
+                                {parts && !parts.isToday ? (
+                                  <div className="relative z-10 mt-3 grid grid-cols-3 gap-1.5">
+                                    {[
+                                      { val: parts.days, lbl: 'DAYS' },
+                                      { val: parts.hours, lbl: 'HRS' },
+                                      { val: parts.mins, lbl: 'MIN' }
+                                    ].map((cell) => (
+                                      <div
+                                        key={cell.lbl}
+                                        className="flex min-w-[44px] flex-col items-center rounded-xl border border-gold/25 bg-black/55 px-1.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                                      >
+                                        <span className="font-mono text-xs font-bold leading-none text-[#f7e7b8] tabular-nums">
+                                          {cell.val}
+                                        </span>
+                                        <span className="mt-1 text-[8px] font-bold tracking-[0.14em] text-zinc-400">
+                                          {cell.lbl}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="relative z-10 mt-2.5 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-3 py-0.5 text-[10px] font-bold text-emerald-300">
+                                    {countdownLabel}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         {/* Animated Champagne-Gold Countdown Progress Rail */}
@@ -3000,7 +3072,7 @@ export default function CineMateApp() {
 
                         <div className="relative z-10 flex h-full items-stretch gap-3.5 p-3.5 sm:p-4">
                           {/* True 2:3 Framed Poster + Gold Heart Favourite Seal */}
-                          <div className="poster-sheen relative aspect-[2/3] w-[112px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[128px]">
+                          <div className="poster-sheen relative aspect-[2/3] w-[100px] shrink-0 self-center overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[114px]">
                             <img
                               referrerPolicy="no-referrer"
                               src={ch?.poster || item.poster || FALLBACK_POSTER}
@@ -3020,7 +3092,7 @@ export default function CineMateApp() {
                             )}
                           </div>
 
-                          <div className="flex min-w-0 flex-1 flex-col">
+                          <div className="flex min-w-0 flex-1 flex-col justify-center">
                             {/* Type Pill + Unified Status + Subtle Watched Vault Heritage Seal */}
                             <div className="flex flex-wrap items-center justify-between gap-1.5">
                               <div className="flex flex-wrap items-center gap-1.5">
@@ -3092,7 +3164,7 @@ export default function CineMateApp() {
                             )}
 
                             {/* Exact same full-size Add to Cinephile button as Cinepicks */}
-                            <div className="mt-auto pt-3.5">
+                            <div className="mt-3">
                               {isLive && item.url ? (
                                 <a
                                   href={item.url}
