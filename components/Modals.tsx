@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
-import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause } from 'lucide-react';
+import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart } from 'lucide-react';
 import type { ProfileMemory, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
 import { formatStars, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass } from '@/lib/formatChat';
@@ -117,17 +117,21 @@ export function TrailerModal({
 export function DetailDrawer({
   item,
   profileMemory,
+  isFavourite,
   onClose,
   onOpenTrailer,
   onMarkWatched,
-  onMarkPaused
+  onMarkPaused,
+  onToggleFavourite
 }: {
   item: WatchlistItem | null;
   profileMemory?: ProfileMemory;
+  isFavourite?: boolean;
   onClose: () => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
   onMarkWatched?: (item: WatchlistItem) => void;
   onMarkPaused?: (item: WatchlistItem) => void;
+  onToggleFavourite?: (item: WatchlistItem) => void;
 }) {
   const [live, setLive] = useState<any>(null);
   const [sharing, setSharing] = useState(false);
@@ -192,6 +196,22 @@ export function DetailDrawer({
               <div className="absolute inset-0 bg-gradient-to-t from-[#0c0d11] via-[#0c0d11]/45 to-transparent" />
               <div className="absolute inset-0 bg-gradient-to-r from-[#0c0d11]/65 via-transparent to-transparent" />
 
+              {item.status === 'Watched' && onToggleFavourite && (
+                <button
+                  type="button"
+                  onClick={() => onToggleFavourite(item)}
+                  aria-label={isFavourite ? `Remove ${item.title} from Favourites` : `Add ${item.title} to Favourites`}
+                  title={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
+                  className={`absolute left-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition active:scale-95 ${
+                    isFavourite
+                      ? 'border-gold/65 bg-gold/20 text-gold shadow-[0_0_20px_rgba(212,175,55,0.28)]'
+                      : 'border-white/20 bg-black/65 text-zinc-100 hover:border-gold/60 hover:text-gold'
+                  }`}
+                >
+                  <Heart className={`h-4 w-4 ${isFavourite ? 'fill-current' : ''}`} />
+                </button>
+              )}
+
               <button
                 onClick={onClose}
                 aria-label="Close details"
@@ -226,6 +246,11 @@ export function DetailDrawer({
                         ★ {live.voteAverage}
                       </span>
                     )}
+                    {Number(item.rating) > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-gold/55 bg-[#0d261e]/90 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-gold shadow-[0_0_16px_rgba(212,175,55,0.2)] backdrop-blur-md">
+                        ★ {Number(item.rating).toFixed(1)} Yours
+                      </span>
+                    )}
                   </div>
                   <h3 className="mt-1.5 font-display text-xl font-bold leading-tight tracking-tight text-white drop-shadow-md sm:text-2xl">
                     {item.title}{' '}
@@ -233,7 +258,6 @@ export function DetailDrawer({
                   </h3>
                   <p className="mt-1 text-xs font-medium text-zinc-300/95">
                     {item.runtime || live?.runtime || 'TBA'} • {item.language || 'English'}
-                    {Number(item.rating) > 0 ? ` • Your Rating ★ ${Number(item.rating).toFixed(1)}` : ''}
                   </p>
                 </div>
               </div>

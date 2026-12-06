@@ -29,6 +29,7 @@ import {
   BellRing,
   BellOff,
   Send,
+  Heart,
   LayoutGrid,
   List,
   Pause,
@@ -653,6 +654,14 @@ export default function CineMateApp() {
     setSpotlightId(others[Math.floor(Math.random() * others.length)].id);
   };
 
+  const isFavouriteTitle = (title?: string) => {
+    const base = String(title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+    if (!base) return false;
+    return (profileMemory?.watchedAndLoved || []).some(
+      (t) => String(t || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === base
+    );
+  };
+
   // Taste DNA for Watched Vault
   const vaultDna = useMemo(() => {
     const mov = watchedVaultPool.filter((x) => x.type !== 'series').length;
@@ -663,8 +672,8 @@ export default function CineMateApp() {
     const gCounts: Record<string, number> = {};
     const oCounts: Record<string, number> = {};
     watchedVaultPool.forEach((w) => {
-      (w.genres || []).forEach((g) => {
-        if (g && g !== 'Watched & Loved') gCounts[g] = (gCounts[g] || 0) + 1;
+      normalizeGenresForDisplay(w.genres, profileMemory?.extraGenres || [], false).forEach((g) => {
+        gCounts[g] = (gCounts[g] || 0) + 1;
       });
       if (w.ott && w.ott !== 'Check OTT') oCounts[w.ott] = (oCounts[w.ott] || 0) + 1;
     });
@@ -674,10 +683,22 @@ export default function CineMateApp() {
       [...watchedVaultPool].sort(
         (a, b) =>
           (Number(b.rating) || 0) - (Number(a.rating) || 0) ||
+          (isFavouriteTitle(b.title) ? 1 : 0) - (isFavouriteTitle(a.title) ? 1 : 0) ||
+          String(b.watchedAt || '').localeCompare(String(a.watchedAt || '')) ||
           (b.poster ? 1 : 0) - (a.poster ? 1 : 0)
       )[0] || null;
     return { mov, ser, avg, fiveStarCount, topGenres, topOtt, crownJewel };
-  }, [watchedVaultPool]);
+  }, [watchedVaultPool, profileMemory]);
+
+  const handleToggleFavouriteFromVault = (item: WatchlistItem) => {
+    requireUnlock(async (pin) => {
+      const res = await apiPost({ action: 'toggleFavourite', title: item.title, year: item.year || '' }, pin);
+      if (res?.ok && res.profileMemory) {
+        setProfileMemory(res.profileMemory);
+        showToast(res.favourited ? `Added ${item.title} to Favourites!` : `Removed ${item.title} from Favourites.`);
+      }
+    });
+  };
 
   // Actions
   const handleSaveWatched = (rating: number, review: string) => {
@@ -1199,17 +1220,8 @@ export default function CineMateApp() {
               {isWatched && (
                 <button
                   type="button"
-                  onClick={() => setPostWatchItem(item)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-rose-400/45 hover:text-rose-200 active:scale-[0.98]"
-                >
-                  <Eye className="h-3.5 w-3.5" /> Ending &amp; Details
-                </button>
-              )}
-              {isWatched && (
-                <button
-                  type="button"
                   onClick={() => generateAndShareCard(item, showToast)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-100 transition hover:border-gold/45 hover:text-gold active:scale-[0.98]"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-100 transition hover:border-gold/55 hover:text-gold active:scale-[0.98]"
                 >
                   <Share2 className="h-3.5 w-3.5" /> Share Card
                 </button>
@@ -1223,9 +1235,28 @@ export default function CineMateApp() {
                       `Suggest 3 movies or web series streaming in India similar to "${item.title}" (${item.year || ''}) which I rated ${item.rating}★.`
                     );
                   }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-gold/40 bg-gradient-to-r from-[#0e231c] via-[#121c18] to-gold/15 px-3.5 py-2 text-xs font-bold text-gold transition hover:border-gold/70 hover:brightness-110 active:scale-[0.98]"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/40 bg-gradient-to-r from-[#0e231c] via-[#121c18] to-gold/15 px-3.5 py-2 text-xs font-bold text-gold transition hover:border-gold/70 hover:brightness-110 active:scale-[0.98]"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Find Similar
+                </button>
+              )}
+              {isWatched && (
+                <button
+                  type="button"
+                  onClick={() => handleToggleFavouriteFromVault(item)}
+                  title={isFavouriteTitle(item.title) ? 'Remove from Favourites' : 'Add to Favourites'}
+                  aria-label={
+                    isFavouriteTitle(item.title)
+                      ? `Remove ${item.title} from Favourites`
+                      : `Add ${item.title} to Favourites`
+                  }
+                  className={`inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border transition active:scale-[0.96] ${
+                    isFavouriteTitle(item.title)
+                      ? 'border-gold/55 bg-gold/15 text-gold shadow-[0_0_16px_rgba(212,175,55,0.16)]'
+                      : 'border-white/[0.09] bg-white/[0.04] text-zinc-300 hover:border-gold/55 hover:bg-gold/15 hover:text-gold'
+                  }`}
+                >
+                  <Heart className={`h-4 w-4 ${isFavouriteTitle(item.title) ? 'fill-current' : ''}`} />
                 </button>
               )}
             </div>
@@ -1755,7 +1786,7 @@ export default function CineMateApp() {
                           {vaultDna.topGenres.map((g) => (
                             <span
                               key={g}
-                              className="rounded-full border border-gold/25 bg-gold/[0.07] px-3 py-1 text-[11px] font-medium text-[#ebd594]"
+                              className="rounded-full border border-gold/30 bg-gold/[0.08] px-3 py-1 text-[11px] font-medium text-[#ebd594]"
                             >
                               {g}
                             </span>
@@ -2726,6 +2757,8 @@ export default function CineMateApp() {
       <DetailDrawer
         item={detailItem}
         profileMemory={profileMemory}
+        isFavourite={detailItem ? isFavouriteTitle(detailItem.title) : false}
+        onToggleFavourite={handleToggleFavouriteFromVault}
         onClose={() => setDetailItem(null)}
         onOpenTrailer={(t) => {
           setDetailItem(null);
