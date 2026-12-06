@@ -28,11 +28,22 @@ function textBlob(item: any): string {
   return `${item.title || ''} ${genres} ${moods} ${item.hook || ''} ${item.runtime || ''}`.toLowerCase();
 }
 
+const SETTING_LABELS: Record<string, string> = {
+  any: 'Any Setting',
+  solo: 'Solo (gripping, intense, smart, or atmospheric)',
+  date: 'Date Night (romantic, witty chemistry, warm or cozy)',
+  family: 'Family / Parents-Safe (wholesome, clean, zero awkward scenes)',
+  friends: 'Friends / Group (high-energy, laugh-out-loud, action or heist crowd-pleasers)',
+  latenight: 'Late Night (atmospheric, bingeable, intriguing or easy comfort)',
+  dinner: 'Dinner / Light (breezy, low-stress, zero heavy brainwork)'
+};
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const timeOpt = String(body.timeOpt || 'any');
-    const vibeOpt = String(body.vibeOpt || 'any');
+    const settingOpt = String(body.settingOpt || body.vibeOpt || 'any');
+    const genreOpt = String(body.genreOpt || 'any');
     const moodOpt = String(body.moodOpt || 'any');
     const excludeIds = new Set<string>(Array.isArray(body.excludeIds) ? body.excludeIds.map(String) : []);
     const localHour = typeof body.localHour === 'number' ? body.localHour : undefined;
@@ -46,7 +57,7 @@ export async function POST(req: NextRequest) {
     const genreWeights: Record<string, number> = {};
     const moodWeights: Record<string, number> = {};
     for (const w of watched) {
-      const ratingMult = Math.max(1, Number(w.userRating || 4));
+      const ratingMult = Math.max(1, Number(w.userRating || w.rating || 4));
       const favBonus = w.isFavorite ? 2.5 : 0;
       const weight = ratingMult + favBonus;
       for (const g of w.genres || []) {
@@ -90,39 +101,85 @@ export async function POST(req: NextRequest) {
       return list;
     };
 
-    // Company / Vibe filter
-    const filterByVibe = (list: any[]) => {
-      if (vibeOpt === 'family') {
+    // Setting / Occasion filter
+    const filterBySetting = (list: any[]) => {
+      if (settingOpt === 'family') {
         return list.filter((x) => {
           const blob = textBlob(x);
-          const isWarm = /family|cozy|comfort|comedy|feel-good|heartwarming|holiday|romance|nostalgic/.test(blob);
+          const isWarm = /family|cozy|comfort|comedy|feel-good|heartwarming|holiday|nostalgic|animation|adventure/.test(blob);
           const isDark = /dark & gritty|slasher|murder|serial killer|violent/.test(blob);
           return isWarm && !isDark;
         });
       }
-      if (vibeOpt === 'solo') {
+      if (settingOpt === 'date') {
+        return list.filter((x) => {
+          const blob = textBlob(x);
+          const isRomantic = /romance|romantic|heartwarming|cozy|comfort|comedy|feel-good|couple|love|holiday/.test(blob);
+          const isDark = /serial killer|slasher|gory|war/.test(blob);
+          return isRomantic && !isDark;
+        });
+      }
+      if (settingOpt === 'solo') {
         return list.filter((x) =>
-          /thriller|mystery|crime|detective|dark|gritty|mind-bending|action|fast-paced|slow-burn|intense|heist|suspense/.test(
+          /thriller|mystery|crime|detective|dark|gritty|mind-bending|action|fast-paced|slow-burn|intense|heist|suspense|drama/.test(
             textBlob(x)
           )
         );
       }
+      if (settingOpt === 'friends') {
+        return list.filter((x) =>
+          /action|adventure|comedy|laugh-out-loud|heist|fast-paced|thriller|horror comedy|satire|fun/.test(
+            textBlob(x)
+          )
+        );
+      }
+      if (settingOpt === 'latenight') {
+        return list.filter((x) =>
+          /thriller|mystery|slow-burn|atmospheric|cozy|comfort|fast-paced|bingeable|dark|mind-bending/.test(
+            textBlob(x)
+          )
+        );
+      }
+      if (settingOpt === 'dinner') {
+        return list.filter((x) => {
+          const blob = textBlob(x);
+          const isEasy = /light|feel-good|cozy|comfort|laugh-out-loud|comedy|heartwarming|family|nostalgic/.test(blob);
+          const isHeavy = /dark & gritty|tearjerker|serial killer|violent/.test(blob);
+          return isEasy && !isHeavy;
+        });
+      }
       return list;
+    };
+
+    // Genre filter
+    const filterByGenre = (list: any[]) => {
+      if (!genreOpt || genreOpt === 'any') return list;
+      const needle = genreOpt.toLowerCase();
+      return list.filter((x) =>
+        (x.genres || []).some((g: string) => String(g).toLowerCase().includes(needle)) ||
+        textBlob(x).includes(needle)
+      );
     };
 
     // Mood filter
     const filterByMood = (list: any[]) => {
       if (!moodOpt || moodOpt === 'any') return list;
       const needle = moodOpt.toLowerCase();
-      return list.filter((x) => textBlob(x).includes(needle));
+      return list.filter((x) => {
+        const mList = Array.isArray(x.mood) ? x.mood : x.mood ? [x.mood] : [];
+        return mList.some((m: string) => String(m).toLowerCase().includes(needle)) || textBlob(x).includes(needle);
+      });
     };
 
     // Apply filters gracefully with fallback so we always return a strong match
     let narrowed = filterByTime(pool);
     if (!narrowed.length) narrowed = pool;
 
-    const afterVibe = filterByVibe(narrowed);
-    if (afterVibe.length) narrowed = afterVibe;
+    const afterSetting = filterBySetting(narrowed);
+    if (afterSetting.length) narrowed = afterSetting;
+
+    const afterGenre = filterByGenre(narrowed);
+    if (afterGenre.length) narrowed = afterGenre;
 
     const afterMood = filterByMood(narrowed);
     if (afterMood.length) narrowed = afterMood;
@@ -146,7 +203,6 @@ export async function POST(req: NextRequest) {
         const tmdb = parseFloat(String(item.voteAverage || '0'));
         if (Number.isFinite(tmdb) && tmdb > 0) score += tmdb * 1.2;
         if (item.backdrop) score += 0.5;
-        // Small tie-breaking jitter so repeated clicks explore top contenders
         score += Math.random() * 2.5;
         return { item, score, matchedGenres };
       })
@@ -173,13 +229,13 @@ export async function POST(req: NextRequest) {
       buildProfilePrompt(state),
       '',
       `USER FAVOURITES IN WATCHED VAULT: ${favTitles.length ? favTitles.join(', ') : 'None marked yet'}`,
-      `CURRENT CONTEXT: ${timeOfDay} watch | Time preference: ${timeOpt} | Watching with: ${vibeOpt} | Mood preference: ${moodOpt}`,
+      `CURRENT CONTEXT: ${timeOfDay} watch | Time: ${timeOpt} | Setting: ${SETTING_LABELS[settingOpt] || settingOpt} | Genre: ${genreOpt} | Mood: ${moodOpt}`,
       '',
       'ELIGIBLE CANDIDATES FROM USER ACTIVE QUEUE:',
       candidateLines,
       '',
       'Task: Act as CineMate, a sharp private cinema concierge. Pick the SINGLE best title from the candidate list above for right now.',
-      'Return ONLY valid JSON: { "id": "<exact candidate id>", "whyTonight": "<1 crisp, warm, spoiler-free sentence max 18 words explaining why this fits their taste and tonight>" }'
+      'Return ONLY valid JSON: { "id": "<exact candidate id>", "whyTonight": "<1 crisp, warm, spoiler-free sentence max 18 words explaining why this fits their taste and setting>" }'
     ].join('\n');
 
     let chosenItem = fallbackBest.item;
@@ -205,8 +261,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (!whyTonight) {
-      const topGenre = fallbackBest.matchedGenres[0] || (chosenItem.genres || [])[0] || 'your watchlist';
-      whyTonight = `Matched to your Watched Vault taste in ${topGenre}—ready to stream on ${chosenItem.ott || 'OTT'} right now.`;
+      const settingTag = settingOpt !== 'any' ? `${SETTING_LABELS[settingOpt]?.split(' (')[0] || settingOpt} watch` : 'tonight';
+      const topGenre = genreOpt !== 'any' ? genreOpt : fallbackBest.matchedGenres[0] || (chosenItem.genres || [])[0] || 'your watchlist';
+      whyTonight = `Tailored for a ${settingTag} with your ${topGenre} taste—ready to stream on ${chosenItem.ott || 'OTT'}.`;
     }
 
     return NextResponse.json({

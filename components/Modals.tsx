@@ -786,7 +786,8 @@ export function PickForMeModal({
   onOpenDetails?: (item: WatchlistItem) => void;
 }) {
   const [timeOpt, setTimeOpt] = useState<'any' | 'short' | 'movie' | 'binge'>('any');
-  const [vibeOpt, setVibeOpt] = useState<'any' | 'solo' | 'family'>('any');
+  const [settingOpt, setSettingOpt] = useState<'any' | 'solo' | 'date' | 'family' | 'friends' | 'latenight' | 'dinner'>('any');
+  const [genreOpt, setGenreOpt] = useState<string>('any');
   const [moodOpt, setMoodOpt] = useState<string>('any');
   const [pick, setPick] = useState<WatchlistItem | null>(null);
   const [whyTonight, setWhyTonight] = useState<string>('');
@@ -800,6 +801,21 @@ export function PickForMeModal({
     }
   }, [open]);
 
+  // Dynamically pull approved Taste Profile Genres & Moods actually present in active To Watch queue
+  const { availableGenres, availableMoods } = useMemo(() => {
+    const active = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
+    const gSet = new Set<string>();
+    const mSet = new Set<string>();
+    active.forEach((item) => {
+      normalizeGenresForDisplay(item.genres, extraGenres, false).forEach((g) => gSet.add(g));
+      normalizeMoodsForDisplay(item.mood, extraMoods, false).forEach((m) => mSet.add(m));
+    });
+    return {
+      availableGenres: Array.from(gSet),
+      availableMoods: Array.from(mSet)
+    };
+  }, [watchlist, extraGenres, extraMoods]);
+
   const runLocalFallback = (excluded: string[]) => {
     const base = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
     let pool = base.filter((x) => !excluded.includes(x.id));
@@ -811,37 +827,40 @@ export function PickForMeModal({
       const s = pool.filter((x) => x.type === 'series' || /min|4\dm|3\dm|trilogy|parts/i.test(x.runtime || x.title || ''));
       if (s.length) pool = s;
     }
-    if (vibeOpt === 'family') {
-      const f = pool.filter((x) =>
-        /family|cozy|comfort|comedy|feel-good|heartwarming|holiday|romance/i.test(
-          `${(x.genres || []).join(' ')} ${Array.isArray(x.mood) ? x.mood.join(' ') : x.mood || ''}`
-        )
-      );
+    const blobOf = (x: WatchlistItem) =>
+      `${(x.genres || []).join(' ')} ${Array.isArray(x.mood) ? x.mood.join(' ') : x.mood || ''} ${x.hook || ''}`.toLowerCase();
+    if (settingOpt === 'family') {
+      const f = pool.filter((x) => /family|cozy|comfort|comedy|feel-good|heartwarming|holiday|nostalgic/.test(blobOf(x)));
       if (f.length) pool = f;
-    } else if (vibeOpt === 'solo') {
-      const s = pool.filter((x) =>
-        /thriller|mystery|crime|detective|dark|gritty|mind-bending|action|fast-paced|slow-burn|intense/i.test(
-          `${(x.genres || []).join(' ')} ${Array.isArray(x.mood) ? x.mood.join(' ') : x.mood || ''} ${x.hook || ''}`
-        )
-      );
+    } else if (settingOpt === 'date') {
+      const d = pool.filter((x) => /romance|romantic|heartwarming|cozy|comfort|comedy|love|holiday/.test(blobOf(x)));
+      if (d.length) pool = d;
+    } else if (settingOpt === 'solo') {
+      const s = pool.filter((x) => /thriller|mystery|crime|dark|gritty|mind-bending|action|fast-paced|slow-burn|intense/.test(blobOf(x)));
       if (s.length) pool = s;
+    } else if (settingOpt === 'friends') {
+      const fr = pool.filter((x) => /action|adventure|comedy|laugh-out-loud|heist|fast-paced|thriller|satire/.test(blobOf(x)));
+      if (fr.length) pool = fr;
+    } else if (settingOpt === 'latenight') {
+      const ln = pool.filter((x) => /thriller|mystery|slow-burn|atmospheric|cozy|comfort|fast-paced|dark/.test(blobOf(x)));
+      if (ln.length) pool = ln;
+    } else if (settingOpt === 'dinner') {
+      const dn = pool.filter((x) => /light|feel-good|cozy|comfort|laugh-out-loud|comedy|heartwarming|family/.test(blobOf(x)));
+      if (dn.length) pool = dn;
+    }
+    if (genreOpt !== 'any') {
+      const g = pool.filter((x) => normalizeGenresForDisplay(x.genres, extraGenres, false).includes(genreOpt));
+      if (g.length) pool = g;
     }
     if (moodOpt !== 'any') {
-      const needle = moodOpt.toLowerCase();
-      const mm = pool.filter((x) =>
-        `${(x.genres || []).join(' ')} ${Array.isArray(x.mood) ? x.mood.join(' ') : x.mood || ''} ${x.hook || ''}`
-          .toLowerCase()
-          .includes(needle)
-      );
+      const mm = pool.filter((x) => normalizeMoodsForDisplay(x.mood, extraMoods, false).includes(moodOpt));
       if (mm.length) pool = mm;
     }
     if (pool.length) {
       const chosen = pool[Math.floor(Math.random() * pool.length)];
       setPick(chosen);
       setAiPowered(false);
-      setWhyTonight(
-        `Matched to your ${vibeOpt === 'solo' ? 'solo intense' : vibeOpt === 'family' ? 'warm family' : 'active'} queue—ready to stream on ${chosen.ott || 'OTT'}.`
-      );
+      setWhyTonight(`Matched to your active queue—ready to stream on ${chosen.ott || 'OTT'}.`);
       setExcludeIds((prev) => [...prev.slice(-8), chosen.id]);
     }
   };
@@ -855,7 +874,8 @@ export function PickForMeModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           timeOpt,
-          vibeOpt,
+          settingOpt,
+          genreOpt,
           moodOpt,
           excludeIds: nextExcluded,
           localHour: new Date().getHours()
@@ -904,7 +924,7 @@ export function PickForMeModal({
                 <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/80">CineMate AI Concierge</p>
                 <h3 className="mt-0.5 font-display text-xl font-bold text-white">Decide in 15 Seconds</h3>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  Weighs your Watched Vault DNA, Favourites &amp; tonight&apos;s vibe.
+                  Weighs your Watched Vault DNA, Favourites &amp; tonight&apos;s setting.
                 </p>
               </div>
               <button
@@ -918,6 +938,7 @@ export function PickForMeModal({
             </div>
 
             <div className="mt-4 space-y-3.5">
+              {/* Row 1: Time Available */}
               <div>
                 <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Time Available</p>
                 <div className="flex flex-wrap gap-1.5">
@@ -943,20 +964,25 @@ export function PickForMeModal({
                 </div>
               </div>
 
+              {/* Row 2: Setting / Occasion */}
               <div>
-                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Watching With</p>
+                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Setting</p>
                 <div className="flex flex-wrap gap-1.5">
                   {[
-                    ['any', 'Any Vibe'],
-                    ['solo', 'Solo / Intense'],
-                    ['family', 'Family / Parents-Safe']
+                    ['any', 'Any Setting'],
+                    ['solo', 'Solo'],
+                    ['date', 'Date Night'],
+                    ['family', 'Family / Parents-Safe'],
+                    ['friends', 'Friends / Group'],
+                    ['latenight', 'Late Night'],
+                    ['dinner', 'Dinner / Light']
                   ].map(([id, label]) => (
                     <button
                       key={id}
                       type="button"
-                      onClick={() => setVibeOpt(id as any)}
+                      onClick={() => setSettingOpt(id as any)}
                       className={`min-h-[34px] rounded-xl border px-3 py-1 text-xs transition ${
-                        vibeOpt === id
+                        settingOpt === id
                           ? 'border-gold/55 bg-gold/15 font-bold text-gold shadow-[0_0_16px_rgba(230,184,79,0.14)]'
                           : 'border-white/10 bg-white/[0.03] font-medium text-zinc-300 hover:border-gold/35 hover:text-white'
                       }`}
@@ -967,33 +993,73 @@ export function PickForMeModal({
                 </div>
               </div>
 
-              <div>
-                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Mood Lens (Optional)</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    ['any', 'Any Mood'],
-                    ['cozy', 'Cozy / Comfort'],
-                    ['mind-bending', 'Mind-Bending'],
-                    ['laugh-out-loud', 'Laugh-Out-Loud'],
-                    ['emotional', 'Emotional'],
-                    ['dark', 'Dark & Gritty'],
-                    ['fast-paced', 'Fast-Paced']
-                  ].map(([id, label]) => (
+              {/* Row 3: Genre (Dynamic from Approved Taste Profile in Active Queue — Champagne Gold) */}
+              {availableGenres.length > 0 && (
+                <div>
+                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Genre</p>
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
                     <button
-                      key={id}
                       type="button"
-                      onClick={() => setMoodOpt(id)}
-                      className={`min-h-[32px] rounded-full border px-3 py-1 text-[11px] transition ${
-                        moodOpt === id
+                      onClick={() => setGenreOpt('any')}
+                      className={`min-h-[32px] shrink-0 rounded-full border px-3 py-1 text-[11px] transition ${
+                        genreOpt === 'any'
+                          ? 'border-gold/55 bg-gold/15 font-semibold text-[#ebd594]'
+                          : 'border-white/10 bg-white/[0.03] font-medium text-zinc-400 hover:border-gold/35 hover:text-zinc-200'
+                      }`}
+                    >
+                      Any Genre
+                    </button>
+                    {availableGenres.map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setGenreOpt(g)}
+                        className={`min-h-[32px] shrink-0 rounded-full border px-3 py-1 text-[11px] transition ${
+                          genreOpt === g
+                            ? 'border-gold/55 bg-gold/15 font-semibold text-[#ebd594]'
+                            : 'border-white/10 bg-white/[0.03] font-medium text-zinc-400 hover:border-gold/35 hover:text-zinc-200'
+                        }`}
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Row 4: Mood (Dynamic from Approved Taste Profile in Active Queue — Deep Emerald) */}
+              {availableMoods.length > 0 && (
+                <div>
+                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Mood</p>
+                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setMoodOpt('any')}
+                      className={`min-h-[32px] shrink-0 rounded-full border px-3 py-1 text-[11px] transition ${
+                        moodOpt === 'any'
                           ? 'border-emerald-400/45 bg-[#0d261e] font-semibold text-[#a7e3cb]'
                           : 'border-white/10 bg-white/[0.03] font-medium text-zinc-400 hover:border-emerald-400/30 hover:text-zinc-200'
                       }`}
                     >
-                      {label}
+                      Any Mood
                     </button>
-                  ))}
+                    {availableMoods.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setMoodOpt(m)}
+                        className={`min-h-[32px] shrink-0 rounded-full border px-3 py-1 text-[11px] transition ${
+                          moodOpt === m
+                            ? 'border-emerald-400/45 bg-[#0d261e] font-semibold text-[#a7e3cb]'
+                            : 'border-white/10 bg-white/[0.03] font-medium text-zinc-400 hover:border-emerald-400/30 hover:text-zinc-200'
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <button
                 type="button"

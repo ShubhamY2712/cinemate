@@ -1553,7 +1553,7 @@ export default function CineMateApp() {
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.26, delay: 0.16 }}
-                        className="mt-4 flex flex-nowrap items-center gap-2 sm:gap-2.5"
+                        className="mt-4 flex flex-nowrap items-center gap-2.5"
                       >
                         {spotlight.url && (
                           <a
@@ -1561,9 +1561,9 @@ export default function CineMateApp() {
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="btn-gold-luxury inline-flex min-h-[42px] shrink-0 items-center justify-center rounded-xl px-4 py-2 text-xs font-bold tracking-wide sm:min-h-[44px] sm:px-5"
+                            className="btn-gold-luxury inline-flex min-h-[44px] min-w-[168px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-6 py-2.5 text-xs font-bold tracking-wide sm:min-w-[204px] sm:text-sm"
                           >
-                            Watch Now
+                            <Play className="h-3.5 w-3.5 fill-current" /> Watch Now
                           </a>
                         )}
                         <button
@@ -1577,21 +1577,9 @@ export default function CineMateApp() {
                               key: spotlightMeta?.trailerKey || spotlight.trailerKey
                             });
                           }}
-                          className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-gold/40 bg-[#090B12]/70 px-3.5 py-2 text-xs font-semibold text-gold backdrop-blur-md transition hover:bg-gold/15 sm:min-h-[44px] sm:px-4"
+                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-gold/40 bg-[#090B12]/70 px-4 py-2.5 text-xs font-semibold text-gold backdrop-blur-md transition hover:bg-gold/15 sm:px-5"
                         >
-                          <Play className="h-3.5 w-3.5 fill-current" />
-                          <span className="sm:hidden">Trailer</span>
-                          <span className="hidden sm:inline">Watch Trailer</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            shuffleSpotlight();
-                          }}
-                          className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-zinc-100 backdrop-blur-md transition hover:border-gold/45 hover:text-gold sm:min-h-[44px] sm:px-3.5"
-                        >
-                          <Shuffle className="h-3.5 w-3.5" /> Shuffle
+                          <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
                         </button>
                       </motion.div>
                     </motion.div>
