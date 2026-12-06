@@ -611,10 +611,64 @@ export default function CineMateApp() {
     [activePool]
   );
   const spotlightSlides = useMemo(() => {
-    const withBackdrop = spotlightPool.filter((x) => Boolean(x.backdrop));
-    const withoutBackdrop = spotlightPool.filter((x) => !x.backdrop);
-    return [...withBackdrop, ...withoutBackdrop].slice(0, 5);
-  }, [spotlightPool]);
+    if (spotlightPool.length <= 5) return spotlightPool;
+    const extraG = profileMemory?.extraGenres || [];
+    const extraM = profileMemory?.extraMoods || [];
+    const favSet = new Set(
+      (profileMemory?.watchedAndLoved || []).map((t) =>
+        String(t || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase()
+      )
+    );
+    const genreWeights: Record<string, number> = {};
+    const moodWeights: Record<string, number> = {};
+    watchedVaultPool.forEach((w) => {
+      const baseTitle = String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+      const weight = Math.max(1, Number(w.rating || 4)) + (favSet.has(baseTitle) ? 2.5 : 0);
+      normalizeGenresForDisplay(w.genres, extraG, false).forEach((g) => {
+        genreWeights[g] = (genreWeights[g] || 0) + weight;
+      });
+      normalizeMoodsForDisplay(w.mood, extraM, false).forEach((m) => {
+        moodWeights[m] = (moodWeights[m] || 0) + weight;
+      });
+    });
+
+    const rawDnaScores = spotlightPool.map((item) => {
+      let dna = 0;
+      normalizeGenresForDisplay(item.genres, extraG, false).forEach((g) => {
+        dna += genreWeights[g] || 0;
+      });
+      normalizeMoodsForDisplay(item.mood, extraM, false).forEach((m) => {
+        dna += (moodWeights[m] || 0) * 1.15;
+      });
+      return dna;
+    });
+    const maxDna = Math.max(1, ...rawDnaScores);
+    const now = Date.now();
+
+    return spotlightPool
+      .map((item, idx) => {
+        // ~50% Watched Vault Taste DNA
+        const dnaScore = (rawDnaScores[idx] / maxDna) * 50;
+        // ~35% TMDB Quality Rating
+        const tmdbNum = parseFloat(String(item.voteAverage || '0'));
+        const tmdbScore = ((Number.isFinite(tmdbNum) && tmdbNum > 0 ? tmdbNum : 6.5) / 10) * 35;
+        // ~15% Widescreen Backdrop & Recent Drop Freshness
+        let craftScore = item.backdrop ? 10 : 0;
+        if (item.releaseDate) {
+          const diffDays = Math.ceil((new Date(item.releaseDate).getTime() - now) / 86400000);
+          if (Number.isFinite(diffDays) && diffDays <= 0 && diffDays >= -30) craftScore += 5;
+        }
+        return {
+          item,
+          score: dnaScore + tmdbScore + craftScore,
+          tmdbNum: Number.isFinite(tmdbNum) ? tmdbNum : 0,
+          idx
+        };
+      })
+      .sort((a, b) => b.score - a.score || b.tmdbNum - a.tmdbNum || a.idx - b.idx)
+      .slice(0, 5)
+      .map((x) => x.item);
+  }, [spotlightPool, watchedVaultPool, profileMemory]);
   const spotlight = useMemo(
     () => spotlightPool.find((x) => x.id === spotlightId) || spotlightSlides[0] || spotlightPool[0] || null,
     [spotlightPool, spotlightSlides, spotlightId]
