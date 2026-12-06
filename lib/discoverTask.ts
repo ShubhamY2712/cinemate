@@ -35,20 +35,20 @@ async function scanNextChaptersForWatched(state: any) {
   );
   const now = Date.now();
 
-  for (const item of watched) {
+  const scanOne = async (item: any) => {
     const cleanTitle = String(item.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim();
-    if (!cleanTitle) continue;
+    if (!cleanTitle) return;
     try {
       if (item.type === 'series') {
         const search = await tmdbGetJson(
           `https://api.themoviedb.org/3/search/tv?api_key=${encodeURIComponent(apiKey)}&query=${encodeURIComponent(cleanTitle)}`
         );
         const match = (search?.results || [])[0];
-        if (!match?.id) continue;
+        if (!match?.id) return;
         const details = await tmdbGetJson(
           `https://api.themoviedb.org/3/tv/${match.id}?api_key=${encodeURIComponent(apiKey)}`
         );
-        if (!details) continue;
+        if (!details) return;
 
         const nextEp = details.next_episode_to_air;
         const seasons: any[] = Array.isArray(details.seasons) ? details.seasons : [];
@@ -116,12 +116,12 @@ async function scanNextChaptersForWatched(state: any) {
           `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(apiKey)}&query=${encodeURIComponent(cleanTitle)}`
         );
         const match = (search?.results || [])[0];
-        if (!match?.id) continue;
+        if (!match?.id) return;
         const details = await tmdbGetJson(
           `https://api.themoviedb.org/3/movie/${match.id}?api_key=${encodeURIComponent(apiKey)}`
         );
         const colId = details?.belongs_to_collection?.id;
-        if (!colId) continue;
+        if (!colId) return;
 
         const col = await tmdbGetJson(
           `https://api.themoviedb.org/3/collection/${colId}?api_key=${encodeURIComponent(apiKey)}`
@@ -167,7 +167,29 @@ async function scanNextChaptersForWatched(state: any) {
     } catch {
       // Skip individual TMDB lookup errors cleanly
     }
+  };
+
+  for (let i = 0; i < watched.length; i += 6) {
+    await Promise.all(watched.slice(i, i + 6).map(scanOne));
   }
+}
+
+export async function runNextChaptersScanOnly(redis: any) {
+  const state = await loadState(redis);
+  await scanNextChaptersForWatched(state);
+  await saveState(redis, state);
+  const chapters = (state.watchlist || [])
+    .filter((x: any) => x.status === 'Watched' && (x.nextChapter?.label || x.nextSeasonAlert))
+    .map((x: any) => ({
+      title: x.title,
+      chapterTitle: x.nextChapter?.title || x.title,
+      kind: x.nextChapter?.kind || 'season',
+      label: x.nextChapter?.label || x.nextSeasonAlert,
+      releaseDate: x.nextChapter?.releaseDate || '',
+      isLive: Boolean(x.nextChapter?.isLive),
+      favorite: Boolean(x.favorite)
+    }));
+  return { count: chapters.length, chapters };
 }
 
 export async function runDiscoveryTask(redis: any) {

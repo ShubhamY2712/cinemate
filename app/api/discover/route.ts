@@ -1,13 +1,18 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getRedis } from '@/lib/curator.js';
-import { runDiscoveryTask } from '@/lib/discoverTask';
+import { runDiscoveryTask, runNextChaptersScanOnly } from '@/lib/discoverTask';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const redis = getRedis();
+    const mode = new URL(req.url).searchParams.get('mode');
+    if (mode === 'nextChapters') {
+      const result = await runNextChaptersScanOnly(redis);
+      return NextResponse.json({ ok: true, mode: 'nextChapters', ...result });
+    }
     const result = await runDiscoveryTask(redis);
     return NextResponse.json({ ok: true, ...result });
   } catch (err: any) {
@@ -15,6 +20,6 @@ export async function GET() {
   }
 }
 
-export async function POST() {
-  return GET();
+export async function POST(req: NextRequest) {
+  return GET(req);
 }
