@@ -73,6 +73,21 @@ function formatEditorialDate(iso?: string): { month: string; day: string; short:
   };
 }
 
+function formatCountdownDHM(releaseDate: string, nowMs: number): string {
+  if (!releaseDate) return 'Coming Soon';
+  const target = new Date(`${releaseDate.slice(0, 10)}T00:00:00+05:30`).getTime();
+  if (isNaN(target)) return 'Coming Soon';
+  const diffMs = target - nowMs;
+  if (diffMs <= 0) return 'Today';
+  const totalMin = Math.floor(diffMs / 60000);
+  const days = Math.floor(totalMin / 1440);
+  const hours = Math.floor((totalMin % 1440) / 60);
+  const mins = totalMin % 60;
+  if (days > 0) return `${days}d ${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${Math.max(1, mins)}m`;
+}
+
 const STORAGE_KEY = 'cinemate_v3_cache';
 const PIN_SESSION_KEY = 'cinemate_pin_v3';
 
@@ -88,6 +103,11 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 }
 
 export default function CineMateApp() {
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 60000);
+    return () => window.clearInterval(id);
+  }, []);
   const [activePage, setActivePage] = useState<PageTab>('watchlist');
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>(SEED_WATCHLIST as WatchlistItem[]);
   const [recommended, setRecommended] = useState<RecommendedItem[]>([]);
@@ -2622,7 +2642,7 @@ export default function CineMateApp() {
                         )}
 
                         <div className="relative z-10 flex h-full items-stretch gap-3.5 p-3.5 sm:gap-4 sm:p-4">
-                          <div className="poster-sheen relative aspect-[2/3] w-[126px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[156px]">
+                          <div className="poster-sheen relative aspect-[2/3] w-[120px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[136px]">
                             <img
                               referrerPolicy="no-referrer"
                               src={item.poster || FALLBACK_POSTER}
@@ -2650,11 +2670,7 @@ export default function CineMateApp() {
                                   </span>
                                 )}
                               </div>
-                              {ed && (
-                                <span className="shrink-0 text-[11px] font-medium text-zinc-400">
-                                  Dropped {ed.short}
-                                </span>
-                              )}
+
                             </div>
 
                             <h4 className="mt-1.5 line-clamp-2 font-display text-base font-bold leading-snug text-white transition group-hover:text-gold sm:text-lg">
@@ -2663,6 +2679,12 @@ export default function CineMateApp() {
                                 <span className="font-sans text-xs font-semibold text-gold/90 tabular-nums">({item.year})</span>
                               )}
                             </h4>
+
+                            {(item.runtime || item.language) && (
+                              <p className="mt-0.5 truncate text-[11px] font-medium text-zinc-400">
+                                {[item.runtime, item.language].filter(Boolean).join(' • ')}
+                              </p>
+                            )}
 
                             {summary && (
                               <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-300/95">
@@ -2792,21 +2814,30 @@ export default function CineMateApp() {
 
                           {/* Editorial Premiere Details */}
                           <div className="flex min-w-0 flex-1 flex-col">
-                            {/* Single Clean Date Stamp + Countdown Pill (No duplicate date, no arrow) */}
-                            <div className="flex flex-wrap items-center gap-2">
+                            {/* Top Row ("When & Where"): Date Stamp + Live Chronograph Countdown (d/h/m) + OTT Pill */}
+                            <div className="flex flex-wrap items-center gap-1.5">
                               {ed ? (
-                                <span className="inline-flex items-baseline gap-1 rounded-lg border border-gold/40 bg-gold/[0.14] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-gold shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] tabular-nums">
+                                <span className="inline-flex items-baseline gap-1 rounded-lg border border-gold/40 bg-gold/[0.14] px-2 py-0.5 text-[11px] font-bold tracking-wide text-gold shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] tabular-nums">
                                   <span>{ed.month}</span>
                                   <span className="text-xs text-white">{ed.day}</span>
                                 </span>
                               ) : (
-                                <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-300">
+                                <span className="rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] font-semibold text-zinc-300">
                                   TBA
                                 </span>
                               )}
-                              <span className="rounded-full border border-amber-400/35 bg-amber-400/12 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 tabular-nums">
-                                {countdownLabel}
+                              <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/12 px-2.5 py-0.5 text-[11px] font-bold tracking-tight text-amber-200 tabular-nums">
+                                <Clock className="h-3 w-3 text-gold" />
+                                {releaseDate ? formatCountdownDHM(releaseDate, nowTick) : countdownLabel}
                               </span>
+                              <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${ottBadgeClass(item.ott)}`}>
+                                {item.ott || 'Expected OTT'}
+                              </span>
+                              {isTheatre && (
+                                <span className="rounded-full border border-gold/30 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold/95">
+                                  Theatre → OTT
+                                </span>
+                              )}
                             </div>
 
                             {/* Editorial Serif Title */}
@@ -2824,30 +2855,29 @@ export default function CineMateApp() {
                               </p>
                             )}
 
-                            {/* Bottom Row: OTT Badge + 1-2 Genre/Mood Micro-Pills + Optional Theatre -> OTT */}
+                            {/* Bottom Row ("Vibe"): Clean Genre (Gold) & Mood (Emerald) Pills */}
                             {(() => {
-                              const pcGenre = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false)[0];
-                              const pcMood = normalizeMoodsForDisplay((item as any).mood, profileMemory?.extraMoods || [], false)[0];
+                              const pcGenres = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false).slice(0, 2);
+                              const pcMoods = normalizeMoodsForDisplay((item as any).mood, profileMemory?.extraMoods || [], false).slice(0, 2);
+                              if (!pcGenres.length && !pcMoods.length) return null;
                               return (
                                 <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2.5">
-                                  <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${ottBadgeClass(item.ott)}`}>
-                                    {item.ott || 'Expected OTT'}
-                                  </span>
-                                  {isTheatre && (
-                                    <span className="rounded-full border border-gold/30 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold/95">
-                                      Theatre → OTT
+                                  {pcGenres.map((g) => (
+                                    <span
+                                      key={g}
+                                      className="rounded-full border border-gold/30 bg-gold/[0.08] px-2.5 py-0.5 text-[10px] font-medium text-[#ebd594]"
+                                    >
+                                      {g}
                                     </span>
-                                  )}
-                                  {pcGenre && (
-                                    <span className="rounded-full border border-gold/25 bg-gold/[0.08] px-2 py-0.5 text-[10px] font-medium text-[#ebd594]">
-                                      {pcGenre}
+                                  ))}
+                                  {pcMoods.map((m) => (
+                                    <span
+                                      key={m}
+                                      className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-2.5 py-0.5 text-[10px] font-medium text-[#a7e3cb]"
+                                    >
+                                      {m}
                                     </span>
-                                  )}
-                                  {pcMood && (
-                                    <span className="rounded-full border border-emerald-400/25 bg-[#0d261e]/85 px-2 py-0.5 text-[10px] font-medium text-[#a7e3cb]">
-                                      {pcMood}
-                                    </span>
-                                  )}
+                                  ))}
                                 </div>
                               );
                             })()}
@@ -2950,7 +2980,7 @@ export default function CineMateApp() {
 
                         <div className="relative z-10 flex h-full items-stretch gap-3.5 p-3.5 sm:p-4">
                           {/* True 2:3 Framed Poster + Gold Heart Favourite Seal */}
-                          <div className="poster-sheen relative aspect-[2/3] w-[104px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[120px]">
+                          <div className="poster-sheen relative aspect-[2/3] w-[92px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[104px]">
                             <img
                               referrerPolicy="no-referrer"
                               src={ch?.poster || item.poster || FALLBACK_POSTER}
