@@ -87,15 +87,25 @@ Indian OTT viewers face acute **choice paralysis** and **catalog fragmentation**
 ## System & AI Architecture
 
 ```mermaid
-flowchart LR
-    U["User PWA / Android Share Target"] -->|"Reels, Queries & 1-5★ Vault"| API["Next.js 14 App Router API"]
-    API -->|"Taste DNA + Dealbreakers"| LLM["Gemini AI Curator"]
-    LLM -->|"Candidate Titles"| TMDB["Live TMDB India Verifier (region=IN)"]
-    TMDB -->|"Verified Metadata & Uncropped 2:3 Posters"| DB[("Upstash Redis State + 45-Day Cooldown")]
-    DB -->|"Weighted Queue"| CP["Cinephile & Pick for Me"]
-    DB -->|"7d Live / Premiere / Next Chapters"| CB["Cinebell 3-Tier Release Radar"]
-    CB -->|"5 Automated Triggers"| PUSH["VAPID Rich Web Push (Service Worker)"]
-    PUSH --> U
+flowchart TD
+    U["User PWA & Android Share Target"] -->|"Reels, Queries & 1-5★ Vault Ratings"| API["Next.js 14 App Router API"]
+
+    subgraph AI["AI Curation & Zero-Hallucination Grounding"]
+        direction LR
+        API -->|"Taste DNA + Dealbreakers"| LLM["Gemini AI Curator"]
+        LLM -->|"Candidate Titles"| TMDB["Live TMDB India Verifier (region=IN)"]
+    end
+
+    TMDB -->|"Verified India OTT + Uncropped 2:3 Posters"| DB[("Upstash Serverless Redis + 45-Day Cooldown")]
+
+    subgraph EXP["Product Surfaces & Automated Retention"]
+        direction LR
+        DB -->|"Weighted Queue"| CP["Cinephile & Pick for Me"]
+        DB -->|"7d Live / Chronograph / Next Chapters"| CB["Cinebell 3-Tier Release Radar"]
+        CB -->|"5 Automated Triggers"| PUSH["VAPID Rich Web Push"]
+    end
+
+    PUSH -.->|"Poster-Backed Alerts"| U
 ```
 
 <br />

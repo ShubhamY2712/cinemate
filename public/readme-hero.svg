@@ -85,10 +85,10 @@
     <line x1="28" y1="144" x2="206" y2="144" stroke="#D4AF37" stroke-opacity="0.22" stroke-width="1"/>
     <line x1="117" y1="154" x2="117" y2="198" stroke="#D4AF37" stroke-opacity="0.22" stroke-width="1"/>
 
-    <text x="72" y="176" text-anchor="middle" class="serif" font-size="22" font-weight="700" fill="#A7E3CB">5</text>
-    <text x="72" y="193" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" letter-spacing="1" fill="#9CA3AF">PUSH TRIGGERS</text>
+    <text x="65" y="175" text-anchor="middle" class="serif" font-size="22" font-weight="700" fill="#A7E3CB">5</text>
+    <text x="65" y="193" text-anchor="middle" class="sans" font-size="8.5" font-weight="700" letter-spacing="0.8" fill="#9CA3AF">PUSH TRIGGERS</text>
 
-    <text x="162" y="176" text-anchor="middle" class="serif" font-size="22" font-weight="700" fill="#EBD594">7d</text>
-    <text x="162" y="193" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" letter-spacing="1" fill="#9CA3AF">LIVE WINDOW</text>
+    <text x="169" y="175" text-anchor="middle" class="serif" font-size="22" font-weight="700" fill="#EBD594">7d</text>
+    <text x="169" y="193" text-anchor="middle" class="sans" font-size="8.5" font-weight="700" letter-spacing="0.8" fill="#9CA3AF">LIVE WINDOW</text>
   </g>
 </svg>
