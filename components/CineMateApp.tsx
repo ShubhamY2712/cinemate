@@ -31,6 +31,7 @@ import {
   Send,
   LayoutGrid,
   List,
+  Pause,
   X
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
@@ -39,6 +40,8 @@ import { formatStars, getReleaseAlertInfo, isStaleForBell, ottBadgeClass } from 
 import { generateAndShareCard } from '@/lib/shareCard';
 import CuratorChat from './CuratorChat';
 import {
+  CORE_GENRES,
+  CORE_MOODS,
   DetailDrawer,
   HalfWatchedModal,
   PickForMeModal,
@@ -546,10 +549,36 @@ export default function CineMateApp() {
   }, [watchlist]);
 
   const genreOptions = useMemo(() => {
-    const s = new Set<string>();
-    watchlist.forEach((x) => (x.genres || []).forEach((g) => { if (g && g !== 'Watched & Loved') s.add(g); }));
-    return ['All', ...Array.from(s).sort()];
-  }, [watchlist]);
+    const map = new Map<string, string>();
+    const add = (val?: string) => {
+      const v = String(val || '').trim();
+      if (!v || v.toLowerCase() === 'watched & loved') return;
+      const key = v.toLowerCase();
+      if (!map.has(key)) map.set(key, v);
+    };
+    CORE_GENRES.forEach(add);
+    (profileMemory?.extraGenres || []).forEach(add);
+    watchlist.forEach((x) => (x.genres || []).forEach(add));
+    return ['All', ...Array.from(map.values()).sort((x, y) => x.localeCompare(y))];
+  }, [watchlist, profileMemory]);
+
+  const moodOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    const add = (val?: string) => {
+      const v = String(val || '').trim();
+      if (!v) return;
+      const key = v.toLowerCase();
+      if (!map.has(key)) map.set(key, v);
+    };
+    CORE_MOODS.forEach(add);
+    PROFILE_MOODS.forEach(add);
+    (profileMemory?.extraMoods || []).forEach(add);
+    watchlist.forEach((x) => {
+      if (Array.isArray(x.mood)) x.mood.forEach(add);
+      else if (x.mood) add(String(x.mood));
+    });
+    return Array.from(map.values());
+  }, [watchlist, profileMemory]);
 
   const matchesFilters = (item: WatchlistItem) => {
     if (search.trim()) {
@@ -674,18 +703,22 @@ export default function CineMateApp() {
     });
   };
 
-  const handleSaveHalf = (note: string) => {
+  const handleSaveHalf = (note: string, status: 'Half-Watched' | 'Dropped' = 'Half-Watched') => {
     if (!halfModalItem) return;
     const target = halfModalItem;
     setHalfModalItem(null);
     requireUnlock(async (pin) => {
       const next = watchlist.map((x) =>
-        x.id === target.id ? { ...x, status: 'Half-Watched' as const, progressNote: note } : x
+        x.id === target.id ? { ...x, status, progressNote: note } : x
       );
       setWatchlist(next);
       persistCache(next, recommended);
-      await apiPost({ action: 'updateStatus', id: target.id, status: 'Half-Watched', progressNote: note }, pin);
-      showToast(`Marked ${target.title} as Half-Watched.`);
+      await apiPost({ action: 'updateStatus', id: target.id, status, progressNote: note }, pin);
+      showToast(
+        status === 'Dropped'
+          ? `Dropped ${target.title} — CineMate noted your feedback.`
+          : `Marked ${target.title} as Paused.`
+      );
     });
   };
 
@@ -1125,39 +1158,38 @@ export default function CineMateApp() {
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-gold-luxury inline-flex min-h-[40px] items-center justify-center rounded-xl px-4 py-2 text-xs font-bold tracking-wide shadow-[0_6px_20px_rgba(212,175,55,0.2)] transition active:scale-[0.98]"
+                  className="btn-gold-luxury inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold tracking-wide shadow-[0_6px_20px_rgba(212,175,55,0.2)] transition active:scale-[0.98]"
                 >
-                  Watch Now
+                  <Play className="h-3.5 w-3.5 fill-current" /> Watch Now
                 </a>
               ) : (
-                <span className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-white/10 px-3 text-xs text-zinc-500">
+                <span className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-xl border border-white/10 px-3 text-xs text-zinc-500">
                   Check {item.ott}
                 </span>
               )}
-              <button
-                type="button"
-                onClick={() =>
-                  setTrailerState({ title: item.title, year: item.year, type: item.type, key: item.trailerKey })
-                }
-                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-gold/30 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-[0.98]"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" /> Trailer
-              </button>
               {!isWatched && (
                 <>
                   <button
                     type="button"
                     onClick={() => setWatchedModalItem(item)}
-                    className="min-h-[40px] rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-emerald-300/95 transition hover:border-emerald-400/45 hover:bg-emerald-500/10 active:scale-[0.98]"
+                    title="Mark Watched"
+                    aria-label={`Mark ${item.title} as Watched`}
+                    className="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 transition hover:border-gold/55 hover:bg-gold/15 hover:text-gold active:scale-[0.96]"
                   >
-                    Watched
+                    <Eye className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setHalfModalItem(item)}
-                    className="min-h-[40px] rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-amber-200/95 transition hover:border-amber-400/45 hover:bg-amber-500/10 active:scale-[0.98]"
+                    title="Paused / Not Liked"
+                    aria-label={`Mark ${item.title} as Paused or Dropped`}
+                    className={`inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border transition active:scale-[0.96] ${
+                      item.status === 'Half-Watched'
+                        ? 'border-gold/55 bg-gold/15 text-gold'
+                        : 'border-white/[0.09] bg-white/[0.04] text-zinc-300 hover:border-gold/55 hover:bg-gold/15 hover:text-gold'
+                    }`}
                   >
-                    Half
+                    <Pause className="h-4 w-4" />
                   </button>
                 </>
               )}
@@ -1544,7 +1576,7 @@ export default function CineMateApp() {
                     className="min-h-[40px] w-full rounded-xl border border-white/10 bg-obsidian/90 px-2.5 py-1.5 text-xs font-medium text-zinc-200 focus:border-gold sm:w-32"
                   >
                     <option value="All">All Moods</option>
-                    {PROFILE_MOODS.map((m) => (
+                    {moodOptions.map((m) => (
                       <option key={m} value={m}>
                         {m}
                       </option>
@@ -2001,7 +2033,20 @@ export default function CineMateApp() {
                       <div className="relative z-10 flex flex-col gap-4 p-4 sm:flex-row sm:items-stretch sm:gap-5 sm:p-5">
                         {/* Top Row on Mobile / Left Poster on Desktop */}
                         <div className="flex items-start gap-3.5 sm:block sm:shrink-0">
-                          <div className="poster-sheen relative aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-obsidian shadow-2xl sm:w-40 md:w-44">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTrailerState({
+                                title: item.title,
+                                year: item.year,
+                                type: item.type,
+                                key: item.trailerKey
+                              })
+                            }
+                            aria-label={`Play ${item.title} trailer`}
+                            title="Play Trailer"
+                            className="poster-sheen group/poster relative aspect-[2/3] w-24 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-obsidian text-left shadow-2xl transition hover:border-gold/55 sm:w-40 md:w-44"
+                          >
                             <img
                               referrerPolicy="no-referrer"
                               src={item.poster || FALLBACK_POSTER}
@@ -2009,12 +2054,15 @@ export default function CineMateApp() {
                                 e.currentTarget.src = FALLBACK_POSTER;
                               }}
                               alt={item.title}
-                              className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.03]"
+                              className="h-full w-full object-cover object-top transition duration-500 group-hover/poster:scale-[1.04]"
                             />
                             <span className="absolute left-2 top-2 rounded-full bg-gold/95 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-obsidian shadow">
                               {item.badge || 'Pick'}
                             </span>
-                          </div>
+                            <span className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full border border-gold/45 bg-black/70 text-gold shadow-lg backdrop-blur-md transition group-hover/poster:scale-110 group-hover/poster:border-gold group-hover/poster:bg-gold group-hover/poster:text-obsidian">
+                              <Play className="h-3.5 w-3.5 translate-x-[1px] fill-current" />
+                            </span>
+                          </button>
 
                           {/* Mobile-only Header beside Poster (prevents narrow text column below) */}
                           <div className="min-w-0 flex-1 sm:hidden">
@@ -2100,40 +2148,26 @@ export default function CineMateApp() {
                             </div>
                           )}
 
-                          {/* Balanced Action Bar: Full-width + 3-col on Mobile, Crisp Row on Desktop */}
-                          <div className="mt-auto grid grid-cols-3 gap-2 pt-4 sm:flex sm:flex-wrap sm:items-center">
+                          {/* Balanced 3-Button Luxury Action Bar: Add to Cinephile + British Racing Emerald Cinelounge + Velvet Burgundy Drop */}
+                          <div className="mt-auto grid grid-cols-2 gap-2.5 pt-4 sm:flex sm:flex-wrap sm:items-center">
                             <button
                               type="button"
                               onClick={() => handleApproveRec(item, 'active')}
-                              className="btn-gold-luxury col-span-3 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold sm:col-span-1 sm:flex-1"
+                              className="btn-gold-luxury col-span-2 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-5 py-2 text-xs font-bold tracking-wide sm:col-span-1 sm:flex-1"
                             >
-                              <Plus className="h-4 w-4" /> Cinephile
+                              <Plus className="h-4 w-4" /> Add to Cinephile
                             </button>
                             <button
                               type="button"
                               onClick={() => handleApproveRec(item, 'future')}
-                              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-gold/15 sm:min-h-[42px] sm:px-3.5"
+                              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-emerald-400/30 bg-[#0d261e]/85 px-4 py-2 text-xs font-semibold text-[#b5e8d4] transition hover:border-emerald-400/55 hover:bg-[#123328] active:scale-[0.98] sm:min-w-[132px]"
                             >
                               <Clock className="h-3.5 w-3.5" /> Cinelounge
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
-                                setTrailerState({
-                                  title: item.title,
-                                  year: item.year,
-                                  type: item.type,
-                                  key: item.trailerKey
-                                })
-                              }
-                              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/30 hover:text-white sm:min-h-[42px] sm:px-3.5"
-                            >
-                              <Play className="h-3.5 w-3.5 fill-current" /> Trailer
-                            </button>
-                            <button
-                              type="button"
                               onClick={() => handleDismissRec(item)}
-                              className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-xs font-semibold text-zinc-400 transition hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-300 sm:min-h-[42px] sm:px-3.5"
+                              className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-[#2A1015]/85 px-4 py-2 text-xs font-semibold text-rose-200/95 transition hover:border-rose-400/60 hover:bg-[#3A141C] active:scale-[0.98] sm:min-w-[108px]"
                             >
                               <X className="h-3.5 w-3.5" /> Drop
                             </button>
@@ -2361,13 +2395,21 @@ export default function CineMateApp() {
                           </div>
 
                           <div className="flex min-w-0 flex-1 flex-col">
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="live-pulse inline-flex items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
                                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                                 Streaming Now
                               </span>
+                              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(item.ott)}`}>
+                                {item.ott || 'OTT'}
+                              </span>
+                              {entry.isTheatre && (
+                                <span className="rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold/90">
+                                  Theatre → OTT
+                                </span>
+                              )}
                               {ed && (
-                                <span className="text-[11px] font-medium text-zinc-400">
+                                <span className="ml-auto text-[11px] font-medium text-zinc-400">
                                   Dropped {ed.short}
                                 </span>
                               )}
@@ -2380,19 +2422,8 @@ export default function CineMateApp() {
                               )}
                             </h4>
 
-                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(item.ott)}`}>
-                                {item.ott || 'OTT'}
-                              </span>
-                              {entry.isTheatre && (
-                                <span className="rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold/90">
-                                  Theatre → OTT
-                                </span>
-                              )}
-                            </div>
-
                             {summary && (
-                              <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-300/95">
+                              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-zinc-300/95">
                                 {summary}
                               </p>
                             )}
@@ -2404,7 +2435,7 @@ export default function CineMateApp() {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="btn-gold-luxury inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                                  className="btn-gold-luxury inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-bold tracking-wide"
                                 >
                                   <Play className="h-3.5 w-3.5 fill-current" /> Watch Now
                                 </a>
@@ -2415,23 +2446,11 @@ export default function CineMateApp() {
                                     e.stopPropagation();
                                     setActivePage('recommended');
                                   }}
-                                  className="btn-gold-luxury inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                                  className="btn-gold-luxury inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-bold tracking-wide"
                                 >
                                   Review in Cinepicks <ArrowUpRight className="h-3.5 w-3.5" />
                                 </button>
                               ) : null}
-                              {isWatchlist && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setDetailItem(item as WatchlistItem);
-                                  }}
-                                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-gold/40 hover:text-gold"
-                                >
-                                  Details <ArrowUpRight className="h-3.5 w-3.5" />
-                                </button>
-                              )}
                             </div>
                           </div>
                         </div>
@@ -2694,6 +2713,14 @@ export default function CineMateApp() {
         onOpenTrailer={(t) => {
           setDetailItem(null);
           setTrailerState(t);
+        }}
+        onMarkWatched={(it) => {
+          setDetailItem(null);
+          setWatchedModalItem(it);
+        }}
+        onMarkPaused={(it) => {
+          setDetailItem(null);
+          setHalfModalItem(it);
         }}
       />
       <WatchedRatingModal item={watchedModalItem} onClose={() => setWatchedModalItem(null)} onSave={handleSaveWatched} />

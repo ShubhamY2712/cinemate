@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
-import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye } from 'lucide-react';
+import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause } from 'lucide-react';
 import type { ProfileMemory, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
 import { formatStars, ottBadgeClass } from '@/lib/formatChat';
@@ -117,11 +117,15 @@ export function TrailerModal({
 export function DetailDrawer({
   item,
   onClose,
-  onOpenTrailer
+  onOpenTrailer,
+  onMarkWatched,
+  onMarkPaused
 }: {
   item: WatchlistItem | null;
   onClose: () => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
+  onMarkWatched?: (item: WatchlistItem) => void;
+  onMarkPaused?: (item: WatchlistItem) => void;
 }) {
   const [live, setLive] = useState<any>(null);
   const [sharing, setSharing] = useState(false);
@@ -275,80 +279,105 @@ export function DetailDrawer({
                 </div>
               )}
 
-              {/* Action Bar */}
-              <div className="flex flex-wrap gap-2.5 border-t border-white/[0.07] pt-4">
-                {item.url && (
-                  <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-gold-luxury inline-flex min-h-[42px] items-center justify-center rounded-xl px-5 py-2 text-xs font-bold tracking-wide shadow-[0_8px_24px_rgba(212,175,55,0.22)] transition active:scale-[0.98]"
+              {/* 2-Tier Editorial Action Footer */}
+              <div className="space-y-2.5 border-t border-white/[0.07] pt-4">
+                {/* Tier 1: Primary Playback Actions */}
+                <div className="flex flex-wrap gap-2.5">
+                  {item.url && (
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-gold-luxury inline-flex min-h-[42px] flex-1 items-center justify-center rounded-xl px-5 py-2 text-xs font-bold tracking-wide shadow-[0_8px_24px_rgba(212,175,55,0.22)] transition active:scale-[0.98]"
+                    >
+                      Watch Now
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenTrailer({
+                        title: item.title,
+                        year: item.year,
+                        type: item.type,
+                        key: live?.trailerKey || item.trailerKey
+                      })
+                    }
+                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-gold/35 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-[0.98]"
                   >
-                    Watch Now
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenTrailer({
-                      title: item.title,
-                      year: item.year,
-                      type: item.type,
-                      key: live?.trailerKey || item.trailerKey
-                    })
-                  }
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/35 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-[0.98]"
-                >
-                  <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
-                </button>
-                <button
-                  type="button"
-                  disabled={sharing}
-                  onClick={async () => {
-                    setSharing(true);
-                    try {
-                      await generateAndShareCard({ ...item, poster: live?.poster || item.poster });
-                    } finally {
-                      setSharing(false);
-                    }
-                  }}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-zinc-100 transition hover:border-gold/45 hover:text-gold active:scale-[0.98] disabled:opacity-50"
-                >
-                  <Share2 className="h-3.5 w-3.5" /> {sharing ? 'Creating Card...' : 'Share Card'}
-                </button>
-                <button
-                  type="button"
-                  disabled={verdictBusy}
-                  onClick={async () => {
-                    setVerdictBusy(true);
-                    setVerdictErr('');
-                    try {
-                      const res = await fetch('/api/insights', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          action: 'deepVerdict',
-                          title: item.title,
-                          year: item.year,
-                          type: item.type,
-                          ott: item.ott,
-                          genres: item.genres,
-                          hook: item.hook || item.summary || live?.overview || ''
-                        })
-                      });
-                      const d = await res.json();
-                      if (d?.ok && d.verdict) setVerdict(d.verdict);
-                      else setVerdictErr(d?.error || 'Could not load verdict.');
-                    } catch {
-                      setVerdictErr('Network error loading Deep Verdict.');
-                    } finally {
-                      setVerdictBusy(false);
-                    }
-                  }}
-                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/40 bg-gradient-to-r from-[#0e231c] via-[#121c18] to-gold/15 px-4 py-2 text-xs font-bold text-gold transition hover:border-gold/70 hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
-                >
-                  <Sparkles className="h-3.5 w-3.5" /> {verdictBusy ? 'Analyzing Your Taste...' : verdict ? 'Refresh Verdict' : 'Deep Verdict'}
-                </button>
+                    <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
+                  </button>
+                </div>
+
+                {/* Tier 2: Status & Curator Utility Actions */}
+                <div className="flex flex-wrap gap-2">
+                  {item.status !== 'Watched' && onMarkWatched && (
+                    <button
+                      type="button"
+                      onClick={() => onMarkWatched(item)}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:bg-gold/12 hover:text-gold active:scale-[0.98]"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> Watched
+                    </button>
+                  )}
+                  {item.status !== 'Watched' && onMarkPaused && (
+                    <button
+                      type="button"
+                      onClick={() => onMarkPaused(item)}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:bg-gold/12 hover:text-gold active:scale-[0.98]"
+                    >
+                      <Pause className="h-3.5 w-3.5" /> Paused
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={verdictBusy}
+                    onClick={async () => {
+                      setVerdictBusy(true);
+                      setVerdictErr('');
+                      try {
+                        const res = await fetch('/api/insights', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            action: 'deepVerdict',
+                            title: item.title,
+                            year: item.year,
+                            type: item.type,
+                            ott: item.ott,
+                            genres: item.genres,
+                            hook: item.hook || item.summary || live?.overview || ''
+                          })
+                        });
+                        const d = await res.json();
+                        if (d?.ok && d.verdict) setVerdict(d.verdict);
+                        else setVerdictErr(d?.error || 'Could not load verdict.');
+                      } catch {
+                        setVerdictErr('Network error loading Deep Verdict.');
+                      } finally {
+                        setVerdictBusy(false);
+                      }
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-gold/40 bg-gradient-to-r from-[#0e231c] via-[#121c18] to-gold/15 px-3.5 py-2 text-xs font-bold text-gold transition hover:border-gold/70 hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" /> {verdictBusy ? 'Analyzing...' : verdict ? 'Refresh Verdict' : 'Deep Verdict'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sharing}
+                    onClick={async () => {
+                      setSharing(true);
+                      try {
+                        await generateAndShareCard({ ...item, poster: live?.poster || item.poster });
+                      } finally {
+                        setSharing(false);
+                      }
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:text-gold active:scale-[0.98] disabled:opacity-50"
+                  >
+                    <Share2 className="h-3.5 w-3.5" /> {sharing ? 'Creating...' : 'Share Card'}
+                  </button>
+                </div>
               </div>
 
               {verdictErr && <p className="text-xs text-rose-400">{verdictErr}</p>}
@@ -508,6 +537,8 @@ export function WatchedRatingModal({
   );
 }
 
+const DROP_REASONS = ['Too Slow', 'Weak Story', 'Not My Vibe', 'Bad Dub / Acting', 'Too Dark'];
+
 export function HalfWatchedModal({
   item,
   onClose,
@@ -515,12 +546,34 @@ export function HalfWatchedModal({
 }: {
   item: WatchlistItem | null;
   onClose: () => void;
-  onSave: (note: string) => void;
+  onSave: (note: string, status: 'Half-Watched' | 'Dropped') => void;
 }) {
+  const [mode, setMode] = useState<'Half-Watched' | 'Dropped'>('Half-Watched');
   const [note, setNote] = useState('');
+  const [selectedReasons, setSelectedReasons] = useState<string[]>([]);
+
   useEffect(() => {
-    if (item) setNote(item.progressNote || '');
+    if (item) {
+      setMode(item.status === 'Dropped' ? 'Dropped' : 'Half-Watched');
+      setNote(item.progressNote || '');
+      setSelectedReasons([]);
+    }
   }, [item]);
+
+  const toggleReason = (reason: string) => {
+    setSelectedReasons((prev) =>
+      prev.includes(reason) ? prev.filter((r) => r !== reason) : [...prev, reason]
+    );
+  };
+
+  const handleConfirm = () => {
+    if (mode === 'Dropped') {
+      const parts = [...selectedReasons, note.trim()].filter(Boolean);
+      onSave(parts.join(' • '), 'Dropped');
+    } else {
+      onSave(note.trim(), 'Half-Watched');
+    }
+  };
 
   return (
     <AnimatePresence>
@@ -537,31 +590,116 @@ export function HalfWatchedModal({
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.96, opacity: 0 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-white/15 bg-elevated p-6 shadow-2xl"
+            className="relative w-full max-w-md overflow-hidden rounded-2xl border border-gold/25 bg-gradient-to-b from-[#13171d] via-[#0e1117] to-[#0a0c10] p-6 shadow-2xl"
           >
-            <h3 className="font-display text-lg font-bold text-amber-300">Mark Half-Watched</h3>
-            <p className="mt-1 text-sm text-zinc-300">{item.title}</p>
-            <div className="mt-4 space-y-4">
-              <input
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="e.g., S1 E4 or 45 mins in..."
-                className="min-h-[44px] w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold"
-              />
-              <div className="flex justify-end gap-2">
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/80">Watch Progress</p>
+                <h3 className="mt-0.5 font-display text-lg font-bold text-white">{item.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-400 transition hover:border-gold/40 hover:text-gold"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* 2-Choice Mode Selector */}
+            <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-white/[0.08] bg-black/35 p-1.5">
+              <button
+                type="button"
+                onClick={() => setMode('Half-Watched')}
+                className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  mode === 'Half-Watched'
+                    ? 'border border-gold/45 bg-gold/15 text-gold shadow-[0_0_16px_rgba(212,175,55,0.12)]'
+                    : 'border border-transparent text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Pause className="h-3.5 w-3.5" /> Paused (Continue)
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('Dropped')}
+                className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                  mode === 'Dropped'
+                    ? 'border border-rose-500/45 bg-[#2A1015]/90 text-rose-200 shadow-[0_0_16px_rgba(225,29,72,0.14)]'
+                    : 'border border-transparent text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <X className="h-3.5 w-3.5" /> Not Liked (Drop)
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3.5">
+              {mode === 'Half-Watched' ? (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                    Where did you stop?
+                  </label>
+                  <input
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="e.g., S1 E4 or 45 mins in..."
+                    className="min-h-[44px] w-full rounded-xl border border-white/15 bg-obsidian/90 px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold focus:outline-none"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="mb-2 block text-xs font-medium text-zinc-300">
+                      What didn&apos;t work for you?
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {DROP_REASONS.map((reason) => {
+                        const active = selectedReasons.includes(reason);
+                        return (
+                          <button
+                            key={reason}
+                            type="button"
+                            onClick={() => toggleReason(reason)}
+                            className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                              active
+                                ? 'border-rose-400/55 bg-[#3A141C] text-rose-100'
+                                : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:border-rose-400/35 hover:text-rose-200'
+                            }`}
+                          >
+                            {reason}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <input
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="Optional note for CineMate (e.g., stopped at ep 2)..."
+                    className="min-h-[42px] w-full rounded-xl border border-white/15 bg-obsidian/90 px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-rose-400/60 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[42px] rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-300"
+                  className="min-h-[42px] rounded-xl border border-white/12 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSave(note.trim())}
-                  className="min-h-[42px] rounded-xl bg-amber-400 px-5 py-2 text-xs font-bold text-obsidian hover:bg-amber-300"
+                  onClick={handleConfirm}
+                  className={
+                    mode === 'Dropped'
+                      ? 'min-h-[42px] rounded-xl border border-rose-500/45 bg-[#2A1015] px-5 py-2 text-xs font-bold text-rose-100 transition hover:border-rose-400/70 hover:bg-[#3A141C]'
+                      : 'btn-gold-luxury min-h-[42px] rounded-xl px-5 py-2 text-xs font-bold'
+                  }
                 >
-                  Save Progress
+                  {mode === 'Dropped' ? 'Drop Title' : 'Save Progress'}
                 </button>
               </div>
             </div>
@@ -854,7 +992,7 @@ const CORE_LANGUAGES = [
   'Kannada (Hindi Dub)'
 ];
 
-const CORE_GENRES = [
+export const CORE_GENRES = [
   'Action & Adventure',
   'Thriller & Mystery',
   'Crime & Detective',
@@ -872,7 +1010,7 @@ const CORE_GENRES = [
   'Comedy Thriller'
 ];
 
-const CORE_MOODS = [
+export const CORE_MOODS = [
   'Light & Feel-Good',
   'Romantic / Heartwarming',
   'Mind-Bending / Smart',
