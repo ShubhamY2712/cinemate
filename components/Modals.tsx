@@ -8,7 +8,7 @@ import type { ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types'
 import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
 import { computeExplainableMatch } from '@/lib/guestShowcase';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
-import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, formatStars, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass } from '@/lib/formatChat';
+import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, formatLanguagePill, formatStars, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass, splitOttList } from '@/lib/formatChat';
 
 export function TrailerModal({
   trailer,
@@ -125,6 +125,7 @@ export function DetailDrawer({
   item,
   profileMemory,
   isFavourite,
+  isFavouriteTitle,
   vaultMode = false,
   onClose,
   onOpenTrailer,
@@ -136,12 +137,13 @@ export function DetailDrawer({
   item: WatchlistItem | null;
   profileMemory?: ProfileMemory;
   isFavourite?: boolean;
+  isFavouriteTitle?: (title: string) => boolean;
   vaultMode?: boolean;
   onClose: () => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string; skipAutoFetch?: boolean }) => void;
   onMarkWatched?: (item: WatchlistItem) => void;
   onMarkPaused?: (item: WatchlistItem) => void;
-  onToggleFavourite?: (item: WatchlistItem) => void;
+  onToggleFavourite?: (target: { title: string; year?: string }) => void;
   onRateSinglePart?: (
     item: WatchlistItem,
     partIndex: number,
@@ -553,21 +555,26 @@ export function DetailDrawer({
                     <div className="absolute inset-0 bg-gradient-to-t from-[#0c0d11] via-[#0c0d11]/45 to-transparent" />
                     <div className="absolute inset-0 bg-gradient-to-r from-[#0c0d11]/65 via-transparent to-transparent" />
 
-                    {(item.status === 'Watched' || vaultMode) && onToggleFavourite && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleFavourite(item)}
-                        aria-label={isFavourite ? `Remove ${item.title} from Favourites` : `Add ${item.title} to Favourites`}
-                        title={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
-                        className={`absolute left-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border transition active:scale-95 ${
-                          isFavourite
-                            ? 'border-gold/65 bg-gold/20 text-gold shadow-[0_0_20px_rgba(212,175,55,0.28)]'
-                            : 'border-white/20 bg-black/65 text-zinc-100 hover:border-gold/60 hover:text-gold'
-                        }`}
-                      >
-                        <Heart className={`h-4 w-4 ${isFavourite ? 'fill-current' : ''}`} />
-                      </button>
-                    )}
+                    {(item.status === 'Watched' || vaultMode || (activePart && activePart.status === 'Watched')) && onToggleFavourite && (() => {
+                      const favTitle = activePart ? slideTitle : item.title;
+                      const favYear = slideYear || item.year || '';
+                      const slideIsFav = isFavouriteTitle ? isFavouriteTitle(favTitle) : Boolean(isFavourite);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onToggleFavourite({ title: favTitle, year: favYear })}
+                          aria-label={slideIsFav ? `Remove ${favTitle} from Favourites` : `Add ${favTitle} to Favourites`}
+                          title={slideIsFav ? `Remove ${favTitle} from Favourites` : `Add ${favTitle} to Favourites`}
+                          className={`absolute left-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border transition active:scale-95 ${
+                            slideIsFav
+                              ? 'border-gold/65 bg-gold/20 text-gold shadow-[0_0_20px_rgba(212,175,55,0.28)]'
+                              : 'border-white/20 bg-black/65 text-zinc-100 hover:border-gold/60 hover:text-gold'
+                          }`}
+                        >
+                          <Heart className={`h-4 w-4 ${slideIsFav ? 'fill-current' : ''}`} />
+                        </button>
+                      );
+                    })()}
 
                     <button
                       onClick={onClose}
@@ -578,7 +585,11 @@ export function DetailDrawer({
                     </button>
 
                     <div className="absolute bottom-4 left-5 right-5 flex items-end gap-4">
-                      <img
+                      <motion.img
+                        key={slidePoster}
+                        initial={{ opacity: 0.7, scale: 0.96 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                         referrerPolicy="no-referrer"
                         src={slidePoster}
                         alt={slideTitle}
@@ -586,20 +597,21 @@ export function DetailDrawer({
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center rounded-full border border-gold/40 bg-black/55 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-gold">
+                          <span className="inline-flex items-center rounded-full border border-gold/40 bg-black/65 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-gold">
                             {slideTypePill}
                           </span>
-                          {slideOtt && (
+                          {splitOttList(slideOtt).map((platform) => (
                             <span
+                              key={platform}
                               className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(
-                                slideOtt
+                                platform
                               )}`}
                             >
-                              {slideOtt}
+                              {platform}
                             </span>
-                          )}
-                          <span className="inline-flex items-center rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-[11px] font-medium text-zinc-200">
-                            {item.language || 'English'}
+                          ))}
+                          <span className="inline-flex items-center rounded-full border border-white/15 bg-black/65 px-2.5 py-0.5 text-[11px] font-medium text-zinc-200">
+                            {formatLanguagePill(item.language)}
                           </span>
                           {slideTmdbRating && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/55 px-2 py-0.5 text-[11px] font-bold tabular-nums text-amber-300">
@@ -696,7 +708,7 @@ export function DetailDrawer({
                           </p>
                           <span className="text-[11px] font-medium text-zinc-400">Select or swipe</span>
                         </div>
-                        <div className="mt-3 flex flex-wrap gap-2">
+                        <div className={`mt-3 grid gap-2 ${item.type === 'series' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'}`}>
                           {visibleParts.map((pt, idx) => {
                             const pillLabel =
                               item.type === 'series'
@@ -711,21 +723,30 @@ export function DetailDrawer({
                                 key={`${pt.label}-${idx}`}
                                 type="button"
                                 onClick={() => goToSlide(idx + 1)}
-                                className="group inline-flex items-center gap-2 rounded-xl border border-white/[0.11] bg-gradient-to-b from-white/[0.05] to-white/[0.02] px-3 py-2 text-xs font-semibold text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition hover:border-gold/60 hover:bg-gold/[0.09] hover:text-gold active:scale-[0.98]"
+                                className="group relative flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-white/[0.11] bg-gradient-to-b from-white/[0.055] to-white/[0.02] px-3 py-2.5 text-left text-xs font-semibold text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] transition hover:border-gold/60 hover:bg-gold/[0.09] hover:text-gold active:scale-[0.98]"
                               >
-                                <span className="font-mono text-[10px] font-bold text-gold/70 group-hover:text-gold">
-                                  {indexTag}
+                                <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/40 to-transparent opacity-0 transition group-hover:opacity-100" />
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span className="font-mono text-[10px] font-bold text-gold/75 group-hover:text-gold">
+                                    {indexTag}
+                                  </span>
+                                  <span className="h-3 w-px shrink-0 bg-white/15" />
+                                  <span className="truncate">{pillLabel}</span>
                                 </span>
-                                <span className="h-3 w-px bg-white/15" />
-                                <span>{pillLabel}</span>
-                                {pt.year && <span className="text-[11px] font-normal text-zinc-400 group-hover:text-gold/80">{pt.year}</span>}
-                                {isPartWatched && !vaultMode && (
-                                  <span
-                                    title="Watched"
-                                    className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]"
-                                  />
-                                )}
-                                <ChevronRight className="h-3.5 w-3.5 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-gold" />
+                                <span className="flex shrink-0 items-center gap-1.5">
+                                  {pt.year && (
+                                    <span className="text-[11px] font-normal tabular-nums text-zinc-400 group-hover:text-gold/85">
+                                      {pt.year}
+                                    </span>
+                                  )}
+                                  {isPartWatched && !vaultMode && (
+                                    <span
+                                      title="Watched"
+                                      className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]"
+                                    />
+                                  )}
+                                  <ChevronRight className="h-3.5 w-3.5 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-gold" />
+                                </span>
                               </button>
                             );
                           })}
@@ -991,6 +1012,9 @@ export function DetailDrawer({
                       <span className="text-[10px] font-medium tabular-nums text-zinc-500">
                         {safeSlideIdx + 1} / {totalSlides}
                       </span>
+                      {safeSlideIdx === 0 && (
+                        <span className="hidden text-[10px] font-medium text-gold/65 sm:inline">• Swipe →</span>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5">
                       {Array.from({ length: totalSlides }).map((_, idx) => {
@@ -2637,18 +2661,46 @@ export function WrappedModal({
   }, [open]);
 
   const summary = useMemo<WrappedSummary>(() => {
-    const movies = vault.filter((x) => x.type !== 'series');
-    const series = vault.filter((x) => x.type === 'series');
+    const parseMins = (rt?: string, fallback = 125) => {
+      const hm = String(rt || '').match(/(\d+)\s*h\s*(\d+)?\s*m?/i);
+      return hm ? Number(hm[1]) * 60 + Number(hm[2] || 0) : fallback;
+    };
+    let movieCount = 0;
+    let seriesCount = 0;
     let estMins = 0;
+    const gMap: Record<string, number> = {};
+    const oMap: Record<string, number> = {};
+
     vault.forEach((x) => {
-      const rt = String(x.runtime || '');
-      const hm = rt.match(/(\d+)\s*h\s*(\d+)?\s*m?/i);
-      if (hm) {
-        estMins += Number(hm[1]) * 60 + Number(hm[2] || 0);
-      } else if (x.type === 'series') {
-        estMins += 360;
+      const watchedParts = Array.isArray(x.parts) ? x.parts.filter((p) => p.status === 'Watched') : [];
+      if (x.type === 'series') {
+        seriesCount += 1;
+        const seasonMult = watchedParts.length > 0 ? watchedParts.length : 1;
+        estMins += seasonMult * 240;
+      } else if (watchedParts.length >= 2) {
+        movieCount += watchedParts.length;
+        watchedParts.forEach((p) => {
+          estMins += parseMins(p.runtime, 120);
+        });
       } else {
-        estMins += 125;
+        movieCount += 1;
+        estMins += parseMins(x.runtime, 125);
+      }
+
+      (x.genres || []).forEach((g) => {
+        if (g && g !== 'Watched & Loved') gMap[g] = (gMap[g] || 0) + 1;
+      });
+
+      if (watchedParts.length > 0 && watchedParts.some((p) => p.ott)) {
+        watchedParts.forEach((p) => {
+          splitOttList(p.ott || x.ott).forEach((plat) => {
+            if (plat && plat !== 'Check OTT') oMap[plat] = (oMap[plat] || 0) + 1;
+          });
+        });
+      } else if (x.ott && x.ott !== 'Check OTT') {
+        splitOttList(x.ott).forEach((plat) => {
+          if (plat && plat !== 'Check OTT') oMap[plat] = (oMap[plat] || 0) + 1;
+        });
       }
     });
     const estHours = Math.max(1, Math.round(estMins / 60));
@@ -2656,15 +2708,6 @@ export function WrappedModal({
     const avgRating = rated.length
       ? (rated.reduce((a, b) => a + Number(b.rating), 0) / rated.length).toFixed(1)
       : '5.0';
-
-    const gMap: Record<string, number> = {};
-    const oMap: Record<string, number> = {};
-    vault.forEach((w) => {
-      (w.genres || []).forEach((g) => {
-        if (g && g !== 'Watched & Loved') gMap[g] = (gMap[g] || 0) + 1;
-      });
-      if (w.ott && w.ott !== 'Check OTT') oMap[w.ott] = (oMap[w.ott] || 0) + 1;
-    });
     const topGenres = Object.entries(gMap).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0]);
     const topOtt = Object.entries(oMap).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Multi-OTT';
     const crownJewel =
@@ -2682,9 +2725,9 @@ export function WrappedModal({
     }
 
     return {
-      totalTitles: vault.length,
-      moviesCount: movies.length,
-      seriesCount: series.length,
+      totalTitles: movieCount + seriesCount,
+      moviesCount: movieCount,
+      seriesCount: seriesCount,
       estHours,
       avgRating,
       topOtt,

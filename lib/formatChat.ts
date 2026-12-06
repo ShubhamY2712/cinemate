@@ -404,3 +404,30 @@ export function normalizeMoodsForDisplay(
   }
   return out;
 }
+
+
+export function formatLanguagePill(raw?: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return 'English';
+  const low = s.toLowerCase();
+  // Clean common verbose forms into concise standardized format
+  if (/^english\s*\(hindi audio\/subtitles/i.test(s) || /^english\s*\(hindi audio/i.test(s)) return 'English, Hindi';
+  if (/^english\s*\(subtitles/i.test(s)) return 'English';
+  if (/^norwegian\s*\/\s*english.*sub/i.test(s)) return 'Norwegian (English Sub)';
+  if (/\(hindi dubbed\)/i.test(s)) return s.replace(/\(hindi dubbed\)/i, '(Hindi Dub)').trim();
+  if (/\(subtitles on [a-z0-9 +]+\)/i.test(s)) {
+    const base = s.replace(/\s*\(subtitles on [a-z0-9 +]+\)/i, '').trim();
+    return base.toLowerCase() === 'english' || base.toLowerCase() === 'hindi' ? base : `${base} (English Sub)`;
+  }
+  if (low.includes(' on netflix') || low.includes(' on prime') || low.includes(' on hotstar')) {
+    return s.replace(/\s*on\s+(netflix|prime video|jiohotstar|hotstar|apple tv\+)/gi, '').trim();
+  }
+  return s;
+}
+
+export function splitOttList(raw?: string): string[] {
+  const s = String(raw || '').trim();
+  if (!s) return [];
+  const parts = s.split(/\s*[\/|,&+]\s*/).map((p) => p.trim()).filter(Boolean);
+  return parts.length ? Array.from(new Set(parts)) : [s];
+}

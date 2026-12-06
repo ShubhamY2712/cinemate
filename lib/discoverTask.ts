@@ -482,7 +482,48 @@ export async function runDiscoveryTask(redis: any) {
     }
   } catch (err: any) {
     discoverError = String(err?.message || err || 'Discovery failed');
-    // Continue so bonus cooldown resurfacer, live OTT & Next Chapters push alerts still run
+    // Continue so TMDB fallback, bonus cooldown resurfacer, live OTT & Next Chapters push alerts still run
+  }
+
+  // Resilient Live TMDB India Fallback: if Gemini failed or returned only duplicates, pick up to 3 top-rated verified India titles
+  if (added === 0 && Array.isArray(liveCatalog) && liveCatalog.length > 0) {
+    const candidates = liveCatalog.filter((c: any) => {
+      const clean = String(c?.title || '').toLowerCase().trim();
+      return clean && !existingTitles.has(clean);
+    });
+    for (const c of candidates.slice(0, 3)) {
+      try {
+        const clean = String(c.title || '').toLowerCase().trim();
+        existingTitles.add(clean);
+        const id = 'rec_' + Math.random().toString(36).slice(2, 10);
+        const tmdb = await fetchTmdbIndiaInfo(c.title, c.year, c.type || 'auto');
+        state.recommended.push({
+          id,
+          type: c.type === 'series' ? 'series' : 'movie',
+          title: c.title,
+          year: String(c.year || tmdb.year || ''),
+          summary: String(c.overview || tmdb.overview || '').trim(),
+          genres: [],
+          mood: ['Light & Feel-Good'],
+          language: c.lang === 'hi' ? 'Hindi' : 'English',
+          ott: tmdb.ott || 'Netflix',
+          ottTag: tmdb.ottTag || 'Included',
+          runtime: tmdb.runtime || (c.type === 'series' ? tmdb.seasons || 'Web Series' : 'Feature Film'),
+          finalBossReason: `Trending on TMDB India (${c.rating ? `TMDB ${c.rating}` : 'Top Pick'}) matching your active Indian OTT platforms.`,
+          badge: 'Trending',
+          poster: tmdb.poster || '',
+          backdrop: tmdb.backdrop || '',
+          trailerKey: tmdb.trailerKey || '',
+          voteAverage: tmdb.voteAverage || (c.rating ? String(c.rating) : ''),
+          cast: tmdb.cast || [],
+          url: tmdb.tmdbLink || '',
+          releaseDate: (c.type === 'series' ? tmdb.firstAirDate : tmdb.indiaDigitalDate) || '',
+          createdAt: new Date().toISOString()
+        });
+        added++;
+        newlyAddedTitles.push(c.title);
+      } catch {}
+    }
   }
 
   // Bonus Resurfaced Picks (max +2 per run, strictly separate from the 3 fresh Gemini Cinepicks)
@@ -696,8 +737,7 @@ export async function runDiscoveryTask(redis: any) {
     } catch {}
   }
 
-  const isQuotaError = /quota|resource_exhausted|rate limit|429/i.test(discoverError);
-  if (isQuotaError && added === 0) {
+  if (added === 0) {
     state.pendingDiscoveryRetry = true;
     state.pendingDiscoveryLastAttemptAt = new Date().toISOString();
   } else {

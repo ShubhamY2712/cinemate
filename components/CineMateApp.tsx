@@ -889,12 +889,16 @@ export default function CineMateApp() {
     return { mov, ser, avg, fiveStarCount, topGenres, topOtt, crownJewel };
   }, [watchedVaultPool, profileMemory]);
 
-  const handleToggleFavouriteFromVault = (item: WatchlistItem) => {
+  const handleToggleFavouriteFromVault = (target: { title: string; year?: string }) => {
     requireUnlock(async (pin) => {
-      const res = await apiPost({ action: 'toggleFavourite', title: item.title, year: item.year || '' }, pin);
+      const res = await apiPost({ action: 'toggleFavourite', title: target.title, year: target.year || '' }, pin);
       if (res?.ok && res.profileMemory) {
         setProfileMemory(res.profileMemory);
-        showToast(res.favourited ? `Added ${item.title} to Favourites!` : `Removed ${item.title} from Favourites.`);
+        showToast(
+          res.isFavourite
+            ? `Added ${target.title} to Favourites & Taste Profile!`
+            : `Removed ${target.title} from Favourites.`
+        );
       }
     });
   };
@@ -1493,7 +1497,7 @@ export default function CineMateApp() {
                 <Play className="h-2.5 w-2.5 fill-current" /> Details
               </span>
             </button>
-            {item.rating ? (
+            {statusFilter === 'Watched' && item.rating ? (
               item.userReview ? (
                 <button
                   type="button"
@@ -1538,7 +1542,7 @@ export default function CineMateApp() {
                     className="h-full w-full object-cover object-top"
                   />
                 </button>
-                {item.rating ? (
+                {statusFilter === 'Watched' && item.rating ? (
                   item.userReview ? (
                     <button
                       type="button"
@@ -3717,6 +3721,7 @@ export default function CineMateApp() {
         item={detailItem}
         profileMemory={profileMemory}
         isFavourite={detailItem ? isFavouriteTitle(detailItem.title) : false}
+        isFavouriteTitle={isFavouriteTitle}
         vaultMode={statusFilter === 'Watched'}
         onRateSinglePart={handleRateSinglePart}
         onToggleFavourite={handleToggleFavouriteFromVault}
