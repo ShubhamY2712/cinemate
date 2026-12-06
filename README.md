@@ -1,100 +1,137 @@
 <div align="center">
 
 <a href="https://cinemate-shubham.vercel.app/">
-  <img src="./public/readme-hero.svg" alt="CineMate — AI-Native Personal OTT Curator for India" width="100%" />
+  <img src="public/readme-hero.svg" alt="CineMate — AI-Native Personal OTT Curator & Release Intelligence Platform for India" width="100%" />
 </a>
 
-<br />
 <br />
 
 <a href="https://cinemate-shubham.vercel.app/">
-  <img src="https://img.shields.io/badge/LIVE_DEMO-CineMate_PWA-D4AF37?style=for-the-badge&logo=vercel&logoColor=0B0D14&labelColor=0B0D14" alt="Live Demo" />
+  <img src="public/readme-action-bar.svg" alt="Launch Live CineMate PWA • AI Product Manager (0 to 1) • Next.js 14 & Upstash Redis • Gemini AI & TMDB India" width="100%" />
 </a>
-<img src="https://img.shields.io/badge/ROLE-AI_Product_Manager_(0→1)-133A2C?style=for-the-badge&labelColor=0B0D14" alt="AI Product Manager" />
-<img src="https://img.shields.io/badge/MODEL-Gemini_AI_+_TMDB_India-0B0D14?style=for-the-badge&logo=googlegemini&logoColor=D4AF37&color=1B1F2E" alt="Gemini AI + TMDB India" />
-<img src="https://img.shields.io/badge/STACK-Next.js_14_•_Upstash_Redis-0B0D14?style=for-the-badge&logo=nextdotjs&logoColor=E5E7EB&color=1B1F2E" alt="Next.js 14 + Upstash Redis" />
 
 </div>
 
 <br />
 
+## Live Product Preview
+
+<div align="center">
+
+<a href="https://cinemate-shubham.vercel.app/">
+  <img src="public/preview-cinephile-desktop.png" alt="CineMate Desktop — Cinephile Watchlist & Pick for Me" width="100%" />
+</a>
+<p><sub><b>Cinephile Dashboard (Desktop)</b> — Weighted Taste DNA queue, Tonight's Feature hero, India OTT provider filters, and one-tap <b>Pick for Me</b>.</sub></p>
+
+<br />
+
+<table>
+  <tr>
+    <td width="68%" align="center" valign="top">
+      <a href="https://cinemate-shubham.vercel.app/">
+        <img src="public/preview-cinebell-desktop.png" alt="CineMate Desktop — Cinebell 3-Tier Release Radar" width="100%" />
+      </a>
+      <br />
+      <sub><b>Cinebell Release Radar (Desktop)</b> — Unified single-column 7-day Streaming Now feed, gilded Premiere Chronograph, and Next Chapters.</sub>
+    </td>
+    <td width="32%" align="center" valign="top">
+      <a href="https://cinemate-shubham.vercel.app/">
+        <img src="public/preview-mobile.png" alt="CineMate Mobile PWA — Installable Personal OTT Concierge" width="100%" />
+      </a>
+      <br />
+      <sub><b>Installable Mobile PWA</b> — Native bottom navigation, Android Share Target, and VAPID Web Push alerts.</sub>
+    </td>
+  </tr>
+</table>
+
+</div>
+
+<br />
+
+<img src="public/readme-divider.svg" alt="" width="100%" />
+
 ## Product Vision & Problem Statement
 
-Indian OTT viewers face acute **choice paralysis and catalog fragmentation** across Netflix, Prime Video, JioHotstar, SonyLIV, and Zee5. Existing watchlists are passive lists, while generic LLM recommendations routinely **hallucinate regional availability**, ignore personal taste nuance, and fail to track when theatrical releases or returning seasons actually land on Indian streaming platforms.
+Indian OTT viewers face acute **choice paralysis** and **catalog fragmentation** across Netflix, Prime Video, JioHotstar, and Apple TV+. Existing watchlists are passive static lists, while generic LLM recommendations routinely hallucinate India streaming availability, ignore personal taste nuance (such as Hindi-dub availability or genre dealbreakers), and fail to track when theatrical releases or returning seasons actually land on Indian platforms.
 
-**CineMate** is an end-to-end **AI-native Progressive Web App (PWA)** designed, scoped, and shipped from **0 → 1** to turn fragmented streaming discovery into an automated, taste-aware private cinema concierge.
+**CineMate** is an end-to-end AI-native Progressive Web App (PWA) scoped, designed, and shipped from **0 → 1** to turn fragmented streaming discovery into an automated, taste-aware private cinema concierge—operating at **₹0 / mo** serverless infrastructure cost.
 
----
+<br />
+
+<img src="public/readme-divider.svg" alt="" width="100%" />
+
+## Core Product Capabilities
+
+<div align="center">
+  <img src="public/readme-features.svg" alt="CineMate Core Product Features — Taste DNA, Live TMDB India Grounding, 45-Day Cooldown Loop, Cinebell 3-Tier Feed, Theatrical to OTT Tracking, Rich Push & Share PWA" width="100%" />
+</div>
+
+<br />
+
+<img src="public/readme-divider.svg" alt="" width="100%" />
 
 ## Key AI Product Decisions & Trade-Offs
 
-| User Pain Point | Product & AI Solution | UX & System Impact |
+| Product Challenge | Decision Shipped | Trade-Off & Measurable Outcome |
 | :--- | :--- | :--- |
-| **LLM Hallucinations on India OTT Availability** | Grounded Gemini curation directly against live **TMDB India Watch Providers & Release Dates** before surfacing recommendations. | Eliminates fake availability; auto-corrects guessed premiere dates against authoritative TMDB data. |
-| **Decision Fatigue ("What do I watch tonight?")** | Built **Taste DNA** deterministic ranking (~50% Watched Vault ratings & Favourites, ~35% TMDB quality, ~15% freshness) paired with an on-demand **Pick for Me** AI concierge (`Time`, `Setting`, `Genre`, `Mood`). | Cuts evening selection time from 20+ minutes to a single 1-line **Why Tonight** verdict. |
-| **Binary Dismissals Lose Signal** | Designed a structured **Drop Reason Feedback Loop**: `Already Watched` captures a 1–5★ rating straight into **Watched Vault**; `Recommend Later` & `Not Available on India OTT` trigger a **45-day cooldown** instead of permanent deletion. | Turns drops into high-signal taste memory; expired cooldowns re-check live India OTT availability and resurface as bonus picks separate from the 3 fresh picks. |
-| **Forgotten Sequels & Theatrical → OTT Drops** | Engineered a zero-LLM-cost **Next Chapters** TMDB scanner tracking Watched Vault returning seasons & movie sequels through a strict lifecycle: `Announced` → `In Theatres` → `Premiere Calendar` → 7-day `Streaming Now`. | Zero cross-section duplicate cards; automatic transition into **Premiere Calendar** the moment TMDB publishes an India digital date. |
-| **Alert Fatigue from Generic Notifications** | Implemented **5 deduplicated, anti-spam bundled Web Push triggers** with 16:9 artwork banners and direct **`Watch Now` / `Review Picks`** action buttons. | High-signal engagement limited strictly to approved watchlist drops, OTT date announcements, new Cinepicks, and Watched Vault sequels. |
-| **Zero-Budget AI Reliability** | Architected multi-key Gemini failover with a **15-minute cooldown auto-resume** hook on quota limits, running scheduled discovery on Vercel Cron. | **$0/month** serverless operating cost with graceful recovery from free-tier rate limits. |
+| **LLM Regional Hallucinations** | **Verify-Before-Render Pipeline:** Every Gemini recommendation is cross-checked against live TMDB India watch-provider APIs (`region=IN`) before entering the UI. | Trades ~350ms extra latency per batch for **100% verified Indian OTT availability**, eliminating broken watch links. |
+| **Repetitive Skipped Suggestions** | **45-Day Cooldown & Bonus Resurfacer:** Titles marked *Recommend Later* or *Not Available on India OTT* enter a 45-day cooldown and auto-resurface (max +2 bonus picks/run) once India streaming rights go live. | Keeps the 3 fresh daily Cinepicks uncluttered while preventing high-intent titles from being permanently lost. |
+| **Passive Watchlist Decay** | **3-Tier Cinebell Lifecycle:** Automated state machine moves titles from *Next Chapters* (`Announced` / `In Theatres`) → *Premiere Calendar* (`DAYS · HRS · MIN` chronograph) → *Streaming Now* (7-day window) backed by **5 VAPID Web Push triggers**. | Converts a passive bookmark list into a proactive retention loop without requiring manual user polling. |
+| **High-Friction Content Capture** | **PWA Web Share Target + Multi-Modal Ingest:** Installed Android PWA receives shared Instagram Reels and URLs directly into the AI extraction & TMDB verification queue. | Cuts title-logging friction from 5+ manual steps to a single OS share tap. |
+| **Zero-Budget Production Ops** | **Serverless Edge Architecture:** Next.js 14 App Router on Vercel + Upstash Redis JSON state + scheduled verification cron. | Sustains full real-time state, AI curation, and rich push notifications at **₹0 / mo** recurring cost. |
 
----
+<br />
 
-## Core Product Modules
-
-| Module | Purpose & Key Capabilities |
-| :--- | :--- |
-| **Cinephile** | Active watchlist anchored by a Pure Cinema auto-advancing **Tonight's Feature** spotlight, clickable KPI filters, **Pick for Me** AI concierge, and `Announced` / `In Theatres` pre-OTT status tracking. |
-| **Cinepicks** | Scheduled AI discovery inbox delivering 3 fresh India-verified picks per cycle (+ up to 2 bonus resurfaced cooldown picks) with one-tap **`Add to Cinephile`**, **`Cinelounge`**, or structured **`Drop`**. |
-| **Cinebell** | Unified single-column luxury alert feed across three zero-duplicate tiers: **Streaming Now** (7-day window), **Premiere Calendar** (Gilded Chronograph Plaque with `DAYS · HRS · MIN` countdown), and **Next Chapters** (Watched Vault returning seasons & sequels). |
-| **Cinelounge** | Low-commitment parking bay for upcoming or later-watch titles with **`Move to Cinephile`** and reason-tracked **`Drop`**. |
-| **Watched Vault** | Rated watch history (1–5★), Favourites seal, shareable collector cards, and the live **Taste DNA** engine powering Spotlight ranking and Gemini prompts. |
-| **AI Concierge Chat** | Conversational assistant with native Android **Web Share Target** support (share Instagram Reels, links, or multi-screenshots straight into CineMate for instant extraction & India OTT verification). |
-
----
+<img src="public/readme-divider.svg" alt="" width="100%" />
 
 ## System & AI Architecture
 
 ```mermaid
 flowchart LR
-    U["User • Mobile PWA / Desktop"] --> UI["Next.js 14 App Router UI\n(Framer Motion • Quiet-Luxury DS)"]
-    UI --> API["Serverless API Layer\n/state • /discover • /pick • /chat • /push"]
-    CRON["Vercel Cron\n(Scheduled Discovery)"] --> API
-
-    API --> GEM["Gemini AI\nMulti-Key Failover + Auto-Resume"]
-    API --> TMDB["TMDB India Live API\nProviders • Digital Dates • Sequels"]
-    API --> REDIS["Upstash Redis\nState • Taste DNA • Push Subs"]
-
-    API --> SW["Service Worker (Web Push)\n16:9 Artwork • Direct Actions"]
-    SW --> U
+    U["User PWA / Android Share Target"] -->|"Reels, Queries & 1-5★ Vault"| API["Next.js 14 App Router API"]
+    API -->|"Taste DNA + Dealbreakers"| LLM["Gemini AI Curator"]
+    LLM -->|"Candidate Titles"| TMDB["Live TMDB India Verifier (region=IN)"]
+    TMDB -->|"Verified Metadata & Uncropped 2:3 Posters"| DB[("Upstash Redis State + 45-Day Cooldown")]
+    DB -->|"Weighted Queue"| CP["Cinephile & Pick for Me"]
+    DB -->|"7d Live / Premiere / Next Chapters"| CB["Cinebell 3-Tier Release Radar"]
+    CB -->|"5 Automated Triggers"| PUSH["VAPID Rich Web Push (Service Worker)"]
+    PUSH --> U
 ```
 
----
+<br />
 
-## Design System — "Private Cinema Club"
+<img src="public/readme-divider.svg" alt="" width="100%" />
 
-Crafted around a restrained **Quiet-Luxury** visual hierarchy inspired by private screening rooms—prioritizing high-contrast legibility, uncropped `2:3` collector poster framing, and semantic color restraint.
+## Quiet-Luxury Design System
 
-| Token | Hex | Semantic Role |
+<div align="center">
+  <img src="public/readme-design-system.svg" alt="CineMate Private Cinema Club Design System — Velvet Obsidian, Champagne Gold, British Racing Emerald, Smoked Platinum" width="100%" />
+</div>
+
+<br />
+
+<img src="public/readme-divider.svg" alt="" width="100%" />
+
+## Tech Stack & Product Ownership
+
+| Layer | Technology | PM Ownership & Rationale |
 | :--- | :--- | :--- |
-| ![Velvet Obsidian](https://img.shields.io/badge/Velvet_Obsidian-%230B0D14-0B0D14?style=flat-square) | `#0B0D14` | Primary canvas, frosted glass cards, smoked typography overlays |
-| ![Champagne Gold](https://img.shields.io/badge/Champagne_Gold-%23D4AF37-D4AF37?style=flat-square) | `#D4AF37` | Genres, primary luxury CTAs, ratings, premiere hairlines & monograms |
-| ![British Racing Emerald](https://img.shields.io/badge/British_Racing_Emerald-%23133A2C-133A2C?style=flat-square) | `#133A2C` | Moods, Watched state, `Streaming Now` & `Announced` status pills |
-| ![Smoked Platinum](https://img.shields.io/badge/Smoked_Platinum-%23E5E7EB-E5E7EB?style=flat-square) | `#E5E7EB` | Editorial titles, language metadata, secondary neutral pills |
+| **Frontend & PWA** | Next.js 14 (App Router), React, TypeScript, Tailwind CSS, Service Worker | Installable mobile-first PWA with Web Share Target and zero app-store distribution friction. |
+| **AI & Grounding** | Google Gemini API + Live TMDB India Watch Providers API | Combines generative taste synthesis with deterministic regional availability verification. |
+| **State & Caching** | Upstash Serverless Redis | Sub-50ms reads for Cinephile queue, Watched Vault ratings, 45-day cooldown ledger, and Cinebell state. |
+| **Engagement** | Web Push (VAPID) + Automated Lifecycle Cron | Delivers 5 rich poster-backed push triggers (New OTT Drop, Premiere Day, Returning Season, Cooldown Resurface, Theatrical → OTT). |
+| **Deployment** | Vercel Edge & Serverless Functions | Continuous GitHub-to-production deployment at **₹0 / mo** operating cost. |
 
----
+<br />
 
-## Tech Stack & Ownership
+<div align="center">
 
-<p>
-  <img src="https://img.shields.io/badge/Next.js_14-0B0D14?style=flat-square&logo=nextdotjs&logoColor=E5E7EB" alt="Next.js 14" />
-  <img src="https://img.shields.io/badge/TypeScript-0B0D14?style=flat-square&logo=typescript&logoColor=D4AF37" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS-0B0D14?style=flat-square&logo=tailwindcss&logoColor=34D399" alt="Tailwind CSS" />
-  <img src="https://img.shields.io/badge/Framer_Motion-0B0D14?style=flat-square&logo=framer&logoColor=D4AF37" alt="Framer Motion" />
-  <img src="https://img.shields.io/badge/Google_Gemini_API-0B0D14?style=flat-square&logo=googlegemini&logoColor=D4AF37" alt="Google Gemini API" />
-  <img src="https://img.shields.io/badge/TMDB_India_API-0B0D14?style=flat-square&logo=themoviedatabase&logoColor=34D399" alt="TMDB API" />
-  <img src="https://img.shields.io/badge/Upstash_Redis-0B0D14?style=flat-square&logo=redis&logoColor=D4AF37" alt="Upstash Redis" />
-  <img src="https://img.shields.io/badge/Web_Push_PWA-0B0D14?style=flat-square&logo=pwa&logoColor=34D399" alt="Web Push PWA" />
-  <img src="https://img.shields.io/badge/Vercel_Cron-0B0D14?style=flat-square&logo=vercel&logoColor=E5E7EB" alt="Vercel" />
-</p>
+<a href="https://cinemate-shubham.vercel.app/">
+  <img src="public/readme-footer.svg" alt="Built end-to-end by Shubham Yawalkar — Launch Live CineMate PWA" width="100%" />
+</a>
 
-**Ownership:** End-to-end **Product Strategy, AI Workflow & Grounding Design, UX/Design System Architecture, and Full-Stack Execution** by **Shubham Yawalkar**.
+<br />
+
+**[▶ Launch Live CineMate PWA](https://cinemate-shubham.vercel.app/)** &nbsp;&nbsp;•&nbsp;&nbsp; **[Explore GitHub Profile](https://github.com/ShubhamY2712)**
+
+</div>

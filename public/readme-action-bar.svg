@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 66" width="100%" role="img" aria-label="Launch Live CineMate PWA • AI Product Manager 0 to 1 • Next.js 14 &amp; Upstash Redis • Gemini AI &amp; TMDB India">
+  <defs>
+    <linearGradient id="goldBtn" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E5C35C"/>
+      <stop offset="100%" stop-color="#C89F2B"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif; }
+    </style>
+  </defs>
+
+  <rect x="2" y="4" width="1096" height="58" rx="16" fill="#0B0D14" stroke="#D4AF37" stroke-opacity="0.35" stroke-width="1.2"/>
+
+  <!-- Pill 1: Launch Live PWA (Champagne Gold CTA) -->
+  <rect x="18" y="14" width="234" height="38" rx="19" fill="url(#goldBtn)"/>
+  <text x="135" y="38" text-anchor="middle" class="sans" font-size="13" font-weight="800" letter-spacing="0.8" fill="#0B0D14">▶  LAUNCH LIVE PWA</text>
+
+  <!-- Pill 2: AI Product Manager Role (British Racing Emerald) -->
+  <rect x="268" y="14" width="268" height="38" rx="19" fill="#0D261E" stroke="#34D399" stroke-opacity="0.55" stroke-width="1"/>
+  <circle cx="290" cy="33" r="4" fill="#34D399">
+    <animate attributeName="opacity" values="1;0.35;1" dur="2.2s" repeatCount="indefinite"/>
+  </circle>
+  <text x="410" y="38" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" letter-spacing="0.6" fill="#A7E3CB">AI PRODUCT MANAGER (0 → 1)</text>
+
+  <!-- Pill 3: Architecture Stack -->
+  <rect x="552" y="14" width="264" height="38" rx="19" fill="#131722" stroke="#D4AF37" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="684" y="38" text-anchor="middle" class="sans" font-size="12" font-weight="600" letter-spacing="0.6" fill="#E5E7EB">NEXT.JS 14  •  UPSTASH REDIS</text>
+
+  <!-- Pill 4: AI & Grounding Engine -->
+  <rect x="832" y="14" width="250" height="38" rx="19" fill="#17140D" stroke="#D4AF37" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="957" y="38" text-anchor="middle" class="sans" font-size="12" font-weight="600" letter-spacing="0.6" fill="#EBD594">GEMINI AI  •  TMDB INDIA</text>
+</svg>

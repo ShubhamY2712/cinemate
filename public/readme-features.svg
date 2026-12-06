@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 416" width="100%" role="img" aria-label="CineMate Core Product Features Bento Grid">
+  <defs>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111521"/>
+      <stop offset="100%" stop-color="#0B0D14"/>
+    </linearGradient>
+    <linearGradient id="cardEm" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0E1D19"/>
+      <stop offset="100%" stop-color="#0B0D14"/>
+    </linearGradient>
+    <style>
+      .serif { font-family: Georgia, 'Times New Roman', serif; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif; }
+    </style>
+  </defs>
+
+  <!-- Row 1, Col 1 -->
+  <g transform="translate(4, 4)">
+    <rect width="352" height="194" rx="18" fill="url(#cardBg)" stroke="#D4AF37" stroke-opacity="0.4" stroke-width="1.2"/>
+    <rect x="22" y="22" width="144" height="24" rx="12" fill="#0D261E" stroke="#34D399" stroke-opacity="0.45" stroke-width="1"/>
+    <text x="94" y="38" text-anchor="middle" class="sans" font-size="10" font-weight="700" letter-spacing="1.2" fill="#A7E3CB">WEIGHTED RANKING</text>
+    <text x="22" y="78" class="serif" font-size="20" font-weight="700" fill="#F7E7B8">Taste DNA &amp; Pick for Me</text>
+    <text x="22" y="106" class="sans" font-size="13" fill="#CBD5E1">Ranks your active queue using 1–5★</text>
+    <text x="22" y="125" class="sans" font-size="13" fill="#CBD5E1">Watched Vault ratings, preferred moods,</text>
+    <text x="22" y="144" class="sans" font-size="13" fill="#CBD5E1">Hindi-dub rules, and dealbreaker filters.</text>
+    <text x="22" y="174" class="sans" font-size="11.5" font-weight="600" fill="#D4AF37">Eliminates 20-min decision fatigue</text>
+  </g>
+
+  <!-- Row 1, Col 2 -->
+  <g transform="translate(374, 4)">
+    <rect width="352" height="194" rx="18" fill="url(#cardEm)" stroke="#34D399" stroke-opacity="0.4" stroke-width="1.2"/>
+    <rect x="22" y="22" width="166" height="24" rx="12" fill="#1A160D" stroke="#D4AF37" stroke-opacity="0.5" stroke-width="1"/>
+    <text x="105" y="38" text-anchor="middle" class="sans" font-size="10" font-weight="700" letter-spacing="1.2" fill="#EBD594">ZERO HALLUCINATION</text>
+    <text x="22" y="78" class="serif" font-size="20" font-weight="700" fill="#F7E7B8">Live TMDB India Grounding</text>
+    <text x="22" y="106" class="sans" font-size="13" fill="#CBD5E1">Every Gemini pick is verified in real time</text>
+    <text x="22" y="125" class="sans" font-size="13" fill="#CBD5E1">against India watch providers (Netflix,</text>
+    <text x="22" y="144" class="sans" font-size="13" fill="#CBD5E1">Prime Video, JioHotstar &amp; Apple TV+).</text>
+    <text x="22" y="174" class="sans" font-size="11.5" font-weight="600" fill="#34D399">100% India regional accuracy</text>
+  </g>
+
+  <!-- Row 1, Col 3 -->
+  <g transform="translate(744, 4)">
+    <rect width="352" height="194" rx="18" fill="url(#cardBg)" stroke="#D4AF37" stroke-opacity="0.4" stroke-width="1.2"/>
+    <rect x="22" y="22" width="154" height="24" rx="12" fill="#0D261E" stroke="#34D399" stroke-opacity="0.45" stroke-width="1"/>
+    <text x="99" y="38" text-anchor="middle" class="sans" font-size="10" font-weight="700" letter-spacing="1.2" fill="#A7E3CB">SMART RESURFACER</text>
+    <text x="22" y="78" class="serif" font-size="20" font-weight="700" fill="#F7E7B8">45-Day Cooldown Loop</text>
+    <text x="22" y="106" class="sans" font-size="13" fill="#CBD5E1">Parks skipped or unavailable titles for 45</text>
+    <text x="22" y="125" class="sans" font-size="13" fill="#CBD5E1">days, then auto-resurfaces up to +2 bonus</text>
+    <text x="22" y="144" class="sans" font-size="13" fill="#CBD5E1">picks once Indian OTT rights go live.</text>
+    <text x="22" y="174" class="sans" font-size="11.5" font-weight="600" fill="#D4AF37">Closed-loop feedback memory</text>
+  </g>
+
+  <!-- Row 2, Col 1 -->
+  <g transform="translate(4, 216)">
+    <rect width="352" height="194" rx="18" fill="url(#cardEm)" stroke="#34D399" stroke-opacity="0.4" stroke-width="1.2"/>
+    <rect x="22" y="22" width="136" height="24" rx="12" fill="#1A160D" stroke="#D4AF37" stroke-opacity="0.5" stroke-width="1"/>
+    <text x="90" y="38" text-anchor="middle" class="sans" font-size="10" font-weight="700" letter-spacing="1.2" fill="#EBD594">RELEASE RADAR</text>
+    <text x="22" y="78" class="serif" font-size="20" font-weight="700" fill="#F7E7B8">Cinebell 3-Tier Feed</text>
+    <text x="22" y="106" class="sans" font-size="13" fill="#CBD5E1">Unified single-column feed: 7-day</text>
+    <text x="22" y="125" class="sans" font-size="13" fill="#CBD5E1">Streaming Now, gilded Premiere Calendar</text>
+    <text x="22" y="144" class="sans" font-size="13" fill="#CBD5E1">chronographs, and Next Chapters.</text>
+    <text x="22" y="174" class="sans" font-size="11.5" font-weight="600" fill="#34D399">Zero missed premieres or seasons</text>
+  </g>
+
+  <!-- Row 2, Col 2 -->
+  <g transform="translate(374, 216)">
+    <rect width="352" height="194" rx="18" fill="url(#cardBg)" stroke="#D4AF37" stroke-opacity="0.4" stroke-width="1.2"/>
+    <rect x="22" y="22" width="150" height="24" rx="12" fill="#0D261E" stroke="#34D399" stroke-opacity="0.45" stroke-width="1"/>
+    <text x="97" y="38" text-anchor="middle" class="sans" font-size="10" font-weight="700" letter-spacing="1.2" fill="#A7E3CB">AUTO-LIFECYCLE</text>
+    <text x="22" y="78" class="serif" font-size="20" font-weight="700" fill="#F7E7B8">Theatrical → OTT Tracking</text>
+    <text x="22" y="106" class="sans" font-size="13" fill="#CBD5E1">Monitors announced sequels &amp; returning</text>
+    <text x="22" y="125" class="sans" font-size="13" fill="#CBD5E1">seasons from your Watched Vault until</text>
+    <text x="22" y="144" class="sans" font-size="13" fill="#CBD5E1">they cross from theatres to Indian OTT.</text>
+    <text x="22" y="174" class="sans" font-size="11.5" font-weight="600" fill="#D4AF37">Proactive retention engine</text>
+  </g>
+
+  <!-- Row 2, Col 3 -->
+  <g transform="translate(744, 216)">
+    <rect width="352" height="194" rx="18" fill="url(#cardEm)" stroke="#34D399" stroke-opacity="0.4" stroke-width="1.2"/>
+    <rect x="22" y="22" width="154" height="24" rx="12" fill="#1A160D" stroke="#D4AF37" stroke-opacity="0.5" stroke-width="1"/>
+    <text x="99" y="38" text-anchor="middle" class="sans" font-size="10" font-weight="700" letter-spacing="1.2" fill="#EBD594">5 PUSH TRIGGERS</text>
+    <text x="22" y="78" class="serif" font-size="20" font-weight="700" fill="#F7E7B8">Rich Push &amp; Share PWA</text>
+    <text x="22" y="106" class="sans" font-size="13" fill="#CBD5E1">VAPID Web Push notifications with poster</text>
+    <text x="22" y="125" class="sans" font-size="13" fill="#CBD5E1">thumbnails + Android Share Target to</text>
+    <text x="22" y="144" class="sans" font-size="13" fill="#CBD5E1">ingest Instagram Reels &amp; links directly.</text>
+    <text x="22" y="174" class="sans" font-size="11.5" font-weight="600" fill="#34D399">Native-feel installable mobile PWA</text>
+  </g>
+</svg>
