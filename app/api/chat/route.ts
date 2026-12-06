@@ -20,6 +20,28 @@ function getClientIp(req: NextRequest): string {
   return (req.headers.get('x-real-ip') || 'unknown').trim().slice(0, 64);
 }
 
+function normalizeOttString(raw: any): string {
+  const str = String(raw || '').trim();
+  if (!str || /^(check ott|tba|unknown|n\/a|none)$/i.test(str)) return '';
+  const parts = str
+    .split(/\s*(?:\/|\||,|&|\band\b)\s*/i)
+    .map((seg) => seg.trim())
+    .filter(Boolean)
+    .map((seg) => {
+      const low = seg.toLowerCase();
+      if (low.includes('prime') || low.includes('amazon video') || low === 'amazon') return 'Prime Video';
+      if (low.includes('netflix')) return 'Netflix';
+      if (low.includes('hotstar') || low.includes('jiohotstar')) return 'JioHotstar';
+      if (low.includes('sony')) return 'SonyLIV';
+      if (low.includes('zee5') || low.includes('zee 5')) return 'ZEE5';
+      if (low.includes('apple')) return 'Apple TV+';
+      if (low.includes('mx')) return 'Amazon MX Player';
+      if (low.includes('xstream') || low.includes('airtel')) return 'Airtel Xstream';
+      return seg;
+    });
+  return Array.from(new Set(parts)).join(' / ');
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
@@ -101,9 +123,12 @@ export async function POST(req: NextRequest) {
       '- Acknowledge it in your reply (never claim you cannot overwrite or update older Watched Vault entries—the backend automatically replaces older entries when you include "Title (YYYY)").',
       '- Include "Title (YYYY)" in "profileUpdate.watchedAndLoved" (and if the user mentions a 1 to 5 or half-star rating like 4.5, include `"Title (YYYY)": 4.5` in `profileUpdate.watchedRatings`) inside the trailing JSON block.',
       '',
+      'SINGLE SMART FRANCHISE CARD RULE (MULTI-PART MOVIES):',
+      'Whenever a movie has multiple released or upcoming parts/sequels (e.g., Dhurandhar & Dhurandhar 2 / Dhurandhar: The Revenge, Drishyam 1 & 2, Jumanji, KGF, Stree), DO NOT return 2 separate cards. Return ONE single smart franchise card with clean base "title" (e.g., "Dhurandhar"), "year" range (e.g., "2025–2026"), "runtime" as part count (e.g., "2 Movies"), combined or primary "ott" (e.g., "Netflix" or "Netflix / Prime Video"), and a "parts" array listing each installment: [{"label":"Part 1","title":"Full Part 1 Title","year":"YYYY","runtime":"2h 15m","ott":"Netflix","note":"2-3 sentence spoiler-free summary of Part 1","status":"To Watch"}, ...].',
+      '',
       'TRAILING JSON BLOCK (include at the VERY END whenever presenting, recommending, or demoing ANY movie/series card OR updating profile, else omit):',
       '```json',
-      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"Rich 3-5 sentence spoiler-free storyline & setup (world, characters, conflict, stakes, tone)","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming"|"Theatre → OTT","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false}],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
+      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"Rich 3-5 sentence spoiler-free storyline & setup (world, characters, conflict, stakes, tone)","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming"|"Theatre → OTT","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false,"parts":[{"label":"Part 1","title":"","year":"","runtime":"","ott":"","note":"","status":"To Watch"}]}],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
       '```'
     ].join('\n');
 
@@ -158,23 +183,7 @@ export async function POST(req: NextRequest) {
                 mood: Array.isArray(p.mood) ? p.mood : p.mood ? [p.mood] : [],
                 setting: p.setting || 'Solo Watch',
                 language: p.language || 'English',
-                ott: (() => {
-                  const aiOtt = String(p.ott || '').trim();
-                  const hasValidAiOtt = Boolean(aiOtt) && !/^(check ott|tba|unknown|n\/a|none)$/i.test(aiOtt);
-                  if (hasValidAiOtt) {
-                    const low = aiOtt.toLowerCase();
-                    if (low.includes('prime') || low.includes('amazon')) return 'Prime Video';
-                    if (low.includes('netflix')) return 'Netflix';
-                    if (low.includes('hotstar') || low.includes('jiohotstar')) return 'JioHotstar';
-                    if (low.includes('sony')) return 'SonyLIV';
-                    if (low.includes('zee5') || low.includes('zee 5')) return 'ZEE5';
-                    if (low.includes('apple')) return 'Apple TV+';
-                    if (low.includes('mx')) return 'Amazon MX Player';
-                    if (low.includes('xstream') || low.includes('airtel')) return 'Airtel Xstream';
-                    return aiOtt;
-                  }
-                  return tmdb.ott || 'Check OTT';
-                })(),
+                ott: normalizeOttString(p.ott) || tmdb.ott || 'Check OTT',
                 ottTag: p.ottTag || tmdb.ottTag || 'Included',
                 runtime: p.runtime || tmdb.runtime || '',
                 finalBossReason: p.finalBossReason || '',
@@ -187,6 +196,18 @@ export async function POST(req: NextRequest) {
                 url: p.url || tmdb.tmdbLink || '',
                 releaseDate: p.releaseDate || '',
                 alreadyWatched: Boolean(p.alreadyWatched),
+                parts:
+                  Array.isArray(p.parts) && p.parts.length >= 2
+                    ? p.parts.map((pt: any, idx: number) => ({
+                        label: String(pt?.label || `Part ${idx + 1}`),
+                        title: String(pt?.title || `${p.title || 'Part'} ${idx + 1}`),
+                        year: String(pt?.year || ''),
+                        runtime: String(pt?.runtime || ''),
+                        ott: normalizeOttString(pt?.ott) || '',
+                        note: String(pt?.note || ''),
+                        status: String(pt?.status || (p.alreadyWatched ? 'Watched' : 'To Watch'))
+                      }))
+                    : [],
                 createdAt: new Date().toISOString()
               };
             })
@@ -260,6 +281,28 @@ export async function POST(req: NextRequest) {
     if (profileSaved || recommendations.some((r) => r.alreadyWatched)) {
       const syncRes = await syncWatchlistAndHealPosters(state, recommendations);
       vaultSaved = Boolean(syncRes && syncRes.vaultMutated);
+    }
+
+    // Auto-sync OTT corrections from Curator Chat cards into existing Cinephile / Watched Vault items
+    if (recommendations.length && Array.isArray(state.watchlist)) {
+      const cleanKey = (t: any) =>
+        String(t || '')
+          .replace(/\s*\(\d{4}(?:[–-]\d{4})?\)\s*$/, '')
+          .trim()
+          .toLowerCase();
+      const nowIso = new Date().toISOString();
+      for (const rec of recommendations) {
+        const recKey = cleanKey(rec.title);
+        const validOtt = normalizeOttString(rec.ott);
+        if (!recKey || !validOtt) continue;
+        const match = state.watchlist.find((w: any) => cleanKey(w.title) === recKey);
+        if (match && (match.ott !== validOtt || (rec.ottTag && match.ottTag !== rec.ottTag))) {
+          match.ott = validOtt;
+          if (rec.ottTag) match.ottTag = rec.ottTag;
+          match.updatedAt = nowIso;
+          vaultSaved = true;
+        }
+      }
     }
 
     const userText =

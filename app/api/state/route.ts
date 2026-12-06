@@ -98,6 +98,183 @@ function formatSeasonRange(nums: number[]): string {
   return ranges.join(', ');
 }
 
+function getFranchiseBaseTitle(rawTitle: string): string {
+  let s = String(rawTitle || '').trim();
+  s = s.replace(/\s*\(\d{4}(?:[–-]\d{4})?\)\s*$/, '').trim();
+  s = s.replace(/\s*[:–—-]\s+.*$/, '').trim();
+  s = s.replace(/\s+(?:part|chapter|vol\.?|volume|episode)\s*(?:\d+|[ivx]+)$/i, '').trim();
+  s = s.replace(/\s+(?:\d+|[ivx]{1,4})$/i, '').trim();
+  return s;
+}
+
+function hasSequelOrPartIndicator(rawTitle: string, parts?: any[]): boolean {
+  if (Array.isArray(parts) && parts.length >= 2) return true;
+  const s = String(rawTitle || '')
+    .replace(/\s*\(\d{4}(?:[–-]\d{4})?\)\s*$/, '')
+    .trim();
+  return (
+    /\s*[:–—-]\s+\S/.test(s) ||
+    /\s+(?:part|chapter|vol\.?|volume|episode)\s*(?:\d+|[ivx]+)$/i.test(s) ||
+    /\s+(?:[2-9]|1\d|ii|iii|iv|v)$/i.test(s)
+  );
+}
+
+function normalizePartTitleKey(rawTitle: string): string {
+  return String(rawTitle || '')
+    .replace(/\s*\(\d{4}(?:[–-]\d{4})?\)\s*$/, '')
+    .replace(/[^a-z0-9]+/gi, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function findMatchingFranchiseMovie(watchlist: any[], incoming: any): any | null {
+  if (String(incoming?.type || 'movie').toLowerCase() === 'series') return null;
+  const incTitle = String(incoming?.title || '').trim();
+  const incBase = getFranchiseBaseTitle(incTitle);
+  const incBaseLow = incBase.toLowerCase();
+  const incKey = normalizePartTitleKey(incTitle);
+  if (!incBaseLow || incBaseLow.length < 4) return null;
+
+  for (const w of watchlist) {
+    if (String(w?.type || 'movie').toLowerCase() === 'series') continue;
+    const wTitle = String(w?.title || '').trim();
+    const wBase = getFranchiseBaseTitle(wTitle);
+    const wBaseLow = wBase.toLowerCase();
+    const wKey = normalizePartTitleKey(wTitle);
+
+    // Exact title match is handled separately; also check if incoming matches one of w's parts
+    if (Array.isArray(w.parts) && w.parts.some((pt: any) => normalizePartTitleKey(pt?.title) === incKey)) {
+      return w;
+    }
+    if (wBaseLow === incBaseLow && wKey !== incKey) {
+      if (hasSequelOrPartIndicator(incTitle, incoming?.parts) || hasSequelOrPartIndicator(wTitle, w.parts)) {
+        return w;
+      }
+    }
+  }
+  return null;
+}
+
+function mergeFranchiseMovieIntoExisting(existing: any, incoming: any, nowIso: string): any {
+  const baseTitle = getFranchiseBaseTitle(existing.title || incoming.title) || existing.title || incoming.title;
+  const toPart = (item: any, idx: number) => ({
+    label: `Part ${idx + 1}`,
+    title: String(item.title || '').trim(),
+    year: String(item.year || '').trim(),
+    runtime: String(item.runtime || '').trim(),
+    ott: String(item.ott || '').trim(),
+    note: String(item.hook || item.summary || '').trim(),
+    status: String(item.status || 'To Watch'),
+    ...(item.rating !== undefined && item.rating !== null && Number(item.rating) > 0
+      ? { rating: Number(item.rating) }
+      : {})
+  });
+
+  const existingParts: any[] =
+    Array.isArray(existing.parts) && existing.parts.length >= 2
+      ? existing.parts.map((pt: any) => ({ ...pt }))
+      : [toPart(existing, 0)];
+
+  const incomingParts: any[] =
+    Array.isArray(incoming.parts) && incoming.parts.length >= 2
+      ? incoming.parts.map((pt: any) => ({ ...pt }))
+      : [toPart(incoming, existingParts.length)];
+
+  const mergedParts = [...existingParts];
+  for (const incPt of incomingParts) {
+    const key = normalizePartTitleKey(incPt.title);
+    const matchIdx = mergedParts.findIndex((p) => normalizePartTitleKey(p.title) === key);
+    if (matchIdx >= 0) {
+      mergedParts[matchIdx] = {
+        ...mergedParts[matchIdx],
+        ...incPt,
+        year: incPt.year || mergedParts[matchIdx].year || '',
+        runtime: incPt.runtime || mergedParts[matchIdx].runtime || '',
+        ott:
+          incPt.ott && !/^check ott$/i.test(incPt.ott)
+            ? incPt.ott
+            : mergedParts[matchIdx].ott || incPt.ott || '',
+        note: incPt.note || mergedParts[matchIdx].note || '',
+        status: incPt.status || mergedParts[matchIdx].status || 'To Watch',
+        ...(incPt.rating !== undefined
+          ? { rating: incPt.rating }
+          : mergedParts[matchIdx].rating !== undefined
+          ? { rating: mergedParts[matchIdx].rating }
+          : {})
+      };
+    } else {
+      mergedParts.push(incPt);
+    }
+  }
+
+  // Sort chronologically by 4-digit year when available, then relabel Part 1, Part 2...
+  mergedParts.sort((a, b) => {
+    const ya = Number(String(a.year || '').match(/\d{4}/)?.[0] || 9999);
+    const yb = Number(String(b.year || '').match(/\d{4}/)?.[0] || 9999);
+    return ya - yb;
+  });
+  mergedParts.forEach((p, idx) => {
+    p.label = `Part ${idx + 1}`;
+  });
+
+  const years = mergedParts
+    .map((p) => String(p.year || '').match(/\d{4}/)?.[0])
+    .filter(Boolean)
+    .sort() as string[];
+  const yearRange =
+    years.length >= 2 && years[0] !== years[years.length - 1]
+      ? `${years[0]}–${years[years.length - 1]}`
+      : years[0] || existing.year || incoming.year || '';
+
+  const ottList: string[] = [];
+  for (const p of mergedParts) {
+    const segs = String(p.ott || '')
+      .split(/\s*\/\s*/)
+      .map((s) => s.trim())
+      .filter((s) => s && !/^check ott$/i.test(s));
+    for (const s of segs) {
+      if (!ottList.includes(s)) ottList.push(s);
+    }
+  }
+  const combinedOtt = ottList.length ? ottList.join(' / ') : existing.ott || incoming.ott || 'Check OTT';
+
+  const watchedCount = mergedParts.filter((p) => p.status === 'Watched').length;
+  const nextStatus =
+    watchedCount === mergedParts.length
+      ? 'Watched'
+      : watchedCount > 0
+      ? 'Half-Watched'
+      : 'To Watch';
+  const unwatchedLabels = mergedParts.filter((p) => p.status !== 'Watched').map((p) => p.label);
+  const progressNote =
+    nextStatus === 'Half-Watched' && unwatchedLabels.length ? `Up Next: ${unwatchedLabels.join(', ')}` : '';
+
+  const ratings = mergedParts
+    .map((p) => Number(p.rating))
+    .filter((r) => Number.isFinite(r) && r > 0);
+  const avgRating = ratings.length
+    ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 2) / 2
+    : existing.rating || incoming.rating;
+
+  existing.title = baseTitle;
+  existing.year = yearRange;
+  existing.runtime = `${mergedParts.length} Movies`;
+  existing.ott = combinedOtt;
+  existing.status = nextStatus;
+  existing.progressNote = progressNote;
+  existing.parts = mergedParts;
+  if (avgRating) existing.rating = avgRating;
+  if (!existing.poster && incoming.poster) existing.poster = incoming.poster;
+  if (!existing.backdrop && incoming.backdrop) existing.backdrop = incoming.backdrop;
+  if (!existing.trailerKey && incoming.trailerKey) existing.trailerKey = incoming.trailerKey;
+  if (!existing.url && incoming.url) existing.url = incoming.url;
+  if (nextStatus === 'Watched' && !existing.watchedAt) {
+    existing.watchedAt = incoming.watchedAt || nowIso.slice(0, 10);
+  }
+  existing.updatedAt = nowIso;
+  return existing;
+}
+
 function getClientIp(req: NextRequest): string {
   const fwd = req.headers.get('x-forwarded-for');
   if (fwd) return fwd.split(',')[0].trim().slice(0, 64);
@@ -248,6 +425,16 @@ export async function POST(req: NextRequest) {
                 status: isPartialAdd ? (selectedSet.has(s) ? 'To Watch' : 'Watched') : 'To Watch'
               };
             })
+          : Array.isArray(rec.parts) && rec.parts.length >= 2
+          ? rec.parts.map((pt: any, idx: number) => ({
+              label: String(pt?.label || `Part ${idx + 1}`),
+              title: String(pt?.title || `${rec.title} ${idx + 1}`),
+              year: String(pt?.year || ''),
+              runtime: String(pt?.runtime || ''),
+              ott: String(pt?.ott || ''),
+              note: String(pt?.note || ''),
+              status: String(pt?.status || 'To Watch')
+            }))
           : [];
 
       const existingWl = state.watchlist.find(
@@ -255,7 +442,19 @@ export async function POST(req: NextRequest) {
           String(x.id) === String(rec.id) ||
           String(x.title || '').toLowerCase() === String(rec.title || '').toLowerCase()
       );
-      if (!existingWl) {
+      const franchiseMatch = !existingWl ? findMatchingFranchiseMovie(state.watchlist, rec) : null;
+      const nowIso = new Date().toISOString();
+      if (franchiseMatch) {
+        mergeFranchiseMovieIntoExisting(
+          franchiseMatch,
+          {
+            ...rec,
+            status: 'To Watch',
+            parts: addParts
+          },
+          nowIso
+        );
+      } else if (!existingWl) {
         state.watchlist.push({
           id: rec.id,
           type: rec.type || 'movie',
@@ -280,14 +479,17 @@ export async function POST(req: NextRequest) {
           releaseDate: rec.releaseDate || '',
           theatricalDate: rec.theatricalDate || '',
           expectedLabel: rec.expectedLabel || '',
-          addedAt: new Date().toISOString()
+          addedAt: nowIso
         });
       } else if (isPartialAdd) {
         existingWl.section = body.section === 'future' ? 'future' : 'active';
         existingWl.status = existingWl.status === 'Watched' ? 'Half-Watched' : existingWl.status || 'To Watch';
         existingWl.progressNote = addProgressNote;
         existingWl.parts = addParts;
-        existingWl.updatedAt = new Date().toISOString();
+        existingWl.updatedAt = nowIso;
+      } else if (addParts.length >= 2 && (!Array.isArray(existingWl.parts) || existingWl.parts.length < 2)) {
+        existingWl.parts = addParts;
+        existingWl.updatedAt = nowIso;
       }
       await saveState(redis, state);
       return NextResponse.json({
@@ -322,7 +524,19 @@ export async function POST(req: NextRequest) {
         const existingIdx = state.watchlist.findIndex(
           (w: any) => String(w.title || '').toLowerCase().trim() === String(target.title || '').toLowerCase().trim()
         );
-        if (existingIdx >= 0) {
+        const franchiseMatch = existingIdx < 0 ? findMatchingFranchiseMovie(state.watchlist, target) : null;
+        if (franchiseMatch) {
+          mergeFranchiseMovieIntoExisting(
+            franchiseMatch,
+            {
+              ...target,
+              status: 'Watched',
+              rating,
+              watchedAt
+            },
+            new Date().toISOString()
+          );
+        } else if (existingIdx >= 0) {
           state.watchlist[existingIdx] = {
             ...state.watchlist[existingIdx],
             section: 'active',
@@ -459,6 +673,17 @@ export async function POST(req: NextRequest) {
                 status: isPartial ? (watchedSet.has(s) ? 'Watched' : 'To Watch') : 'Watched'
               };
             })
+          : Array.isArray(rec.parts) && rec.parts.length >= 2
+          ? rec.parts.map((pt: any, idx: number) => ({
+              label: String(pt?.label || `Part ${idx + 1}`),
+              title: String(pt?.title || `${cleanTitle} ${idx + 1}`),
+              year: String(pt?.year || ''),
+              runtime: String(pt?.runtime || ''),
+              ott: String(pt?.ott || ''),
+              note: String(pt?.note || ''),
+              status: 'Watched',
+              rating
+            }))
           : [];
 
       // Feed rating into Taste DNA Watched Vault signals regardless of partial vs full
@@ -475,7 +700,21 @@ export async function POST(req: NextRequest) {
       const existing = state.watchlist.find(
         (x: any) => String(x.title || '').trim().toLowerCase() === cleanTitle.toLowerCase()
       );
-      if (existing) {
+      const franchiseMatch = !existing ? findMatchingFranchiseMovie(state.watchlist, { ...rec, title: cleanTitle }) : null;
+      if (franchiseMatch) {
+        mergeFranchiseMovieIntoExisting(
+          franchiseMatch,
+          {
+            ...rec,
+            title: cleanTitle,
+            status: nextStatus,
+            rating,
+            watchedAt: isPartial ? '' : watchedAt,
+            parts: nextParts
+          },
+          now
+        );
+      } else if (existing) {
         existing.section = 'active';
         existing.status = nextStatus;
         existing.rating = rating;
