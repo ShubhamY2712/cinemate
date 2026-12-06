@@ -510,7 +510,7 @@ export function DetailDrawer({
           exit={{ opacity: 0, pointerEvents: 'none' }}
           transition={{ duration: 0.15 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/84 backdrop-blur-[3px] sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/82 backdrop-blur-md will-change-[opacity] sm:items-center sm:p-4"
         >
           <motion.div
             initial={{ y: 24, opacity: 0, scale: 0.985 }}
