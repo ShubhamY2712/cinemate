@@ -4,7 +4,8 @@ import {
   loadState,
   saveState,
   syncWatchlistAndHealPosters,
-  fetchTmdbIndiaInfo
+  fetchTmdbIndiaInfo,
+  fetchTmdbPartDetails
 } from '@/lib/curator.js';
 import { runDiscoveryTask } from '@/lib/discoverTask';
 import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, normalizeGenresForDisplay, normalizeMoodsForDisplay } from '@/lib/formatChat';
@@ -23,6 +24,16 @@ export async function GET(req: NextRequest) {
         searchParams.get('year') || '',
         searchParams.get('type') || 'auto'
       );
+      return NextResponse.json({ ok: true, details: info }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (action === 'partDetails') {
+      const info = await fetchTmdbPartDetails({
+        parentTitle: searchParams.get('parentTitle') || '',
+        partTitle: searchParams.get('partTitle') || '',
+        partYear: searchParams.get('partYear') || '',
+        type: searchParams.get('type') || 'movie',
+        seasonNumber: Number(searchParams.get('seasonNumber') || 0)
+      });
       return NextResponse.json({ ok: true, details: info }, { headers: { 'Cache-Control': 'no-store' } });
     }
 

@@ -940,6 +940,75 @@ export default function CineMateApp() {
     });
   };
 
+  const handleRateSinglePart = (
+    target: WatchlistItem,
+    partIndex: number,
+    partRating: number,
+    resolvedParts: Array<{ label: string; title: string; year?: string; status: string; rating?: number }>
+  ) => {
+    requireUnlock(async (pin) => {
+      const updatedParts = resolvedParts.map((p, idx) =>
+        idx === partIndex ? { ...p, status: 'Watched', rating: partRating } : p
+      );
+      const watchedParts = updatedParts.filter((p) => p.status === 'Watched');
+      const unwatchedParts = updatedParts.filter((p) => p.status !== 'Watched');
+      const ratedValues = watchedParts.map((p) => Number(p.rating || 0)).filter((r) => r > 0);
+      const avgRating = ratedValues.length
+        ? Math.round((ratedValues.reduce((a, b) => a + b, 0) / ratedValues.length) * 10) / 10
+        : partRating;
+      const nextStatus: 'Watched' | 'Half-Watched' = unwatchedParts.length === 0 ? 'Watched' : 'Half-Watched';
+      const watchedAt = new Date().toISOString().slice(0, 10);
+
+      let nextProgress = '';
+      if (nextStatus === 'Half-Watched') {
+        if (target.type === 'series') {
+          const wLabels = watchedParts.map((p) => p.label);
+          const uLabels = unwatchedParts.map((p) => p.label);
+          const wRange = wLabels.length > 1 ? `${wLabels[0]}–${wLabels[wLabels.length - 1]}` : wLabels[0] || '';
+          const uRange = uLabels.length > 1 ? `${uLabels[0]}–${uLabels[uLabels.length - 1]}` : uLabels[0] || '';
+          nextProgress = `Watched ${wRange} • Up Next: ${uRange}`;
+        } else {
+          const nextTitle = unwatchedParts[0]?.title || unwatchedParts[0]?.label || 'Next Part';
+          nextProgress = `Watched ${watchedParts.length}/${updatedParts.length} • Up Next: ${nextTitle}`;
+        }
+      }
+
+      const updatedItem: WatchlistItem = {
+        ...target,
+        status: nextStatus,
+        rating: avgRating,
+        watchedAt: target.watchedAt || watchedAt,
+        parts: updatedParts,
+        progressNote: nextProgress
+      };
+
+      const next = watchlist.map((x) => (x.id === target.id ? updatedItem : x));
+      setWatchlist(next);
+      setDetailItem((curr) => (curr && curr.id === target.id ? updatedItem : curr));
+      persistCache(next, recommended);
+
+      await apiPost(
+        {
+          action: 'updateStatus',
+          id: target.id,
+          status: nextStatus,
+          rating: avgRating,
+          watchedAt: updatedItem.watchedAt,
+          parts: updatedParts,
+          progressNote: nextProgress
+        },
+        pin
+      );
+
+      const partLabel = updatedParts[partIndex]?.label || 'Part';
+      if (nextStatus === 'Watched') {
+        showToast(`Marked ${target.title} (${partLabel} ★ ${partRating}) — All Watched (Avg ★ ${avgRating.toFixed(1)})!`);
+      } else {
+        showToast(`Saved ${target.title} ${partLabel} (★ ${partRating}) • Avg ★ ${avgRating.toFixed(1)}`);
+      }
+    });
+  };
+
   const handleSaveHalf = (note: string, status: 'Half-Watched' | 'Dropped' = 'Half-Watched') => {
     if (!halfModalItem) return;
     const target = halfModalItem;
@@ -3635,6 +3704,8 @@ export default function CineMateApp() {
         item={detailItem}
         profileMemory={profileMemory}
         isFavourite={detailItem ? isFavouriteTitle(detailItem.title) : false}
+        vaultMode={statusFilter === 'Watched'}
+        onRateSinglePart={handleRateSinglePart}
         onToggleFavourite={handleToggleFavouriteFromVault}
         onClose={() => setDetailItem(null)}
         onOpenTrailer={(t) => {

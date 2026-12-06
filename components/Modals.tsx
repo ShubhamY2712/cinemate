@@ -120,32 +120,75 @@ export function DetailDrawer({
   item,
   profileMemory,
   isFavourite,
+  vaultMode = false,
   onClose,
   onOpenTrailer,
   onMarkWatched,
   onMarkPaused,
-  onToggleFavourite
+  onToggleFavourite,
+  onRateSinglePart
 }: {
   item: WatchlistItem | null;
   profileMemory?: ProfileMemory;
   isFavourite?: boolean;
+  vaultMode?: boolean;
   onClose: () => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
   onMarkWatched?: (item: WatchlistItem) => void;
   onMarkPaused?: (item: WatchlistItem) => void;
   onToggleFavourite?: (item: WatchlistItem) => void;
+  onRateSinglePart?: (
+    item: WatchlistItem,
+    partIndex: number,
+    rating: number,
+    resolvedParts: Array<{ label: string; title: string; year?: string; status: string; rating?: number }>
+  ) => void;
 }) {
+  type ResolvedPart = {
+    origIdx: number;
+    label: string;
+    title: string;
+    year: string;
+    status: string;
+    rating?: number;
+    seasonNumber: number;
+    episodeCount?: number;
+    poster?: string;
+    overview?: string;
+    voteAverage?: string;
+  };
+
   const [live, setLive] = useState<any>(null);
   const [sharing, setSharing] = useState(false);
-  const [verdict, setVerdict] = useState<any>(null);
+  const [verdictMap, setVerdictMap] = useState<Record<string, any>>({});
   const [verdictBusy, setVerdictBusy] = useState(false);
   const [verdictErr, setVerdictErr] = useState('');
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [slideDir, setSlideDir] = useState(1);
+  const [partDetailsMap, setPartDetailsMap] = useState<Record<string, any>>({});
+  const [partLoadingKey, setPartLoadingKey] = useState('');
+  const [inlineRateOpen, setInlineRateOpen] = useState(false);
+  const [inlineStars, setInlineStars] = useState<number>(5);
+  const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
 
+  const isMultiMovieBundle = (it: WatchlistItem) =>
+    /trilogy|parts|\(\s*1\s*[&,\-–]\s*2|collection|2 films|3 movies|\bduology\b|\bfranchise\b|\bseries\b/i.test(
+      `${it.title || ''} ${it.runtime || ''}`
+    );
+
+  // Reset drawer state when a different item is opened
+  const itemId = item?.id || '';
   useEffect(() => {
     if (!item) return;
     setLive(null);
-    setVerdict(null);
+    setVerdictMap({});
     setVerdictErr('');
+    setSlideIdx(0);
+    setSlideDir(1);
+    setPartDetailsMap({});
+    setPartLoadingKey('');
+    setInlineRateOpen(false);
+    setInlineStars(5);
     fetch(
       `/api/state?action=details&title=${encodeURIComponent(item.title)}&year=${encodeURIComponent(item.year || '')}&type=${encodeURIComponent(item.type || 'auto')}`
     )
@@ -154,7 +197,230 @@ export function DetailDrawer({
         if (d?.ok && d?.details) setLive(d.details);
       })
       .catch(() => {});
-  }, [item]);
+  }, [itemId]);
+
+  const allParts: ResolvedPart[] = useMemo(() => {
+    if (!item) return [];
+    const isSeries = item.type === 'series';
+    const tmdbSeasons: any[] = Array.isArray(live?.seasonList) ? live.seasonList : [];
+    const tmdbMovies: any[] = Array.isArray(live?.collectionParts) ? live.collectionParts : [];
+
+    if (Array.isArray(item.parts) && item.parts.length >= 2) {
+      return item.parts.map((p, idx) => {
+        const sMatch = String(p.label || p.title || '').match(/\d+/);
+        const sNum = isSeries ? (sMatch ? Number(sMatch[0]) : idx + 1) : 0;
+        const tSeason = isSeries ? tmdbSeasons.find((s) => Number(s.seasonNumber) === sNum) : null;
+        const tMovie = !isSeries
+          ? tmdbMovies.find(
+              (m) =>
+                String(m.title || '').toLowerCase() === String(p.title || '').toLowerCase() ||
+                String(m.label || '').toLowerCase() === String(p.label || '').toLowerCase()
+            ) || tmdbMovies[idx]
+          : null;
+        return {
+          origIdx: idx,
+          label: p.label || (isSeries ? `S${sNum}` : `Part ${idx + 1}`),
+          title: p.title || tSeason?.title || tMovie?.title || (isSeries ? `Season ${sNum}` : `Part ${idx + 1}`),
+          year: p.year || tSeason?.year || tMovie?.year || '',
+          status: p.status || (item.status === 'Watched' ? 'Watched' : 'To Watch'),
+          rating: p.rating,
+          seasonNumber: sNum,
+          episodeCount: tSeason?.episodeCount,
+          poster: tSeason?.poster || '',
+          overview: tSeason?.overview || '',
+          voteAverage: tSeason?.voteAverage || ''
+        };
+      });
+    }
+
+    if (isSeries && tmdbSeasons.length >= 2) {
+      return tmdbSeasons.map((s, idx) => ({
+        origIdx: idx,
+        label: s.label || `S${s.seasonNumber || idx + 1}`,
+        title: s.title || `Season ${s.seasonNumber || idx + 1}`,
+        year: s.year || '',
+        status: item.status === 'Watched' ? 'Watched' : 'To Watch',
+        seasonNumber: Number(s.seasonNumber || idx + 1),
+        episodeCount: s.episodeCount,
+        poster: s.poster || '',
+        overview: s.overview || '',
+        voteAverage: s.voteAverage || ''
+      }));
+    }
+
+    if (!isSeries && isMultiMovieBundle(item) && tmdbMovies.length >= 2) {
+      return tmdbMovies.map((m, idx) => ({
+        origIdx: idx,
+        label: m.label || `Part ${idx + 1}`,
+        title: m.title || `Part ${idx + 1}`,
+        year: m.year || '',
+        status: item.status === 'Watched' ? 'Watched' : 'To Watch',
+        seasonNumber: 0
+      }));
+    }
+
+    return [];
+  }, [item, live]);
+
+  const visibleParts: ResolvedPart[] = useMemo(() => {
+    if (!allParts.length) return [];
+    if (vaultMode) {
+      const watchedOnly = allParts.filter((p) => p.status === 'Watched');
+      if (watchedOnly.length > 0) return watchedOnly;
+      if (item?.status === 'Watched') return allParts;
+      return [];
+    }
+    return allParts;
+  }, [allParts, vaultMode, item?.status]);
+
+  const isSwipeable = allParts.length >= 2 && visibleParts.length >= 1;
+  const totalSlides = isSwipeable ? visibleParts.length + 1 : 1;
+  const safeSlideIdx = Math.min(slideIdx, totalSlides - 1);
+  const isOverviewSlide = isSwipeable && safeSlideIdx === 0;
+  const activePart = isSwipeable && safeSlideIdx >= 1 ? visibleParts[safeSlideIdx - 1] : null;
+  const activePartKey = activePart ? `${itemId}:${activePart.origIdx}:${activePart.label}` : `${itemId}:main`;
+  const activePartDetails = activePart ? partDetailsMap[activePartKey] : null;
+
+  const goToSlide = (nextIdx: number) => {
+    const clamped = Math.max(0, Math.min(totalSlides - 1, nextIdx));
+    if (clamped === safeSlideIdx) return;
+    setSlideDir(clamped > safeSlideIdx ? 1 : -1);
+    setSlideIdx(clamped);
+    setInlineRateOpen(false);
+    setVerdictErr('');
+  };
+
+  // Lazy-fetch individual season/part TMDB details when viewing slide 1..N
+  useEffect(() => {
+    if (!item || !activePart) return;
+    if (partDetailsMap[activePartKey]) return;
+    let cancelled = false;
+    setPartLoadingKey(activePartKey);
+    const params = new URLSearchParams({
+      action: 'partDetails',
+      parentTitle: item.title,
+      partTitle: activePart.title,
+      partYear: activePart.year || '',
+      type: item.type === 'series' ? 'series' : 'movie',
+      seasonNumber: String(activePart.seasonNumber || 0)
+    });
+    fetch(`/api/state?${params.toString()}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.ok && d?.details) {
+          setPartDetailsMap((prev) => ({ ...prev, [activePartKey]: d.details }));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setPartLoadingKey((k) => (k === activePartKey ? '' : k));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [item, activePartKey, activePart]);
+
+  // Keyboard ArrowLeft / ArrowRight navigation
+  useEffect(() => {
+    if (!item || !isSwipeable) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') goToSlide(safeSlideIdx + 1);
+      else if (e.key === 'ArrowLeft') goToSlide(safeSlideIdx - 1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [item, isSwipeable, safeSlideIdx, totalSlides]);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (!isSwipeable || e.touches.length !== 1) return;
+    touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (!isSwipeable || !touchStartRef.current || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
+    const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (dx < 0) goToSlide(safeSlideIdx + 1);
+      else goToSlide(safeSlideIdx - 1);
+    }
+  };
+
+  const verdict = verdictMap[activePartKey] || null;
+
+  // Derived display fields for the current slide (Card 0 overview vs Individual Season/Part vs Standalone)
+  const slidePoster = activePart
+    ? activePartDetails?.poster || activePart.poster || item?.poster || live?.poster || FALLBACK_POSTER
+    : item?.poster || live?.poster || FALLBACK_POSTER;
+
+  const slideBackdrop = activePart
+    ? activePartDetails?.backdrop || live?.backdrop || item?.backdrop || ''
+    : live?.backdrop || item?.backdrop || '';
+
+  const slideTitle = (() => {
+    if (!item) return '';
+    if (!activePart) return item.title;
+    if (item.type === 'series') {
+      const seasonLabel = /^season\s+\d+/i.test(activePart.title)
+        ? activePart.title
+        : `Season ${activePart.seasonNumber || activePart.origIdx + 1}`;
+      return `${item.title} — ${seasonLabel}`;
+    }
+    return activePart.title || item.title;
+  })();
+
+  const slideYear = activePart
+    ? activePartDetails?.year || activePart.year || item?.year || ''
+    : item?.year || '';
+
+  const slideRuntime = (() => {
+    if (!item) return 'TBA';
+    if (isOverviewSlide) {
+      const countLabel =
+        item.type === 'series'
+          ? `${allParts.length} Season${allParts.length > 1 ? 's' : ''}`
+          : `${allParts.length} Movies`;
+      return countLabel;
+    }
+    if (activePart) {
+      if (activePartDetails?.runtime) return activePartDetails.runtime;
+      if (item.type === 'series' && activePart.episodeCount) {
+        return `${activePart.episodeCount} Episode${activePart.episodeCount > 1 ? 's' : ''}`;
+      }
+      return item.runtime || live?.runtime || 'TBA';
+    }
+    return item.runtime || live?.runtime || 'TBA';
+  })();
+
+  const slideTmdbRating = activePart
+    ? activePartDetails?.voteAverage || activePart.voteAverage || live?.voteAverage || ''
+    : live?.voteAverage || '';
+
+  const slideUserRating = activePart
+    ? Number(activePart.rating || 0)
+    : Number(item?.rating || 0);
+
+  const slideSynopsis = activePart
+    ? activePartDetails?.overview || activePart.overview || item?.hook || item?.summary || live?.overview || ''
+    : item?.hook || item?.summary || live?.overview || '';
+
+  const slideCast: string[] = activePart
+    ? (activePartDetails?.cast?.length ? activePartDetails.cast : live?.cast || [])
+    : live?.cast || [];
+
+  const slideTypePill = (() => {
+    if (!item) return 'Movie';
+    if (isOverviewSlide) return item.type === 'series' ? 'Web Series' : 'Movie Series';
+    if (activePart) return item.type === 'series' ? `Web Series • ${activePart.label}` : `Movie • ${activePart.label}`;
+    return item.type === 'series' ? 'Web Series' : 'Movie';
+  })();
+
+  const showWatchedAndPaused = (() => {
+    if (!item || vaultMode) return false;
+    if (activePart) return activePart.status !== 'Watched';
+    return item.status !== 'Watched';
+  })();
 
   return (
     <AnimatePresence>
@@ -173,315 +439,485 @@ export function DetailDrawer({
             exit={{ y: 28, opacity: 0, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 340, damping: 32 }}
             onClick={(e) => e.stopPropagation()}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
             className="relative max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-gold/30 bg-gradient-to-b from-[#0d1412] via-[#0c0d11] to-[#0a0b0f] shadow-[0_30px_80px_rgba(0,0,0,0.85)] ring-1 ring-inset ring-white/[0.05] sm:rounded-3xl"
           >
             {/* Top champagne-gold hairline */}
             <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-gold/65 to-transparent" />
 
-            {/* Uncropped 16:9 Widescreen Backdrop Header (exact overlay layout preserved) */}
-            <div className="relative aspect-[16/9] min-h-[230px] max-h-[330px] w-full overflow-hidden bg-obsidian">
-              {(() => {
-                const hasDetailBackdrop = Boolean(live?.backdrop || item.backdrop);
-                return (
-                  <img
-                    referrerPolicy="no-referrer"
-                    src={live?.backdrop || item.backdrop || item.poster || FALLBACK_POSTER}
-                    alt={item.title}
-                    className={
-                      hasDetailBackdrop
-                        ? 'h-full w-full object-cover object-[50%_20%] opacity-90 transition-opacity duration-300'
-                        : 'h-full w-full scale-110 object-cover object-center opacity-45 blur-xl saturate-125'
-                    }
-                  />
-                );
-              })()}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0c0d11] via-[#0c0d11]/45 to-transparent" />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#0c0d11]/65 via-transparent to-transparent" />
-
-              {item.status === 'Watched' && onToggleFavourite && (
-                <button
-                  type="button"
-                  onClick={() => onToggleFavourite(item)}
-                  aria-label={isFavourite ? `Remove ${item.title} from Favourites` : `Add ${item.title} to Favourites`}
-                  title={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
-                  className={`absolute left-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition active:scale-95 ${
-                    isFavourite
-                      ? 'border-gold/65 bg-gold/20 text-gold shadow-[0_0_20px_rgba(212,175,55,0.28)]'
-                      : 'border-white/20 bg-black/65 text-zinc-100 hover:border-gold/60 hover:text-gold'
-                  }`}
-                >
-                  <Heart className={`h-4 w-4 ${isFavourite ? 'fill-current' : ''}`} />
-                </button>
-              )}
-
-              <button
-                onClick={onClose}
-                aria-label="Close details"
-                className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/65 text-zinc-100 backdrop-blur-md transition hover:border-gold/60 hover:text-gold active:scale-95"
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={safeSlideIdx}
+                initial={{ opacity: 0, x: slideDir * 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -slideDir * 24 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               >
-                <X className="h-5 w-5" />
-              </button>
+                {/* Uncropped 16:9 Widescreen Backdrop Header (exact overlay layout preserved) */}
+                <div className="relative aspect-[16/9] min-h-[230px] max-h-[330px] w-full overflow-hidden bg-obsidian">
+                  {(() => {
+                    const hasDetailBackdrop = Boolean(slideBackdrop);
+                    return (
+                      <img
+                        referrerPolicy="no-referrer"
+                        src={slideBackdrop || slidePoster || FALLBACK_POSTER}
+                        alt={slideTitle}
+                        className={
+                          hasDetailBackdrop
+                            ? 'h-full w-full object-cover object-[50%_20%] opacity-90 transition-opacity duration-300'
+                            : 'h-full w-full scale-110 object-cover object-center opacity-45 blur-xl saturate-125'
+                        }
+                      />
+                    );
+                  })()}
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0c0d11] via-[#0c0d11]/45 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#0c0d11]/65 via-transparent to-transparent" />
 
-              <div className="absolute bottom-4 left-5 right-5 flex items-end gap-4">
-                <img
-                  referrerPolicy="no-referrer"
-                  src={item.poster || live?.poster || FALLBACK_POSTER}
-                  alt={item.title}
-                  className="h-28 w-20 shrink-0 rounded-xl border border-gold/40 bg-obsidian object-cover object-top shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-white/10"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center rounded-full border border-gold/40 bg-black/55 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-gold backdrop-blur-md">
-                      {item.type === 'series' ? 'Web Series' : 'Movie'}
-                    </span>
-                    {(item.ott || live?.ott) && (
-                      <span
-                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-md ${ottBadgeClass(
-                          item.ott || live?.ott || ''
-                        )}`}
-                      >
-                        {item.ott || live?.ott}
-                      </span>
-                    )}
-                    {live?.voteAverage && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/55 px-2 py-0.5 text-[11px] font-bold tabular-nums text-amber-300 backdrop-blur-md">
-                        ★ {live.voteAverage}
-                      </span>
-                    )}
-                    {Number(item.rating) > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-gold/55 bg-[#0d261e]/90 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-gold shadow-[0_0_16px_rgba(212,175,55,0.2)] backdrop-blur-md">
-                        ★ {Number(item.rating).toFixed(1)}
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="mt-1.5 font-display text-xl font-bold leading-tight tracking-tight text-white drop-shadow-md sm:text-2xl">
-                    {item.title}{' '}
-                    {item.year && <span className="text-base font-normal text-gold/90 sm:text-lg">({item.year})</span>}
-                  </h3>
-                  <p className="mt-1 text-xs font-medium text-zinc-300/95">
-                    {item.runtime || live?.runtime || 'TBA'} • {item.language || 'English'}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Editorial Content Body */}
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.28, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
-              className="space-y-5 p-5 sm:p-6"
-            >
-              {(item.hook || item.summary || live?.overview) && (
-                <p className="text-[14px] leading-relaxed text-zinc-200/95">
-                  {item.hook || item.summary || live?.overview || ''}
-                </p>
-              )}
-
-              {live?.cast && live.cast.length > 0 && (
-                <div className="border-t border-white/[0.07] pt-4">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/80">Top Cast</p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {live.cast.map((actor) => (
-                      <span
-                        key={actor}
-                        className="rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 text-xs font-medium text-zinc-200"
-                      >
-                        {actor}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {(() => {
-                const drawerGenres = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false).slice(0, 3);
-                const drawerMoods = normalizeMoodsForDisplay(item.mood, profileMemory?.extraMoods || [], false).slice(0, 2);
-                if (!drawerGenres.length && !drawerMoods.length) return null;
-                return (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {drawerGenres.map((g) => (
-                      <span
-                        key={g}
-                        className="rounded-full border border-gold/30 bg-gold/[0.08] px-3 py-1 text-[11px] font-medium text-[#ebd594]"
-                      >
-                        {g}
-                      </span>
-                    ))}
-                    {drawerMoods.map((mood) => (
-                      <span
-                        key={mood}
-                        className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-3 py-1 text-[11px] font-medium text-[#a7e3cb]"
-                      >
-                        {mood}
-                      </span>
-                    ))}
-                  </div>
-                );
-              })()}
-
-              {/* 2-Tier Editorial Action Footer */}
-              <div className="space-y-2.5 border-t border-white/[0.07] pt-4">
-                {/* Tier 1: Primary Playback Actions */}
-                <div className="flex flex-wrap gap-2.5">
-                  {(item.url || item.ott) && (
-                    <a
-                      href={getCanonicalOttUrl(item.url, item.ott || live?.ott, item.title)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => handleSmartWatchClick(e, item.url, item.ott || live?.ott, item.title)}
-                      className="btn-gold-luxury inline-flex min-h-[42px] flex-1 items-center justify-center rounded-xl px-5 py-2 text-xs font-bold tracking-wide shadow-[0_8px_24px_rgba(212,175,55,0.22)] transition active:scale-[0.98]"
-                    >
-                      Watch Now
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenTrailer({
-                        title: item.title,
-                        year: item.year,
-                        type: item.type,
-                        key: live?.trailerKey || item.trailerKey
-                      })
-                    }
-                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-gold/35 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-[0.98]"
-                  >
-                    <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
-                  </button>
-                </div>
-
-                {/* Tier 2: Status & Curator Utility Actions (Flush Edge-to-Edge with Tier 1) */}
-                <div
-                  className={`grid gap-2 ${
-                    item.status !== 'Watched' && onMarkWatched && onMarkPaused
-                      ? 'grid-cols-2 sm:grid-cols-4'
-                      : 'grid-cols-2'
-                  }`}
-                >
-                  {item.status !== 'Watched' && onMarkWatched && (
+                  {(item.status === 'Watched' || vaultMode) && onToggleFavourite && (
                     <button
                       type="button"
-                      onClick={() => onMarkWatched(item)}
-                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:bg-gold/12 hover:text-gold active:scale-[0.98]"
+                      onClick={() => onToggleFavourite(item)}
+                      aria-label={isFavourite ? `Remove ${item.title} from Favourites` : `Add ${item.title} to Favourites`}
+                      title={isFavourite ? 'Remove from Favourites' : 'Add to Favourites'}
+                      className={`absolute left-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md transition active:scale-95 ${
+                        isFavourite
+                          ? 'border-gold/65 bg-gold/20 text-gold shadow-[0_0_20px_rgba(212,175,55,0.28)]'
+                          : 'border-white/20 bg-black/65 text-zinc-100 hover:border-gold/60 hover:text-gold'
+                      }`}
                     >
-                      <Eye className="h-3.5 w-3.5 shrink-0" /> Watched
+                      <Heart className={`h-4 w-4 ${isFavourite ? 'fill-current' : ''}`} />
                     </button>
                   )}
-                  {item.status !== 'Watched' && onMarkPaused && (
-                    <button
-                      type="button"
-                      onClick={() => onMarkPaused(item)}
-                      className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:bg-gold/12 hover:text-gold active:scale-[0.98]"
-                    >
-                      <Pause className="h-3.5 w-3.5 shrink-0" /> Paused
-                    </button>
+
+                  {/* Subtle top-center slide indicator pill when swipeable */}
+                  {isSwipeable && (
+                    <div className="absolute left-1/2 top-4 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/15 bg-black/60 px-2.5 py-1 backdrop-blur-md">
+                      <button
+                        type="button"
+                        onClick={() => goToSlide(safeSlideIdx - 1)}
+                        disabled={safeSlideIdx === 0}
+                        aria-label="Previous card"
+                        className="text-zinc-300 transition hover:text-gold disabled:opacity-30"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <div className="flex items-center gap-1">
+                        {Array.from({ length: totalSlides }).map((_, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => goToSlide(idx)}
+                            aria-label={idx === 0 ? 'Overview' : visibleParts[idx - 1]?.label || `Slide ${idx}`}
+                            className={`h-1.5 rounded-full transition-all ${
+                              idx === safeSlideIdx ? 'w-4 bg-gold' : 'w-1.5 bg-white/30 hover:bg-white/60'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => goToSlide(safeSlideIdx + 1)}
+                        disabled={safeSlideIdx === totalSlides - 1}
+                        aria-label="Next card"
+                        className="text-zinc-300 transition hover:text-gold disabled:opacity-30"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   )}
+
                   <button
-                    type="button"
-                    disabled={verdictBusy}
-                    onClick={async () => {
-                      setVerdictBusy(true);
-                      setVerdictErr('');
-                      try {
-                        const res = await fetch('/api/insights', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            action: 'deepVerdict',
-                            title: item.title,
-                            year: item.year,
-                            type: item.type,
-                            ott: item.ott,
-                            genres: item.genres,
-                            hook: item.hook || item.summary || live?.overview || ''
-                          })
-                        });
-                        const d = await res.json();
-                        if (d?.ok && d.verdict) setVerdict(d.verdict);
-                        else setVerdictErr(d?.error || 'Could not load verdict.');
-                      } catch {
-                        setVerdictErr('Network error loading Deep Verdict.');
-                      } finally {
-                        setVerdictBusy(false);
-                      }
-                    }}
-                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-gold/40 bg-gradient-to-r from-[#0e231c] via-[#121c18] to-gold/15 px-3 py-2 text-xs font-bold text-gold transition hover:border-gold/70 hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                    onClick={onClose}
+                    aria-label="Close details"
+                    className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/65 text-zinc-100 backdrop-blur-md transition hover:border-gold/60 hover:text-gold active:scale-95"
                   >
-                    <Sparkles className="h-3.5 w-3.5 shrink-0" /> {verdictBusy ? 'Analyzing...' : verdict ? 'Refresh' : 'Deep Verdict'}
+                    <X className="h-5 w-5" />
                   </button>
-                  <button
-                    type="button"
-                    disabled={sharing}
-                    onClick={async () => {
-                      setSharing(true);
-                      try {
-                        await generateAndShareCard({ ...item, poster: live?.poster || item.poster });
-                      } finally {
-                        setSharing(false);
-                      }
-                    }}
-                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:text-gold active:scale-[0.98] disabled:opacity-50"
-                  >
-                    <Share2 className="h-3.5 w-3.5 shrink-0" /> {sharing ? 'Creating...' : 'Share Card'}
-                  </button>
-                </div>
-              </div>
 
-              {verdictErr && <p className="text-xs text-rose-400">{verdictErr}</p>}
-
-              <AnimatePresence>
-                {verdict && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 12, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 8 }}
-                    transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-                    className="relative overflow-hidden rounded-2xl border border-gold/30 bg-gradient-to-br from-[#0e1b16] via-[#0e1017] to-[#13110d] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.5)] ring-1 ring-inset ring-white/[0.04]"
-                  >
-                    <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/85">
-                          Personal Match Verdict
-                        </p>
-                        <p className="mt-0.5 font-display text-base font-bold text-white">
-                          {verdict.matchLabel || 'Curated Match'}
-                        </p>
+                  <div className="absolute bottom-4 left-5 right-5 flex items-end gap-4">
+                    <img
+                      referrerPolicy="no-referrer"
+                      src={slidePoster}
+                      alt={slideTitle}
+                      className="h-28 w-20 shrink-0 rounded-xl border border-gold/40 bg-obsidian object-cover object-top shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-white/10"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center rounded-full border border-gold/40 bg-black/55 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-gold backdrop-blur-md">
+                          {slideTypePill}
+                        </span>
+                        {(item.ott || live?.ott) && (
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-md ${ottBadgeClass(
+                              item.ott || live?.ott || ''
+                            )}`}
+                          >
+                            {item.ott || live?.ott}
+                          </span>
+                        )}
+                        {isOverviewSlide && (
+                          <span className="inline-flex items-center rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-[11px] font-medium text-zinc-200 backdrop-blur-md">
+                            {item.language || 'English'}
+                          </span>
+                        )}
+                        {slideTmdbRating && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/55 px-2 py-0.5 text-[11px] font-bold tabular-nums text-amber-300 backdrop-blur-md">
+                            ★ {slideTmdbRating}
+                          </span>
+                        )}
+                        {slideUserRating > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-gold/55 bg-[#0d261e]/90 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-gold shadow-[0_0_16px_rgba(212,175,55,0.2)] backdrop-blur-md">
+                            ★ {slideUserRating.toFixed(1)}
+                          </span>
+                        )}
                       </div>
-                      <div className="flex items-baseline gap-1 rounded-2xl border border-gold/45 bg-gold/15 px-3.5 py-1.5 shadow-[0_4px_16px_rgba(212,175,55,0.14)]">
-                        <span className="font-display text-2xl font-bold tabular-nums text-gold">{verdict.matchScore}%</span>
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-gold/85">Match</span>
-                      </div>
-                    </div>
-
-                    <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                      <div className="rounded-xl border border-white/[0.07] bg-black/35 px-3 py-2.5">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Hook Speed</p>
-                        <p className="mt-1 text-xs font-semibold text-white">{verdict.hookSpeed}</p>
-                      </div>
-                      <div className="rounded-xl border border-white/[0.07] bg-black/35 px-3 py-2.5">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Ending Payoff</p>
-                        <p className="mt-1 text-xs font-semibold text-emerald-300">{verdict.endingPayoff}</p>
-                      </div>
-                      <div className="rounded-xl border border-white/[0.07] bg-black/35 px-3 py-2.5">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Best Watch Mode</p>
-                        <p className="mt-1 text-xs font-semibold text-[#ebd594]">{verdict.bestWatchMode}</p>
-                      </div>
-                    </div>
-
-                    <p className="mt-3.5 border-l-2 border-gold/55 pl-3 text-xs leading-relaxed text-zinc-200">
-                      {verdict.whyItFits}
-                    </p>
-                    {verdict.watchOut && (
-                      <p className="mt-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-zinc-300">
-                        <span className="font-semibold text-gold">Heads-up:</span> {verdict.watchOut}
+                      <h3 className="mt-1.5 font-display text-xl font-bold leading-tight tracking-tight text-white drop-shadow-md sm:text-2xl">
+                        {slideTitle}{' '}
+                        {slideYear && <span className="text-base font-normal text-gold/90 sm:text-lg">({slideYear})</span>}
+                      </h3>
+                      <p className="mt-1 text-xs font-medium text-zinc-300/95">
+                        {slideRuntime} • {item.language || 'English'}
                       </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Editorial Content Body */}
+                <div className="space-y-5 p-5 sm:p-6">
+                  {partLoadingKey === activePartKey && !activePartDetails && (
+                    <p className="text-[11px] font-medium text-gold/75">Loading {activePart?.label} details from TMDB...</p>
+                  )}
+
+                  {slideSynopsis && (
+                    <p className="text-[14px] leading-relaxed text-zinc-200/95">{slideSynopsis}</p>
+                  )}
+
+                  {slideCast.length > 0 && (
+                    <div className="border-t border-white/[0.07] pt-4">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/80">Top Cast</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {slideCast.map((actor) => (
+                          <span
+                            key={actor}
+                            className="rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 text-xs font-medium text-zinc-200"
+                          >
+                            {actor}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(() => {
+                    const drawerGenres = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false).slice(0, 3);
+                    const drawerMoods = normalizeMoodsForDisplay(item.mood, profileMemory?.extraMoods || [], false).slice(0, 2);
+                    if (!drawerGenres.length && !drawerMoods.length) return null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {drawerGenres.map((g) => (
+                          <span
+                            key={g}
+                            className="rounded-full border border-gold/30 bg-gold/[0.08] px-3 py-1 text-[11px] font-medium text-[#ebd594]"
+                          >
+                            {g}
+                          </span>
+                        ))}
+                        {drawerMoods.map((mood) => (
+                          <span
+                            key={mood}
+                            className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-3 py-1 text-[11px] font-medium text-[#a7e3cb]"
+                          >
+                            {mood}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
+
+                  {/* CARD 0 (Master Overview Hub): Season / Movie Pills — NO action buttons */}
+                  {isOverviewSlide ? (
+                    <div className="border-t border-white/[0.07] pt-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/85">
+                          {item.type === 'series'
+                            ? vaultMode
+                              ? `Watched Seasons (${visibleParts.length})`
+                              : `Seasons (${visibleParts.length})`
+                            : vaultMode
+                              ? `Watched Movies (${visibleParts.length})`
+                              : `Movies in Series (${visibleParts.length})`}
+                        </p>
+                        <span className="text-[11px] text-zinc-400">Tap or swipe →</span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {visibleParts.map((pt, idx) => {
+                          const pillLabel =
+                            item.type === 'series'
+                              ? /^season\s+\d+/i.test(pt.title)
+                                ? pt.title
+                                : `Season ${pt.seasonNumber || idx + 1}`
+                              : pt.title || pt.label;
+                          const isPartWatched = pt.status === 'Watched';
+                          return (
+                            <button
+                              key={`${pt.label}-${idx}`}
+                              type="button"
+                              onClick={() => goToSlide(idx + 1)}
+                              className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                                isPartWatched && !vaultMode
+                                  ? 'border-emerald-400/35 bg-[#0d261e]/75 text-emerald-200 hover:border-gold/60 hover:text-gold'
+                                  : 'border-gold/30 bg-white/[0.04] text-zinc-100 hover:border-gold/65 hover:bg-gold/10 hover:text-gold'
+                              }`}
+                            >
+                              <span>{pillLabel}</span>
+                              {pt.year && <span className="text-[11px] font-normal text-gold/80">• {pt.year}</span>}
+                              <ChevronRight className="h-3.5 w-3.5 opacity-65" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    /* INDIVIDUAL SEASON / PART SLIDE OR STANDALONE CARD: Full 2-Tier Editorial Action Footer */
+                    <div className="space-y-2.5 border-t border-white/[0.07] pt-4">
+                      {/* Tier 1: Primary Playback Actions */}
+                      <div className="flex flex-wrap gap-2.5">
+                        {(item.url || item.ott) && (
+                          <a
+                            href={getCanonicalOttUrl(item.url, item.ott || live?.ott, activePart ? slideTitle : item.title)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) =>
+                              handleSmartWatchClick(e, item.url, item.ott || live?.ott, activePart ? slideTitle : item.title)
+                            }
+                            className="btn-gold-luxury inline-flex min-h-[42px] flex-1 items-center justify-center rounded-xl px-5 py-2 text-xs font-bold tracking-wide shadow-[0_8px_24px_rgba(212,175,55,0.22)] transition active:scale-[0.98]"
+                          >
+                            Watch Now
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenTrailer({
+                              title: activePart ? slideTitle : item.title,
+                              year: slideYear,
+                              type: item.type,
+                              key: activePart ? activePartDetails?.trailerKey || '' : live?.trailerKey || item.trailerKey
+                            })
+                          }
+                          className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-gold/35 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-[0.98]"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
+                        </button>
+                      </div>
+
+                      {/* Tier 2: Status & Curator Utility Actions (Flush Edge-to-Edge with Tier 1) */}
+                      <div
+                        className={`grid gap-2 ${
+                          showWatchedAndPaused && (activePart ? onRateSinglePart : onMarkWatched) && onMarkPaused
+                            ? 'grid-cols-2 sm:grid-cols-4'
+                            : 'grid-cols-2'
+                        }`}
+                      >
+                        {showWatchedAndPaused && (activePart ? onRateSinglePart : onMarkWatched) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activePart && onRateSinglePart) {
+                                setInlineStars(activePart.rating || 5);
+                                setInlineRateOpen((v) => !v);
+                              } else if (onMarkWatched) {
+                                onMarkWatched(item);
+                              }
+                            }}
+                            className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                              inlineRateOpen
+                                ? 'border-gold/65 bg-gold/15 text-gold'
+                                : 'border-white/[0.11] bg-white/[0.04] text-zinc-200 hover:border-gold/55 hover:bg-gold/12 hover:text-gold'
+                            }`}
+                          >
+                            <Eye className="h-3.5 w-3.5 shrink-0" /> Watched
+                          </button>
+                        )}
+                        {showWatchedAndPaused && onMarkPaused && (
+                          <button
+                            type="button"
+                            onClick={() => onMarkPaused(item)}
+                            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:bg-gold/12 hover:text-gold active:scale-[0.98]"
+                          >
+                            <Pause className="h-3.5 w-3.5 shrink-0" /> Paused
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={verdictBusy}
+                          onClick={async () => {
+                            setVerdictBusy(true);
+                            setVerdictErr('');
+                            try {
+                              const res = await fetch('/api/insights', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  action: 'deepVerdict',
+                                  title: slideTitle,
+                                  year: slideYear,
+                                  type: item.type,
+                                  ott: item.ott,
+                                  genres: item.genres,
+                                  hook: slideSynopsis
+                                })
+                              });
+                              const d = await res.json();
+                              if (d?.ok && d.verdict) {
+                                setVerdictMap((prev) => ({ ...prev, [activePartKey]: d.verdict }));
+                              } else {
+                                setVerdictErr(d?.error || 'Could not load verdict.');
+                              }
+                            } catch {
+                              setVerdictErr('Network error loading Deep Verdict.');
+                            } finally {
+                              setVerdictBusy(false);
+                            }
+                          }}
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-gold/40 bg-gradient-to-r from-[#0e231c] via-[#121c18] to-gold/15 px-3 py-2 text-xs font-bold text-gold transition hover:border-gold/70 hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                        >
+                          <Sparkles className="h-3.5 w-3.5 shrink-0" /> {verdictBusy ? 'Analyzing...' : verdict ? 'Refresh' : 'Deep Verdict'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={sharing}
+                          onClick={async () => {
+                            setSharing(true);
+                            try {
+                              await generateAndShareCard({
+                                ...item,
+                                title: slideTitle,
+                                year: slideYear,
+                                poster: slidePoster,
+                                hook: slideSynopsis
+                              });
+                            } finally {
+                              setSharing(false);
+                            }
+                          }}
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.11] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/55 hover:text-gold active:scale-[0.98] disabled:opacity-50"
+                        >
+                          <Share2 className="h-3.5 w-3.5 shrink-0" /> {sharing ? 'Creating...' : 'Share Card'}
+                        </button>
+                      </div>
+
+                      {/* Compact Inline Single-Season / Single-Part Star Rating Strip */}
+                      <AnimatePresence>
+                        {inlineRateOpen && activePart && onRateSinglePart && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.18 }}
+                            className="overflow-hidden"
+                          >
+                            <div className="mt-1 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-gold/35 bg-[#0e1c17]/90 px-3.5 py-2.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="mr-1 text-[11px] font-semibold text-gold/90">
+                                  Rate {activePart.label}:
+                                </span>
+                                {[1, 2, 3, 3.5, 4, 4.5, 5].map((val) => (
+                                  <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() => setInlineStars(val)}
+                                    className={`rounded-lg border px-2 py-1 text-[11px] font-bold tabular-nums transition ${
+                                      inlineStars === val
+                                        ? 'border-gold bg-gold/25 text-gold shadow-[0_0_12px_rgba(212,175,55,0.2)]'
+                                        : 'border-white/10 bg-black/35 text-zinc-300 hover:border-gold/45 hover:text-gold'
+                                    }`}
+                                  >
+                                    ★ {val}
+                                  </button>
+                                ))}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const cleanParts = allParts.map((p) => ({
+                                    label: p.label,
+                                    title: p.title,
+                                    year: p.year,
+                                    status: p.status,
+                                    ...(p.rating ? { rating: p.rating } : {})
+                                  }));
+                                  onRateSinglePart(item, activePart.origIdx, inlineStars, cleanParts);
+                                  setInlineRateOpen(false);
+                                }}
+                                className="btn-gold-luxury rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                              >
+                                Save ★ {inlineStars}
+                              </button>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  )}
+
+                  {verdictErr && <p className="text-xs text-rose-400">{verdictErr}</p>}
+
+                  <AnimatePresence>
+                    {verdict && !isOverviewSlide && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 8 }}
+                        transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+                        className="relative overflow-hidden rounded-2xl border border-gold/30 bg-gradient-to-br from-[#0e1b16] via-[#0e1017] to-[#13110d] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.5)] ring-1 ring-inset ring-white/[0.04]"
+                      >
+                        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+                          <div>
+                            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/85">
+                              Personal Match Verdict
+                            </p>
+                            <p className="mt-0.5 font-display text-base font-bold text-white">
+                              {verdict.matchLabel || 'Curated Match'}
+                            </p>
+                          </div>
+                          <div className="flex items-baseline gap-1 rounded-2xl border border-gold/45 bg-gold/15 px-3.5 py-1.5 shadow-[0_4px_16px_rgba(212,175,55,0.14)]">
+                            <span className="font-display text-2xl font-bold tabular-nums text-gold">{verdict.matchScore}%</span>
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-gold/85">Match</span>
+                          </div>
+                        </div>
+
+                        <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                          <div className="rounded-xl border border-white/[0.07] bg-black/35 px-3 py-2.5">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Hook Speed</p>
+                            <p className="mt-1 text-xs font-semibold text-white">{verdict.hookSpeed}</p>
+                          </div>
+                          <div className="rounded-xl border border-white/[0.07] bg-black/35 px-3 py-2.5">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Ending Payoff</p>
+                            <p className="mt-1 text-xs font-semibold text-emerald-300">{verdict.endingPayoff}</p>
+                          </div>
+                          <div className="rounded-xl border border-white/[0.07] bg-black/35 px-3 py-2.5">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Best Watch Mode</p>
+                            <p className="mt-1 text-xs font-semibold text-[#ebd594]">{verdict.bestWatchMode}</p>
+                          </div>
+                        </div>
+
+                        <p className="mt-3.5 border-l-2 border-gold/55 pl-3 text-xs leading-relaxed text-zinc-200">
+                          {verdict.whyItFits}
+                        </p>
+                        {verdict.watchOut && (
+                          <p className="mt-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-zinc-300">
+                            <span className="font-semibold text-gold">Heads-up:</span> {verdict.watchOut}
+                          </p>
+                        )}
+                      </motion.div>
                     )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </motion.div>
+                  </AnimatePresence>
+                </div>
+              </motion.div>
+            </AnimatePresence>
           </motion.div>
         </motion.div>
       )}
