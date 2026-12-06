@@ -481,6 +481,7 @@ export default function CineMateApp() {
         ? Math.ceil((new Date(t.releaseDate).getTime() - Date.now()) / 86400000)
         : null;
       const isLive = diffDays !== null && diffDays <= 0;
+      if (source === 'Recommended' && isLive && diffDays !== null && diffDays < -30) continue;
       const countdownLabel = isLive
         ? 'Streaming Now'
         : diffDays === null
@@ -1489,7 +1490,7 @@ export default function CineMateApp() {
                           <span className="h-1.5 w-1.5 rounded-full bg-gold" />
                           Tonight&apos;s Feature
                         </span>
-                        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold backdrop-blur-md ${ottBadgeClass(spotlight.ott)}`}>
+                        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold backdrop-blur-md shadow-[0_2px_10px_rgba(0,0,0,0.45)] !bg-[#090B12]/78 ${ottBadgeClass(spotlight.ott)}`}>
                           {spotlight.ott} • {spotlight.ottTag || 'Included'}
                         </span>
                         {(spotlightMeta?.voteAverage || spotlight.voteAverage) && (
@@ -1596,7 +1597,7 @@ export default function CineMateApp() {
                     {/* Subtle Champagne-Gold Slide Indicators */}
                     {spotlightSlides.length > 1 && (
                       <div
-                        className="flex items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-2.5 py-1.5 backdrop-blur-md"
+                        className="mx-auto flex items-center gap-1.5 rounded-full border border-white/10 bg-black/45 px-2.5 py-1.5 backdrop-blur-md sm:mx-0"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {spotlightSlides.map((slide) => {
@@ -2207,7 +2208,7 @@ export default function CineMateApp() {
                               alt={item.title}
                               className="h-full w-full object-cover object-top transition duration-500 group-hover/poster:scale-[1.04]"
                             />
-                            <span className="absolute left-2 top-2 rounded-full bg-gold/95 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-obsidian shadow">
+                            <span className="absolute left-2 top-2 rounded-full border border-gold/45 bg-[#090B12]/82 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-gold shadow-lg backdrop-blur-md">
                               {item.badge || 'Pick'}
                             </span>
 
@@ -2531,7 +2532,7 @@ export default function CineMateApp() {
                           </div>
                         )}
 
-                        <div className="relative z-10 flex items-stretch gap-3.5 p-3.5 sm:gap-4 sm:p-4">
+                        <div className="relative z-10 flex h-full items-stretch gap-3.5 p-3.5 sm:gap-4 sm:p-4">
                           <div className="poster-sheen relative aspect-[2/3] w-[112px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[128px]">
                             <img
                               referrerPolicy="no-referrer"
