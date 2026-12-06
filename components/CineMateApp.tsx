@@ -2400,7 +2400,7 @@ export default function CineMateApp() {
                         )}
 
                         <div className="relative z-10 flex items-stretch gap-3.5 p-3.5 sm:gap-4 sm:p-4">
-                          <div className="poster-sheen relative aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-obsidian shadow-xl sm:w-24">
+                          <div className="poster-sheen relative aspect-[2/3] w-[112px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[128px]">
                             <img
                               referrerPolicy="no-referrer"
                               src={item.poster || FALLBACK_POSTER}
@@ -2543,7 +2543,7 @@ export default function CineMateApp() {
                         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-gold/45 to-transparent opacity-55 transition-opacity duration-300 group-hover:opacity-100" />
                         <div className="flex items-stretch gap-3.5 p-3.5 sm:p-4">
                           {/* Framed 2:3 Poster */}
-                          <div className="poster-sheen relative aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-obsidian shadow-lg sm:w-24">
+                          <div className="poster-sheen relative aspect-[2/3] w-[84px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[96px]">
                             <img
                               referrerPolicy="no-referrer"
                               src={item.poster || FALLBACK_POSTER}
