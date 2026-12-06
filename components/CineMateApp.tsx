@@ -464,7 +464,36 @@ export default function CineMateApp() {
     () => watchlist.filter((x) => x.section !== 'future' && !isStaleForBell(x) && x.status !== 'Watched'),
     [watchlist]
   );
-  const watchedVaultPool = useMemo(() => watchlist.filter((x) => x.status === 'Watched'), [watchlist]);
+  const hasWatchedSeasons = (x: WatchlistItem): boolean =>
+    Boolean(
+      (Array.isArray(x.parts) && x.parts.some((p) => p.status === 'Watched')) ||
+        /^watched\s+s\d/i.test(String(x.progressNote || '').trim())
+    );
+
+  const getSeasonBadgeInfo = (x: WatchlistItem): { upNextLabel: string | null; watchedLabel: string | null } => {
+    const note = String(x.progressNote || '').trim();
+    const upMatch = note.match(/Up Next:\s*([^•]+)/i);
+    const wMatch = note.match(/Watched\s+(S[^•]+)/i);
+    let upNextLabel = upMatch ? `Up Next: ${upMatch[1].trim()}` : null;
+    let watchedLabel = wMatch ? wMatch[1].trim() : null;
+    if ((!upNextLabel || !watchedLabel) && Array.isArray(x.parts) && x.parts.length >= 2) {
+      const wParts = x.parts.filter((pt) => pt.status === 'Watched').map((pt) => pt.label);
+      const rParts = x.parts.filter((pt) => pt.status !== 'Watched').map((pt) => pt.label);
+      if (!watchedLabel && wParts.length) {
+        watchedLabel = wParts.length > 1 ? `${wParts[0]}–${wParts[wParts.length - 1]}` : wParts[0];
+      }
+      if (!upNextLabel && rParts.length) {
+        upNextLabel =
+          rParts.length > 1 ? `Up Next: ${rParts[0]}–${rParts[rParts.length - 1]}` : `Up Next: ${rParts[0]}`;
+      }
+    }
+    return { upNextLabel, watchedLabel };
+  };
+
+  const watchedVaultPool = useMemo(
+    () => watchlist.filter((x) => x.status === 'Watched' || (x.status === 'Half-Watched' && hasWatchedSeasons(x))),
+    [watchlist]
+  );
   const futurePool = useMemo(() => watchlist.filter((x) => x.section === 'future'), [watchlist]);
   const futureMovies = useMemo(() => futurePool.filter((x) => x.type !== 'series'), [futurePool]);
   const futureSeries = useMemo(() => futurePool.filter((x) => x.type === 'series'), [futurePool]);
@@ -673,6 +702,8 @@ export default function CineMateApp() {
     const st = item.status || 'To Watch';
     if (statusFilter === 'All') {
       if (st === 'Watched') return false;
+    } else if (statusFilter === 'Watched') {
+      if (st !== 'Watched' && !(st === 'Half-Watched' && hasWatchedSeasons(item))) return false;
     } else if (st !== statusFilter) {
       return false;
     }
@@ -1218,19 +1249,36 @@ export default function CineMateApp() {
                 {item.ott}
               </span>
             )}
-            {isWatched && item.rating ? (
-              <span className="shrink-0 rounded-full border border-gold/50 bg-black/70 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md tabular-nums">
-                ★ {item.rating}
-              </span>
-            ) : item.status === 'Half-Watched' ? (
-              <span className="shrink-0 rounded-full border border-gold/50 bg-black/75 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md">
-                Paused
-              </span>
-            ) : relInfo ? (
+            {(() => {
+              const { upNextLabel, watchedLabel } = getSeasonBadgeInfo(item);
+              const inVaultView = statusFilter === 'Watched';
+              if (inVaultView && item.status === 'Half-Watched' && watchedLabel) {
+                return (
+                  <span className="shrink-0 rounded-full border border-emerald-400/50 bg-[#0d261e]/92 px-2 py-0.5 text-[10px] font-bold text-[#a7e3cb] backdrop-blur-md tabular-nums">
+                    {watchedLabel}{item.rating ? ` • ★ ${item.rating}` : ''}
+                  </span>
+                );
+              }
+              if (isWatched && item.rating) {
+                return (
+                  <span className="shrink-0 rounded-full border border-gold/50 bg-black/70 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md tabular-nums">
+                    ★ {item.rating}
+                  </span>
+                );
+              }
+              if (item.status === 'Half-Watched') {
+                return (
+                  <span className="shrink-0 rounded-full border border-gold/55 bg-[#090B12]/85 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md">
+                    {upNextLabel || 'Paused'}
+                  </span>
+                );
+              }
+              return null;
+            })() || (relInfo ? (
               <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold backdrop-blur-md ${relInfo.tone}`}>
                 {relInfo.badge}
               </span>
-            ) : null}
+            ) : null)}
           </div>
 
           {/* Bottom Title Overlay */}
