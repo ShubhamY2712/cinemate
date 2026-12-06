@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) {
     try {
       const raw = await Promise.race([
         callGemini({ parts: [{ text: prompt }], temperature: 0.45, jsonMode: true }),
-        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('timeout')), 7500))
+        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('timeout')), 15000))
       ]);
       const parsed = parseJsonObject(raw);
       if (parsed?.id) {
