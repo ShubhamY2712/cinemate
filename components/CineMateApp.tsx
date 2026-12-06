@@ -736,7 +736,7 @@ export default function CineMateApp() {
     setWatchlist(next);
     persistCache(next, recommended);
     await apiPost({ action: 'updateStatus', id: item.id, section: 'active', addedAt: new Date().toISOString() }, unlockedPin);
-    showToast(`Moved ${item.title} to Watchlist!`);
+    showToast(`Moved ${item.title} to Cinephile!`);
   };
 
   const handleDismissRec = (rec: RecommendedItem) => {
@@ -874,8 +874,8 @@ export default function CineMateApp() {
                 ★ {item.rating}
               </span>
             ) : item.status === 'Half-Watched' ? (
-              <span className="shrink-0 rounded-full border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-200 backdrop-blur-md">
-                Half
+              <span className="shrink-0 rounded-full border border-gold/50 bg-black/75 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md">
+                Paused
               </span>
             ) : relInfo ? (
               <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-bold backdrop-blur-md ${relInfo.tone}`}>
@@ -1064,11 +1064,14 @@ export default function CineMateApp() {
                   </span>
                 </div>
 
-                {/* Calm Metadata Row: 1 authentic OTT pill + dot-separated metadata */}
+                {/* Calm Metadata Row: Authentic OTT pill + Smoked Ivory Language pill + runtime */}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottCls}`}>
                     {item.ott}
                     {item.ottTag ? ` • ${item.ottTag}` : ''}
+                  </span>
+                  <span className="inline-flex items-center rounded-full border border-white/20 bg-white/[0.07] px-2.5 py-0.5 text-[11px] font-medium text-zinc-100">
+                    {item.language || 'English'}
                   </span>
                   {relInfo && (
                     <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${relInfo.tone}`}>
@@ -1078,7 +1081,6 @@ export default function CineMateApp() {
                   <span className="text-xs font-medium text-zinc-400 tabular-nums">
                     {formatLabel}
                     {item.runtime ? ` • ${item.runtime}` : ''}
-                    {` • ${item.language || 'English'}`}
                   </span>
                 </div>
               </div>
@@ -1514,7 +1516,7 @@ export default function CineMateApp() {
                   </p>
                 </div>
                 <div className="border-r border-white/10 p-3.5 sm:border-r-0 sm:px-5 sm:py-4">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Half-Watched</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Paused</p>
                   <p className="mt-1 font-display text-2xl font-bold text-amber-300 tabular-nums">
                     {activePool.filter((x) => x.status === 'Half-Watched').length}
                   </p>
@@ -1581,7 +1583,7 @@ export default function CineMateApp() {
                   >
                     <option value="All">All Statuses</option>
                     <option value="To Watch">To Watch</option>
-                    <option value="Half-Watched">Half-Watched</option>
+                    <option value="Half-Watched">Paused</option>
                     <option value="Watched">★ Watched</option>
                     <option value="Dropped">Dropped</option>
                   </select>
@@ -1890,7 +1892,7 @@ export default function CineMateApp() {
                   <div className="mt-4 space-y-6">
                     {!unlockedPin && (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold/25 bg-gold/5 px-4 py-2.5 text-xs text-zinc-300">
-                        <span>Enter your Edit PIN to unlock &ldquo;Move to Watchlist&rdquo; in Cinelounge.</span>
+                        <span>Enter your Edit PIN to unlock &ldquo;Move to Cinephile&rdquo; in Cinelounge.</span>
                         <button
                           type="button"
                           onClick={() => setPinModalOpen(true)}
@@ -2352,6 +2354,7 @@ export default function CineMateApp() {
                         }}
                         className="glass-card group relative cursor-pointer overflow-hidden rounded-2xl border border-emerald-400/25 transition duration-300 hover:border-emerald-400/50 hover:shadow-[0_18px_48px_rgba(16,185,129,0.12)]"
                       >
+                        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-gold/45 to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-100" />
                         {/* Atmospheric Blurred Poster Wash */}
                         {(item.backdrop || item.poster) && (
                           <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.16]">
@@ -2379,21 +2382,23 @@ export default function CineMateApp() {
                           </div>
 
                           <div className="flex min-w-0 flex-1 flex-col">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="live-pulse inline-flex items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                                Streaming Now
-                              </span>
-                              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(item.ott)}`}>
-                                {item.ott || 'OTT'}
-                              </span>
-                              {entry.isTheatre && (
-                                <span className="rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold/90">
-                                  Theatre → OTT
+                            <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5">
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <span className="live-pulse inline-flex items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                                  Streaming Now
                                 </span>
-                              )}
+                                <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(item.ott)}`}>
+                                  {item.ott || 'OTT'}
+                                </span>
+                                {entry.isTheatre && (
+                                  <span className="rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold/90">
+                                    Theatre → OTT
+                                  </span>
+                                )}
+                              </div>
                               {ed && (
-                                <span className="ml-auto text-[11px] font-medium text-zinc-400">
+                                <span className="shrink-0 text-[11px] font-medium text-zinc-400">
                                   Dropped {ed.short}
                                 </span>
                               )}
@@ -2413,8 +2418,8 @@ export default function CineMateApp() {
                             )}
 
                             {(() => {
-                              const cbGenres = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false).slice(0, 2);
-                              const cbMoods = normalizeMoodsForDisplay((item as any).mood, profileMemory?.extraMoods || [], false).slice(0, 1);
+                              const cbGenres = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false).slice(0, 3);
+                              const cbMoods = normalizeMoodsForDisplay((item as any).mood, profileMemory?.extraMoods || [], false).slice(0, 2);
                               if (!cbGenres.length && !cbMoods.length) return null;
                               return (
                                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -2504,6 +2509,7 @@ export default function CineMateApp() {
                         }}
                         className="glass-card group relative cursor-pointer overflow-hidden rounded-2xl border border-white/10 transition duration-300 hover:border-gold/45 hover:shadow-[0_14px_38px_rgba(212,175,55,0.1)]"
                       >
+                        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-gold/45 to-transparent opacity-55 transition-opacity duration-300 group-hover:opacity-100" />
                         <div className="flex items-stretch gap-3.5 p-3.5 sm:p-4">
                           {/* Framed 2:3 Poster */}
                           <div className="poster-sheen relative aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-obsidian shadow-lg sm:w-24">

@@ -38,7 +38,7 @@ export async function runDiscoveryTask(redis: any) {
     '3) Underrated Hidden Gem',
     'Return ONLY a valid JSON array of 3 objects with keys:',
     'type ("movie"|"series"), title, year, summary (rich 3-5 sentence spoiler-free storyline & setup covering world, main characters, central conflict, stakes, and tone so the reader clearly understands what the title is about—do not cap at 2 lines), genres (array of strings),',
-    'setting (e.g. "Solo / Weekend"), language, ott, ottTag ("Included"|"Rent"), runtime, finalBossReason,',
+    'mood (array of 1-2 genuine matching moods, preferring user approved moods like Light & Feel-Good, Romantic / Heartwarming, Mind-Bending / Smart, Dark & Gritty, Emotional / Tearjerker, Laugh-Out-Loud Comedy, Cozy / Comfort Watch, Epic / High-Scale, Slow-Burn / Atmospheric, Fast-Paced / Bingeable, Nostalgic — never use Solo or Date Night or Holiday), language, ott, ottTag ("Included"|"Rent"), runtime, finalBossReason,',
     'badge ("Trending"|"New Release"|"Upcoming"|"Theatre → OTT"|"Hidden Gem"), url (official OTT link), releaseDate (YYYY-MM-DD if upcoming/recent, else "").'
   ].join('\n');
 
@@ -64,7 +64,7 @@ export async function runDiscoveryTask(redis: any) {
           year: String(p.year || ''),
           summary: p.summary || '',
           genres: Array.isArray(p.genres) ? p.genres : [],
-          setting: p.setting || 'Solo Watch',
+          mood: Array.isArray(p.mood) ? p.mood : p.mood ? [String(p.mood)] : [],
           language: p.language || 'English',
           ott: tmdb.ott || p.ott || 'Netflix',
           ottTag: tmdb.ottTag || p.ottTag || 'Included',

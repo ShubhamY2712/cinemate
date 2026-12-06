@@ -496,16 +496,29 @@ export function WatchedRatingModal({
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.96, opacity: 0 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-white/15 bg-elevated p-6 shadow-2xl"
+            className="relative w-full max-w-md overflow-hidden rounded-2xl border border-gold/25 bg-gradient-to-b from-[#13171d] via-[#0e1117] to-[#0a0c10] p-6 shadow-2xl"
           >
-            <h3 className="font-display text-lg font-bold text-emerald-300">Rate &amp; Log to Watched Vault</h3>
-            <p className="mt-1 text-sm text-zinc-300">{item.title}</p>
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/80">Watched Vault</p>
+                <h3 className="mt-0.5 font-display text-lg font-bold text-white">{item.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-400 transition hover:border-gold/40 hover:text-gold"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
             <div className="mt-4 space-y-4">
               <div>
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-xs font-medium text-zinc-300">Your Star Rating (1 to 5)</p>
-                  <span className="rounded-lg border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold">
-                    {formatStars(stars)} {stars} / 5
+                  <span className="rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold tabular-nums">
+                    {formatStars(stars)} {stars.toFixed(1)}
                   </span>
                 </div>
                 <div className="grid grid-cols-5 gap-2">
@@ -516,8 +529,8 @@ export function WatchedRatingModal({
                       onClick={() => setStars(v)}
                       className={`min-h-[40px] rounded-xl border text-xs font-bold transition ${v === 5 ? 'col-span-2' : ''} ${
                         stars === v
-                          ? 'border-gold bg-gold text-obsidian'
-                          : 'border-white/15 bg-obsidian text-zinc-300 hover:border-gold'
+                          ? 'border-gold/70 bg-gold/20 text-gold shadow-[0_0_16px_rgba(212,175,55,0.16)]'
+                          : 'border-white/[0.09] bg-white/[0.03] text-zinc-300 hover:border-gold/45 hover:text-gold'
                       }`}
                     >
                       {v} ★
@@ -531,23 +544,23 @@ export function WatchedRatingModal({
                   value={review}
                   onChange={(e) => setReview(e.target.value)}
                   placeholder="Loved the climax, great weekend watch..."
-                  className="min-h-[44px] w-full rounded-xl border border-white/15 bg-obsidian px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold"
+                  className="min-h-[44px] w-full rounded-xl border border-white/15 bg-obsidian/90 px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold focus:outline-none"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[42px] rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-300"
+                  className="min-h-[42px] rounded-xl border border-white/12 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={() => onSave(stars, review.trim())}
-                  className="min-h-[42px] rounded-xl bg-emerald-500 px-5 py-2 text-xs font-bold text-obsidian hover:bg-emerald-400"
+                  className="btn-gold-luxury min-h-[42px] rounded-xl px-5 py-2 text-xs font-bold tracking-wide"
                 >
-                  Save to Watched Vault
+                  Save to Vault
                 </button>
               </div>
             </div>
@@ -951,11 +964,12 @@ export function PinModal({
             exit={{ scale: 0.96, opacity: 0 }}
             onSubmit={submit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl border border-gold/30 bg-elevated p-6 shadow-2xl"
+            className="relative w-full max-w-sm overflow-hidden rounded-2xl border border-gold/25 bg-gradient-to-b from-[#13171d] via-[#0e1117] to-[#0a0c10] p-6 shadow-2xl"
           >
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
             <div className="flex items-center gap-2 text-gold">
-              <Lock className="h-5 w-5" />
-              <h3 className="font-display text-lg font-bold">Unlock Edit Mode</h3>
+              <Lock className="h-4 w-4" />
+              <h3 className="font-display text-lg font-bold text-white">Unlock Edit Mode</h3>
             </div>
             <p className="mt-1 text-xs text-zinc-400">Enter your 4-digit CineMate PIN to edit or save changes.</p>
             <input
@@ -966,21 +980,21 @@ export function PinModal({
               onChange={(e) => setPin(e.target.value)}
               placeholder="••••"
               autoFocus
-              className="mt-4 min-h-[46px] w-full rounded-xl border border-white/15 bg-obsidian px-4 text-center text-lg tracking-[0.4em] text-white focus:border-gold"
+              className="mt-4 min-h-[46px] w-full rounded-xl border border-white/15 bg-obsidian/90 px-4 text-center text-lg tracking-[0.4em] text-white focus:border-gold focus:outline-none"
             />
             {err && <p className="mt-2 text-xs text-rose-400">{err}</p>}
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[42px] rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-300"
+                className="min-h-[42px] rounded-xl border border-white/12 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-zinc-300 transition hover:border-white/25 hover:text-white"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={busy}
-                className="min-h-[42px] rounded-xl bg-gold px-5 py-2 text-xs font-bold text-obsidian hover:bg-goldHover disabled:opacity-50"
+                className="btn-gold-luxury min-h-[42px] rounded-xl px-5 py-2 text-xs font-bold tracking-wide disabled:opacity-50"
               >
                 {busy ? 'Checking...' : 'Unlock'}
               </button>
@@ -1195,7 +1209,7 @@ export function SettingsModal({
                   {allGenres.map((genre) => (
                     <span
                       key={genre}
-                      className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-zinc-200"
+                      className="rounded-full border border-gold/30 bg-gold/[0.08] px-2.5 py-1 text-[11px] font-medium text-[#ebd594]"
                     >
                       {genre}
                     </span>
@@ -1216,7 +1230,7 @@ export function SettingsModal({
                   {allMoods.map((mood) => (
                     <span
                       key={mood}
-                      className="rounded-full border border-gold/20 bg-gold/[0.05] px-2.5 py-1 text-[11px] font-medium text-amber-100/90"
+                      className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-2.5 py-1 text-[11px] font-medium text-[#a7e3cb]"
                     >
                       {mood}
                     </span>
