@@ -75,6 +75,7 @@ async function scanNextChaptersForWatched(state: any) {
             releaseDate: nextEp.air_date,
             isLive,
             poster: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : item.poster || '',
+            backdrop: details.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : item.backdrop || '',
             ott: item.ott || 'OTT'
           };
         } else if (futureSeason) {
@@ -95,6 +96,7 @@ async function scanNextChaptersForWatched(state: any) {
             poster: futureSeason.poster_path
               ? `https://image.tmdb.org/t/p/w500${futureSeason.poster_path}`
               : item.poster || '',
+            backdrop: details?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : item.backdrop || '',
             ott: item.ott || 'OTT'
           };
         } else if (['Returning Series', 'In Production', 'Planned'].includes(String(details.status || ''))) {
@@ -108,6 +110,7 @@ async function scanNextChaptersForWatched(state: any) {
             releaseDate: '',
             isLive: false,
             poster: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : item.poster || '',
+            backdrop: details.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : item.backdrop || '',
             ott: item.ott || 'OTT'
           };
         }
@@ -160,6 +163,7 @@ async function scanNextChaptersForWatched(state: any) {
             poster: upcomingSequel.poster_path
               ? `https://image.tmdb.org/t/p/w500${upcomingSequel.poster_path}`
               : item.poster || '',
+            backdrop: details?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : item.backdrop || '',
             ott: item.ott || 'OTT'
           };
         }
@@ -174,8 +178,105 @@ async function scanNextChaptersForWatched(state: any) {
   }
 }
 
+// Live TMDB premiere-date verifier & Announced/Theatrical -> India OTT tracker (0 Gemini calls)
+async function syncWatchlistReleaseDates(state: any): Promise<Array<{ title: string; ott: string; releaseDate: string; image: string; icon: string }>> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return [];
+  const watchlist: any[] = Array.isArray(state.watchlist) ? state.watchlist : [];
+  const newlyAnnouncedOtt: Array<{ title: string; ott: string; releaseDate: string; image: string; icon: string }> = [];
+
+  // Heal known Pride and Prejudice seed date typo immediately
+  const pnp = watchlist.find((w) => w.id === 'pride-prejudice-2026' && w.releaseDate === '2026-12-18');
+  if (pnp) {
+    pnp.releaseDate = '2026-12-03';
+    pnp.updatedAt = new Date().toISOString();
+  }
+
+  const now = Date.now();
+  const candidates = watchlist.filter((x) => {
+    if (x.status === 'Watched') return false;
+    const tag = String(x.expectedLabel || x.ottTag || '').toLowerCase();
+    const isWaitingForOtt = Boolean(x.expectedLabel || x.theatricalDate || tag.includes('coming soon') || tag.includes('in theatres') || tag.includes('expected'));
+    const hasFutureDate = Boolean(x.releaseDate && !isNaN(new Date(x.releaseDate).getTime()) && new Date(x.releaseDate).getTime() > now);
+    return isWaitingForOtt || hasFutureDate;
+  });
+
+  const checkOne = async (item: any) => {
+    try {
+      const cleanTitle = String(item.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').replace(/\s*—\s*Season\s*\d+.*$/i, '').trim();
+      if (!cleanTitle) return;
+      const tmdb = await fetchTmdbIndiaInfo(cleanTitle, item.year || '', item.type || 'auto');
+      if (!tmdb) return;
+
+      const isWaitingForOtt = Boolean(
+        item.expectedLabel ||
+        item.theatricalDate ||
+        /coming soon|in theatres/i.test(String(item.ottTag || ''))
+      );
+
+      if (item.type === 'series') {
+        const verifiedDate = tmdb.nextEpisodeDate || tmdb.firstAirDate || '';
+        if (verifiedDate && item.releaseDate && verifiedDate !== item.releaseDate) {
+          const vTime = new Date(verifiedDate).getTime();
+          const curTime = new Date(item.releaseDate).getTime();
+          // If TMDB confirms it already aired earlier (like Pride & Prejudice Dec 3 vs Dec 18), correct it
+          if (!isNaN(vTime) && !isNaN(curTime) && vTime < curTime && Math.abs(curTime - vTime) <= 45 * 86400000) {
+            item.releaseDate = verifiedDate;
+            item.updatedAt = new Date().toISOString();
+          }
+        } else if (isWaitingForOtt && verifiedDate) {
+          item.releaseDate = verifiedDate;
+          if (tmdb.ott) item.ott = tmdb.ott;
+          item.expectedLabel = '';
+          item.ottTag = tmdb.ottTag || 'Included';
+          item.updatedAt = new Date().toISOString();
+          newlyAnnouncedOtt.push({
+            title: item.title,
+            ott: item.ott || 'OTT',
+            releaseDate: verifiedDate,
+            image: item.backdrop || tmdb.backdrop || item.poster || tmdb.poster || '',
+            icon: item.poster || tmdb.poster || '/icon-192.png'
+          });
+        }
+      } else {
+        // Movie: check India Digital (Type 4) release date or live India flatrate availability
+        if (isWaitingForOtt && (tmdb.indiaDigitalDate || tmdb.ottAvailableInIndia)) {
+          const ottDate = tmdb.indiaDigitalDate || new Date().toISOString().slice(0, 10);
+          const hadTheatrical = Boolean(item.theatricalDate || tmdb.indiaTheatricalDate || /in theatres/i.test(String(item.expectedLabel || item.ottTag || '')));
+          item.releaseDate = ottDate;
+          if (tmdb.ott) item.ott = tmdb.ott;
+          if (tmdb.tmdbLink && !item.url) item.url = tmdb.tmdbLink;
+          item.expectedLabel = '';
+          item.ottTag = hadTheatrical ? 'Theatre → OTT' : (tmdb.ottTag || 'Included');
+          item.updatedAt = new Date().toISOString();
+          newlyAnnouncedOtt.push({
+            title: item.title,
+            ott: item.ott || 'OTT',
+            releaseDate: ottDate,
+            image: item.backdrop || tmdb.backdrop || item.poster || tmdb.poster || '',
+            icon: item.poster || tmdb.poster || '/icon-192.png'
+          });
+        } else if (item.releaseDate && tmdb.indiaDigitalDate && tmdb.indiaDigitalDate !== item.releaseDate) {
+          const vTime = new Date(tmdb.indiaDigitalDate).getTime();
+          const curTime = new Date(item.releaseDate).getTime();
+          if (!isNaN(vTime) && !isNaN(curTime) && vTime < curTime && Math.abs(curTime - vTime) <= 45 * 86400000) {
+            item.releaseDate = tmdb.indiaDigitalDate;
+            item.updatedAt = new Date().toISOString();
+          }
+        }
+      }
+    } catch {}
+  };
+
+  for (let i = 0; i < candidates.length; i += 6) {
+    await Promise.all(candidates.slice(i, i + 6).map(checkOne));
+  }
+  return newlyAnnouncedOtt;
+}
+
 export async function runNextChaptersScanOnly(redis: any) {
   const state = await loadState(redis);
+  await syncWatchlistReleaseDates(state);
   await scanNextChaptersForWatched(state);
   await saveState(redis, state);
   const chapters = (state.watchlist || [])
@@ -273,7 +374,7 @@ export async function runDiscoveryTask(redis: any) {
           voteAverage: tmdb.voteAverage || '',
           cast: tmdb.cast || [],
           url: p.url || tmdb.tmdbLink || '',
-          releaseDate: p.releaseDate || '',
+          releaseDate: (p.type === 'series' ? (tmdb.firstAirDate || p.releaseDate) : (tmdb.indiaDigitalDate || p.releaseDate)) || '',
           createdAt: new Date().toISOString()
         });
         added++;
@@ -285,25 +386,71 @@ export async function runDiscoveryTask(redis: any) {
     // Continue so live OTT & Next Chapters push alerts still run
   }
 
-  // Scan live TMDB for Next Chapters (Returning Seasons & Upcoming Sequels) across Watched Vault
-  await scanNextChaptersForWatched(state);
+  // Scan live TMDB for Next Chapters + verify premiere/OTT dates across watchlist
+  const [newlyAnnouncedOtt] = await Promise.all([
+    syncWatchlistReleaseDates(state),
+    scanNextChaptersForWatched(state)
+  ]);
 
-  // PUSH 1: New Cinepicks Ready
+  // PUSH 1: New Cinepicks Curated (Rich artwork + Review Picks button)
   if (added > 0) {
     try {
+      const freshRecs = (state.recommended || []).slice(-added);
+      const hero = freshRecs[0] || {};
+      const bodyLine = freshRecs
+        .slice(0, 3)
+        .map((r: any) => `${r.title} (${r.ott || 'OTT'})`)
+        .join(' • ');
       await sendPushToAll(redis, {
-        title: added === 1 ? '✨ New Cinepick on CineMate' : `✨ ${added} New Cinepicks Ready`,
-        body: `${newlyAddedTitles.slice(0, 3).join(', ')} — ready to review in Cinepicks.`,
+        title: added === 1 ? `New Cinepick • ${hero.title || newlyAddedTitles[0]}` : `${added} New Cinepicks Curated`,
+        body: bodyLine || `${newlyAddedTitles.slice(0, 3).join(' • ')} — ready to review in Cinepicks.`,
         url: '/?tab=recommended',
-        tag: 'cinemate-recommended'
+        tag: 'cinemate-recommended',
+        image: hero.backdrop || hero.poster || '',
+        icon: hero.poster || '/icon-192.png',
+        actions: [{ action: 'open', title: 'Review Picks' }]
       });
     } catch {}
   }
 
-  // PUSH 2 & 3: Streaming Now (First OTT Hit) & Premiere Calendar -> Goes Live (Approved Watchlist only, 7-day window)
+  // PUSH 2: Announced / Theatrical -> India OTT Date Announced
+  const notifiedOttIds: string[] = Array.isArray(state.notifiedOttAnnouncedIds) ? [...state.notifiedOttAnnouncedIds] : [];
+  const notifiedOttSet = new Set(notifiedOttIds);
+  const freshOttAnnounced = newlyAnnouncedOtt.filter((x) => {
+    const key = `${x.title.toLowerCase().trim()}:${x.releaseDate}`;
+    if (notifiedOttSet.has(key)) return false;
+    notifiedOttSet.add(key);
+    notifiedOttIds.push(key);
+    return true;
+  });
+  state.notifiedOttAnnouncedIds = notifiedOttIds.slice(-200);
+
+  if (freshOttAnnounced.length > 0) {
+    try {
+      const top = freshOttAnnounced[0];
+      const dtFmt = formatMonthYear(top.releaseDate) || top.releaseDate;
+      await sendPushToAll(redis, {
+        title:
+          freshOttAnnounced.length === 1
+            ? `OTT Date Announced • ${top.title}`
+            : `${freshOttAnnounced.length} OTT Premiere Dates Announced`,
+        body:
+          freshOttAnnounced.length === 1
+            ? `Arriving on ${top.ott} • ${dtFmt} — added to Premiere Calendar.`
+            : freshOttAnnounced.slice(0, 3).map((x) => `${x.title} (${x.ott})`).join(' • '),
+        url: '/?tab=cinebell',
+        tag: 'cinemate-ott-announced',
+        image: top.image || '',
+        icon: top.icon || '/icon-192.png',
+        actions: [{ action: 'open', title: 'Open Cinebell' }]
+      });
+    } catch {}
+  }
+
+  // PUSH 3: Streaming Now (First OTT Hit) & Premiere Calendar -> Goes Live (Approved Watchlist only, 7-day window)
   const notifiedLiveIds: string[] = Array.isArray(state.notifiedLiveIds) ? [...state.notifiedLiveIds] : [];
   const notifiedLiveSet = new Set(notifiedLiveIds);
-  const newlyLive: Array<{ title: string; ott: string }> = [];
+  const newlyLive: Array<{ title: string; ott: string; runtime: string; url: string; image: string; icon: string }> = [];
 
   const liveCandidates = (state.watchlist || []).filter((x: any) => x.status !== 'Watched');
   for (const item of liveCandidates) {
@@ -316,7 +463,14 @@ export async function runDiscoveryTask(redis: any) {
       if (!notifiedLiveSet.has(key)) {
         notifiedLiveSet.add(key);
         notifiedLiveIds.push(key);
-        newlyLive.push({ title: item.title, ott: item.ott || 'OTT' });
+        newlyLive.push({
+          title: item.title,
+          ott: item.ott || 'OTT',
+          runtime: item.runtime || '',
+          url: item.url || '',
+          image: item.backdrop || item.poster || '',
+          icon: item.poster || '/icon-192.png'
+        });
       }
     }
   }
@@ -324,17 +478,24 @@ export async function runDiscoveryTask(redis: any) {
 
   if (newlyLive.length > 0) {
     try {
+      const top = newlyLive[0];
       await sendPushToAll(redis, {
         title:
           newlyLive.length === 1
-            ? `🎬 Streaming Now: ${newlyLive[0].title}`
-            : `🎬 ${newlyLive.length} Titles Now Live on OTT!`,
+            ? `Now Streaming • ${top.title}`
+            : `${newlyLive.length} Watchlist Titles Now Live`,
         body:
           newlyLive.length === 1
-            ? `Now live on ${newlyLive[0].ott}. Open Cinebell to start watching.`
+            ? `${top.ott}${top.runtime ? ` • ${top.runtime}` : ''} — ready in your watchlist.`
             : newlyLive.slice(0, 3).map((x) => `${x.title} (${x.ott})`).join(' • '),
         url: '/?tab=cinebell',
-        tag: 'cinemate-live-ott'
+        actionUrl: top.url || '/?tab=cinebell',
+        tag: 'cinemate-live-ott',
+        image: top.image || '',
+        icon: top.icon || '/icon-192.png',
+        actions: top.url
+          ? [{ action: 'watch', title: 'Watch Now' }, { action: 'open', title: 'Open Cinebell' }]
+          : [{ action: 'open', title: 'Open Cinebell' }]
       });
     } catch {}
   }
@@ -342,49 +503,85 @@ export async function runDiscoveryTask(redis: any) {
   // PUSH 4 & 5: Next Chapters (Returning Seasons & Sequels) — Detected AND When Live on OTT
   const notifiedSeasonIds: string[] = Array.isArray(state.notifiedSeasonIds) ? [...state.notifiedSeasonIds] : [];
   const notifiedSeasonSet = new Set(notifiedSeasonIds);
-  const newChaptersDetected: Array<{ title: string; alert: string }> = [];
-  const newChaptersLive: Array<{ title: string; alert: string }> = [];
+  const seenChapterKeys = new Set<string>();
+  const newChaptersDetected: Array<{ title: string; chapterTitle: string; alert: string; image: string; icon: string }> = [];
+  const newChaptersLive: Array<{ title: string; chapterTitle: string; ott: string; url: string; alert: string; image: string; icon: string }> = [];
 
   for (const item of state.watchlist || []) {
     if (item.status !== 'Watched') continue;
     const alertText = item.nextChapter?.label || item.nextSeasonAlert;
     if (!alertText) continue;
 
+    const chTitle = String(item.nextChapter?.title || item.title).trim();
+    const dedupeKey = chTitle.toLowerCase();
+    if (seenChapterKeys.has(dedupeKey)) continue;
+    seenChapterKeys.add(dedupeKey);
+
     const isLive = Boolean(item.nextChapter?.isLive);
-    const key = `${item.id || item.title}:${isLive ? 'live' : 'detected'}:${alertText}`;
+    const key = `${dedupeKey}:${isLive ? 'live' : 'detected'}:${alertText}`;
     if (!notifiedSeasonSet.has(key)) {
       notifiedSeasonSet.add(key);
       notifiedSeasonIds.push(key);
-      if (isLive) newChaptersLive.push({ title: item.title, alert: alertText });
-      else newChaptersDetected.push({ title: item.title, alert: alertText });
+      const image = item.nextChapter?.backdrop || item.backdrop || item.nextChapter?.poster || item.poster || '';
+      const icon = item.nextChapter?.poster || item.poster || '/icon-192.png';
+      if (isLive) {
+        newChaptersLive.push({
+          title: item.title,
+          chapterTitle: chTitle,
+          ott: item.nextChapter?.ott || item.ott || 'OTT',
+          url: item.url || '',
+          alert: alertText,
+          image,
+          icon
+        });
+      } else {
+        newChaptersDetected.push({ title: item.title, chapterTitle: chTitle, alert: alertText, image, icon });
+      }
     }
   }
   state.notifiedSeasonIds = notifiedSeasonIds.slice(-250);
 
   if (newChaptersDetected.length > 0) {
     try {
+      const top = newChaptersDetected[0];
       await sendPushToAll(redis, {
         title:
           newChaptersDetected.length === 1
-            ? `✨ Next Chapter Detected: ${newChaptersDetected[0].title}`
-            : `✨ ${newChaptersDetected.length} New Seasons & Sequels Detected`,
-        body: newChaptersDetected.slice(0, 2).map((x) => `${x.title}: ${x.alert}`).join(' • '),
+            ? `Next Chapter Detected • ${top.chapterTitle}`
+            : `${newChaptersDetected.length} New Seasons & Sequels Detected`,
+        body:
+          newChaptersDetected.length === 1
+            ? `${top.alert} — linked from your Watched Vault.`
+            : newChaptersDetected.slice(0, 2).map((x) => `${x.chapterTitle}: ${x.alert}`).join(' • '),
         url: '/?tab=cinebell',
-        tag: 'cinemate-next-chapters-detected'
+        tag: 'cinemate-next-chapters-detected',
+        image: top.image || '',
+        icon: top.icon || '/icon-192.png',
+        actions: [{ action: 'open', title: 'Open Cinebell' }]
       });
     } catch {}
   }
 
   if (newChaptersLive.length > 0) {
     try {
+      const top = newChaptersLive[0];
       await sendPushToAll(redis, {
         title:
           newChaptersLive.length === 1
-            ? `🎬 Next Chapter Now Live: ${newChaptersLive[0].title}`
-            : `🎬 ${newChaptersLive.length} Returning Seasons & Sequels Now Live!`,
-        body: newChaptersLive.slice(0, 2).map((x) => `${x.title}: ${x.alert}`).join(' • '),
+            ? `Returning Now Live • ${top.chapterTitle}`
+            : `${newChaptersLive.length} Returning Seasons & Sequels Now Live`,
+        body:
+          newChaptersLive.length === 1
+            ? `Now streaming on ${top.ott} — pick up where you left off.`
+            : newChaptersLive.slice(0, 2).map((x) => `${x.chapterTitle} (${x.ott})`).join(' • '),
         url: '/?tab=cinebell',
-        tag: 'cinemate-next-chapters-live'
+        actionUrl: top.url || '/?tab=cinebell',
+        tag: 'cinemate-next-chapters-live',
+        image: top.image || '',
+        icon: top.icon || '/icon-192.png',
+        actions: top.url
+          ? [{ action: 'watch', title: 'Watch Now' }, { action: 'open', title: 'Open Cinebell' }]
+          : [{ action: 'open', title: 'Open Cinebell' }]
       });
     } catch {}
   }

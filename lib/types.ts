@@ -25,6 +25,8 @@ export interface WatchlistItem {
   dropReason?: string;
   parts?: Array<{ label: string; title: string; year?: string; status: string }>;
   releaseDate?: string;
+  theatricalDate?: string;
+  expectedLabel?: string;
   nextSeasonAlert?: string;
   nextChapter?: {
     kind: 'season' | 'sequel';
@@ -33,6 +35,7 @@ export interface WatchlistItem {
     releaseDate?: string;
     isLive?: boolean;
     poster?: string;
+    backdrop?: string;
     ott?: string;
   };
   addedAt?: string;

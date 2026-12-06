@@ -84,22 +84,29 @@ self.addEventListener('push', (event) => {
     if (event.data) payload.body = event.data.text();
   }
 
-  event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/icon-192.png',
-      badge: '/favicon.png',
-      tag: payload.tag || 'cinemate-alert',
-      renotify: true,
-      data: { url: payload.url || '/?tab=cinebell' }
-    })
-  );
+  const notifOpts = {
+    body: payload.body,
+    icon: payload.icon || '/icon-192.png',
+    badge: '/favicon.png',
+    tag: payload.tag || 'cinemate-alert',
+    renotify: true,
+    data: {
+      url: payload.url || '/?tab=cinebell',
+      actionUrl: payload.actionUrl || ''
+    }
+  };
+  if (payload.image) notifOpts.image = payload.image;
+  if (Array.isArray(payload.actions) && payload.actions.length) {
+    notifOpts.actions = payload.actions.slice(0, 2);
+  }
+  event.waitUntil(self.registration.showNotification(payload.title, notifOpts));
 });
 
 // 3. Open or Focus CineMate on Notification Tap
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/?tab=cinebell';
+  const data = event.notification.data || {};
+  const targetUrl = (event.action === 'watch' && data.actionUrl) ? data.actionUrl : (data.url || '/?tab=cinebell');
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {

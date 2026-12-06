@@ -219,6 +219,8 @@ export async function POST(req: NextRequest) {
           dropReason: '',
           parts: [],
           releaseDate: rec.releaseDate || '',
+          theatricalDate: rec.theatricalDate || '',
+          expectedLabel: rec.expectedLabel || '',
           addedAt: new Date().toISOString()
         });
       }
@@ -229,6 +231,27 @@ export async function POST(req: NextRequest) {
         recommended: state.recommended,
         profileMemory: state.profileMemory
       });
+    }
+
+    if (action === 'dropFromWatchlist') {
+      const idx = state.watchlist.findIndex((x: any) => String(x.id) === String(body.id));
+      const dropped = idx >= 0 ? state.watchlist.splice(idx, 1)[0] : body.item;
+      if (dropped) {
+        const exists = state.dismissed.some(
+          (d: any) => String(d.title || '').toLowerCase().trim() === String(dropped.title || '').toLowerCase().trim()
+        );
+        if (!exists) {
+          state.dismissed.push({
+            id: dropped.id,
+            title: dropped.title,
+            year: dropped.year || '',
+            reason: body.reason || 'Dropped from Cinelounge',
+            dismissedAt: new Date().toISOString()
+          });
+        }
+      }
+      await saveState(redis, state);
+      return NextResponse.json({ ok: true, watchlist: state.watchlist, dismissed: state.dismissed });
     }
 
     if (action === 'dismiss') {

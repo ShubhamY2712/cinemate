@@ -2049,9 +2049,9 @@ export function DismissRecModal({
   onClose,
   onConfirm
 }: {
-  item: RecommendedItem | null;
+  item: (RecommendedItem | WatchlistItem) | null;
   onClose: () => void;
-  onConfirm: (item: RecommendedItem, reason: string) => void;
+  onConfirm: (item: RecommendedItem | WatchlistItem, reason: string) => void;
 }) {
   const [selected, setSelected] = useState<string>('');
   const [note, setNote] = useState<string>('');

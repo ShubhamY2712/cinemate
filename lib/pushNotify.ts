@@ -13,6 +13,17 @@ export interface StoredPushSub {
   createdAt?: string;
 }
 
+export interface RichPushPayload {
+  title: string;
+  body: string;
+  url?: string;
+  tag?: string;
+  image?: string;
+  icon?: string;
+  actionUrl?: string;
+  actions?: Array<{ action: string; title: string }>;
+}
+
 export function isPushConfigured(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 }
@@ -42,7 +53,7 @@ export async function savePushSubs(redis: any, subs: StoredPushSub[]): Promise<v
 
 export async function sendPushToAll(
   redis: any,
-  payload: { title: string; body: string; url?: string; tag?: string }
+  payload: RichPushPayload
 ): Promise<{ sent: number; removed: number }> {
   if (!configureVapid()) return { sent: 0, removed: 0 };
   const subs = await loadPushSubs(redis);
@@ -52,7 +63,11 @@ export async function sendPushToAll(
     title: payload.title,
     body: payload.body,
     url: payload.url || '/?tab=cinebell',
-    tag: payload.tag || 'cinemate-alert'
+    tag: payload.tag || 'cinemate-alert',
+    image: payload.image || '',
+    icon: payload.icon || '/icon-192.png',
+    actionUrl: payload.actionUrl || '',
+    actions: Array.isArray(payload.actions) ? payload.actions.slice(0, 2) : []
   });
 
   const keep: StoredPushSub[] = [];

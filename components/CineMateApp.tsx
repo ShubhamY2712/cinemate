@@ -138,7 +138,8 @@ export default function CineMateApp() {
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [watchedModalItem, setWatchedModalItem] = useState<WatchlistItem | null>(null);
   const [halfModalItem, setHalfModalItem] = useState<WatchlistItem | null>(null);
-  const [dismissModalItem, setDismissModalItem] = useState<RecommendedItem | null>(null);
+  const [dismissModalItem, setDismissModalItem] = useState<(RecommendedItem | WatchlistItem) | null>(null);
+  const [dismissModalSource, setDismissModalSource] = useState<'recommended' | 'cinelounge'>('recommended');
   const [pendingChatPrompt, setPendingChatPrompt] = useState('');
   const [sharedIncoming, setSharedIncoming] = useState<{ text?: string; files?: File[] } | null>(null);
   const [pushSupported, setPushSupported] = useState(false);
@@ -427,7 +428,7 @@ export default function CineMateApp() {
         String(t || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase()
       )
     );
-    return watchedVaultPool
+    const sorted = watchedVaultPool
       .filter((x) => Boolean(x.nextChapter || x.nextSeasonAlert))
       .sort((a, b) => {
         const aLive = a.nextChapter?.isLive ? 1 : 0;
@@ -437,6 +438,13 @@ export default function CineMateApp() {
         const bFav = favSet.has(String(b.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase()) ? 1 : 0;
         return bFav - aFav;
       });
+    const seenChapters = new Set<string>();
+    return sorted.filter((x) => {
+      const key = String(x.nextChapter?.title || x.title || '').trim().toLowerCase();
+      if (!key || seenChapters.has(key)) return false;
+      seenChapters.add(key);
+      return true;
+    });
   }, [watchedVaultPool, profileMemory]);
 
   const theatreCountdownItems = useMemo(() => {
@@ -842,36 +850,75 @@ export default function CineMateApp() {
     });
   };
 
-  const handleMoveToWatchlist = async (item: WatchlistItem) => {
-    if (!unlockedPin) return;
-    const next = watchlist.map((x) =>
-      x.id === item.id ? { ...x, section: 'active' as const, addedAt: new Date().toISOString() } : x
-    );
-    setWatchlist(next);
-    persistCache(next, recommended);
-    await apiPost({ action: 'updateStatus', id: item.id, section: 'active', addedAt: new Date().toISOString() }, unlockedPin);
-    showToast(`Moved ${item.title} to Cinephile!`);
+  const handleMoveToWatchlist = (item: WatchlistItem) => {
+    requireUnlock(async (pin) => {
+      const next = watchlist.map((x) =>
+        x.id === item.id ? { ...x, section: 'active' as const, addedAt: new Date().toISOString() } : x
+      );
+      setWatchlist(next);
+      persistCache(next, recommended);
+      await apiPost({ action: 'updateStatus', id: item.id, section: 'active', addedAt: new Date().toISOString() }, pin);
+      showToast(`Moved ${item.title} to Cinephile!`);
+    });
+  };
+
+  const handleDropCinelounge = (item: WatchlistItem) => {
+    requireUnlock(() => {
+      setDismissModalSource('cinelounge');
+      setDismissModalItem(item);
+    });
   };
 
   const handleTrackNextChapter = (item: WatchlistItem) => {
     const ch = item.nextChapter;
     const chapterTitle = ch?.title || `${item.title} (Next Chapter)`;
+    const isSequel = ch?.kind === 'sequel';
+    const isLive = Boolean(ch?.isLive);
+    const rawDate = ch?.releaseDate || '';
+    const monthYear = rawDate && !isNaN(new Date(rawDate).getTime())
+      ? new Date(rawDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+      : '';
+
+    let releaseDate = '';
+    let theatricalDate = '';
+    let expectedLabel = '';
+    let ottTag = 'Included';
+
+    if (isLive) {
+      releaseDate = rawDate || new Date().toISOString().slice(0, 10);
+      ottTag = 'Included';
+    } else if (isSequel) {
+      // Movie sequel: theatrical date is tracked separately until India OTT date is announced
+      theatricalDate = rawDate;
+      expectedLabel = monthYear ? `In Theatres • ${monthYear}` : 'Coming Soon';
+      ottTag = expectedLabel;
+    } else if (rawDate) {
+      // TV series with confirmed premiere date goes to Premiere Calendar
+      releaseDate = rawDate;
+      ottTag = monthYear ? `Expected ${monthYear}` : 'Coming Soon';
+    } else {
+      expectedLabel = 'Coming Soon';
+      ottTag = 'Coming Soon';
+    }
+
     requireUnlock(async (pin) => {
       const newItem: WatchlistItem = {
         id: 'nc_' + Math.random().toString(36).slice(2, 10),
-        type: ch?.kind === 'sequel' ? 'movie' : item.type,
+        type: isSequel ? 'movie' : item.type,
         section: 'active',
         title: chapterTitle,
-        year: ch?.releaseDate ? String(ch.releaseDate).slice(0, 4) : '',
+        year: rawDate ? String(rawDate).slice(0, 4) : '',
         ott: ch?.ott || item.ott || 'Netflix',
-        ottTag: 'Included',
+        ottTag,
         genres: item.genres || [],
         mood: item.mood || [],
         language: item.language || 'English',
         hook: ch?.label || item.nextSeasonAlert || `Next chapter following ${item.title}.`,
         poster: ch?.poster || item.poster || '',
-        backdrop: item.backdrop || '',
-        releaseDate: ch?.releaseDate || '',
+        backdrop: ch?.backdrop || item.backdrop || '',
+        releaseDate,
+        theatricalDate,
+        expectedLabel,
         status: 'To Watch',
         addedAt: new Date().toISOString()
       };
@@ -888,18 +935,43 @@ export default function CineMateApp() {
 
   const handleDismissRec = (rec: RecommendedItem) => {
     requireUnlock(() => {
+      setDismissModalSource('recommended');
       setDismissModalItem(rec);
     });
   };
 
-  const handleConfirmDismissRec = (rec: RecommendedItem, reason: string) => {
+  const handleConfirmDismissRec = (target: RecommendedItem | WatchlistItem, reason: string) => {
+    const src = dismissModalSource;
     setDismissModalItem(null);
     requireUnlock(async (pin) => {
-      const res = await apiPost({ action: 'dismiss', id: rec.id, item: rec, reason: reason || 'Not Approved' }, pin);
-      if (res?.ok && Array.isArray(res.recommended)) {
-        setRecommended(res.recommended);
-        persistCache(watchlist, res.recommended);
-        showToast(reason && reason !== 'Not Approved' ? `Dropped ${rec.title} — saved to CineMate taste memory.` : `Dropped ${rec.title}.`);
+      if (src === 'cinelounge') {
+        const res = await apiPost(
+          { action: 'dropFromWatchlist', id: target.id, item: target, reason: reason || 'Dropped from Cinelounge' },
+          pin
+        );
+        if (res?.ok && Array.isArray(res.watchlist)) {
+          setWatchlist(res.watchlist);
+          persistCache(res.watchlist, recommended);
+          showToast(
+            reason && reason !== 'Not Approved'
+              ? `Dropped ${target.title} — saved to CineMate taste memory.`
+              : `Dropped ${target.title} from Cinelounge.`
+          );
+        }
+      } else {
+        const res = await apiPost(
+          { action: 'dismiss', id: target.id, item: target, reason: reason || 'Not Approved' },
+          pin
+        );
+        if (res?.ok && Array.isArray(res.recommended)) {
+          setRecommended(res.recommended);
+          persistCache(watchlist, res.recommended);
+          showToast(
+            reason && reason !== 'Not Approved'
+              ? `Dropped ${target.title} — saved to CineMate taste memory.`
+              : `Dropped ${target.title}.`
+          );
+        }
       }
     });
   };
@@ -1020,9 +1092,15 @@ export default function CineMateApp() {
 
           {/* Top Floating Badges */}
           <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-1.5">
-            <span className={`max-w-[72%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold backdrop-blur-md ${ottCls}`}>
-              {item.ott}
-            </span>
+            {item.expectedLabel || /^(coming soon|in theatres)/i.test(String(item.ottTag || '')) ? (
+              <span className="max-w-[78%] truncate rounded-full border border-gold/45 bg-[#090B12]/82 px-2 py-0.5 text-[10px] font-bold text-[#ebd594] backdrop-blur-md">
+                {item.expectedLabel || item.ottTag}
+              </span>
+            ) : (
+              <span className={`max-w-[72%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold backdrop-blur-md ${ottCls}`}>
+                {item.ott}
+              </span>
+            )}
             {isWatched && item.rating ? (
               <span className="shrink-0 rounded-full border border-gold/50 bg-black/70 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md tabular-nums">
                 ★ {item.rating}
@@ -1052,15 +1130,23 @@ export default function CineMateApp() {
           </div>
         </button>
 
-        {/* Subtle Quick Action Footer for Parked Move or Watched Post-Watch */}
-        {(isParked && unlockedPin) && (
-          <div className="border-t border-white/10 bg-[#0B0D14]/95 p-2">
+        {/* Quick Action Footer for Cinelounge: Move to Cinephile + Drop (with Reason Modal) */}
+        {isParked && (
+          <div className="flex items-center gap-1.5 border-t border-white/10 bg-[#0B0D14]/95 p-2">
             <button
               type="button"
               onClick={() => handleMoveToWatchlist(item)}
-              className="btn-gold-luxury flex min-h-[34px] w-full items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold"
+              className="btn-gold-luxury flex min-h-[34px] flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold"
             >
-              <ArrowUpRight className="h-3.5 w-3.5" /> Move to Cinephile
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Move to Cinephile</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDropCinelounge(item)}
+              className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1 rounded-lg border border-rose-400/30 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-200 transition hover:border-rose-400/55 hover:bg-rose-500/20"
+            >
+              Drop
             </button>
           </div>
         )}
@@ -1341,14 +1427,23 @@ export default function CineMateApp() {
                   </button>
                 </>
               )}
-              {isParked && unlockedPin && (
-                <button
-                  type="button"
-                  onClick={() => handleMoveToWatchlist(item)}
-                  className="btn-gold-luxury inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-[0.98]"
-                >
-                  <ArrowUpRight className="h-3.5 w-3.5" /> Move to Cinephile
-                </button>
+              {isParked && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleMoveToWatchlist(item)}
+                    className="btn-gold-luxury inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-[0.98]"
+                  >
+                    <ArrowUpRight className="h-3.5 w-3.5" /> Move to Cinephile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDropCinelounge(item)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-200 transition hover:border-rose-400/60 hover:bg-rose-500/20 active:scale-[0.98]"
+                  >
+                    Drop
+                  </button>
+                </>
               )}
               {isWatched && (
                 <button
@@ -2743,15 +2838,10 @@ export default function CineMateApp() {
             {/* TIER 3: NEXT CHAPTERS (RETURNING SEASONS & SEQUELS FROM WATCHED VAULT) */}
             {seasonAlerts.length > 0 && (
               <div className="space-y-3.5">
-                <div className="flex items-end justify-between border-b border-white/10 pb-2">
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/75">
-                      Returning Seasons &amp; Sequels
-                    </p>
-                    <h3 className="mt-0.5 flex items-center gap-2 font-display text-base font-bold tracking-wide text-white">
-                      <Sparkles className="h-4 w-4 text-gold" /> Next Chapters
-                    </h3>
-                  </div>
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <h3 className="flex items-center gap-2 font-display text-base font-bold tracking-wide text-white">
+                    <Sparkles className="h-4 w-4 text-gold" /> Next Chapters
+                  </h3>
                   <span className="text-xs font-medium text-zinc-400 tabular-nums">
                     {seasonAlerts.length} {seasonAlerts.length === 1 ? 'chapter' : 'chapters'}
                   </span>
@@ -2863,8 +2953,8 @@ export default function CineMateApp() {
                                   <Play className="h-3 w-3 fill-current" /> Watch Now
                                 </a>
                               ) : alreadyTracked ? (
-                                <span className="inline-flex min-h-[34px] shrink-0 items-center rounded-xl border border-emerald-400/30 bg-[#0d261e]/80 px-3 py-1.5 text-[11px] font-semibold text-[#a7e3cb]">
-                                  In Cinephile
+                                <span className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl border border-emerald-400/35 bg-[#0d261e]/85 px-3 py-1.5 text-[11px] font-semibold text-[#a7e3cb]">
+                                  <Check className="h-3.5 w-3.5" /> In Cinephile
                                 </span>
                               ) : (
                                 <button
@@ -2873,7 +2963,7 @@ export default function CineMateApp() {
                                     e.stopPropagation();
                                     handleTrackNextChapter(item);
                                   }}
-                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl border border-gold/45 bg-gold/12 px-3 py-1.5 text-xs font-semibold text-gold transition hover:bg-gold/22"
+                                  className="btn-gold-luxury inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-bold transition active:scale-[0.98]"
                                 >
                                   <Plus className="h-3.5 w-3.5" /> Cinephile
                                 </button>
