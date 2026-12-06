@@ -46,6 +46,7 @@ import {
   DetailDrawer,
   HalfWatchedModal,
   PickForMeModal,
+  DismissRecModal,
   PinModal,
   SettingsModal,
   TrailerModal,
@@ -137,6 +138,7 @@ export default function CineMateApp() {
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [watchedModalItem, setWatchedModalItem] = useState<WatchlistItem | null>(null);
   const [halfModalItem, setHalfModalItem] = useState<WatchlistItem | null>(null);
+  const [dismissModalItem, setDismissModalItem] = useState<RecommendedItem | null>(null);
   const [pendingChatPrompt, setPendingChatPrompt] = useState('');
   const [sharedIncoming, setSharedIncoming] = useState<{ text?: string; files?: File[] } | null>(null);
   const [pushSupported, setPushSupported] = useState(false);
@@ -830,12 +832,19 @@ export default function CineMateApp() {
   };
 
   const handleDismissRec = (rec: RecommendedItem) => {
+    requireUnlock(() => {
+      setDismissModalItem(rec);
+    });
+  };
+
+  const handleConfirmDismissRec = (rec: RecommendedItem, reason: string) => {
+    setDismissModalItem(null);
     requireUnlock(async (pin) => {
-      const res = await apiPost({ action: 'dismiss', id: rec.id, item: rec, reason: 'Not Approved' }, pin);
+      const res = await apiPost({ action: 'dismiss', id: rec.id, item: rec, reason: reason || 'Not Approved' }, pin);
       if (res?.ok && Array.isArray(res.recommended)) {
         setRecommended(res.recommended);
         persistCache(watchlist, res.recommended);
-        showToast(`Dismissed ${rec.title}.`);
+        showToast(reason && reason !== 'Not Approved' ? `Dropped ${rec.title} — saved to CineMate taste memory.` : `Dropped ${rec.title}.`);
       }
     });
   };
@@ -2886,6 +2895,7 @@ export default function CineMateApp() {
       />
       <WatchedRatingModal item={watchedModalItem} onClose={() => setWatchedModalItem(null)} onSave={handleSaveWatched} />
       <HalfWatchedModal item={halfModalItem} onClose={() => setHalfModalItem(null)} onSave={handleSaveHalf} />
+      <DismissRecModal item={dismissModalItem} onClose={() => setDismissModalItem(null)} onConfirm={handleConfirmDismissRec} />
       <PickForMeModal
         open={pick2Open}
         watchlist={watchlist}
