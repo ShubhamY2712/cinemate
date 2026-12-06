@@ -101,6 +101,7 @@ export default function CineMateApp() {
 
   const [spotlightId, setSpotlightId] = useState<string>('');
   const [spotlightMeta, setSpotlightMeta] = useState<{ backdrop?: string; voteAverage?: string; trailerKey?: string } | null>(null);
+  const [spotlightPaused, setSpotlightPaused] = useState(false);
   const [search, setSearch] = useState('');
   const [ottFilter, setOttFilter] = useState('All');
   const [genreFilter, setGenreFilter] = useState('All');
@@ -612,10 +613,27 @@ export default function CineMateApp() {
     () => activePool.filter((x) => (x.status || 'To Watch') === 'To Watch'),
     [activePool]
   );
+  const spotlightSlides = useMemo(() => {
+    const withBackdrop = spotlightPool.filter((x) => Boolean(x.backdrop));
+    const withoutBackdrop = spotlightPool.filter((x) => !x.backdrop);
+    return [...withBackdrop, ...withoutBackdrop].slice(0, 5);
+  }, [spotlightPool]);
   const spotlight = useMemo(
-    () => spotlightPool.find((x) => x.id === spotlightId) || spotlightPool[0] || null,
-    [spotlightPool, spotlightId]
+    () => spotlightPool.find((x) => x.id === spotlightId) || spotlightSlides[0] || spotlightPool[0] || null,
+    [spotlightPool, spotlightSlides, spotlightId]
   );
+
+  useEffect(() => {
+    if (activePage !== 'watchlist' || spotlightPaused || spotlightSlides.length <= 1) return;
+    const timer = setInterval(() => {
+      setSpotlightId((cur) => {
+        const idx = spotlightSlides.findIndex((x) => x.id === cur);
+        const nextIdx = idx >= 0 ? (idx + 1) % spotlightSlides.length : 1 % spotlightSlides.length;
+        return spotlightSlides[nextIdx].id;
+      });
+    }, 9000);
+    return () => clearInterval(timer);
+  }, [activePage, spotlightPaused, spotlightSlides]);
 
   useEffect(() => {
     if (!spotlight?.title) return;
@@ -1340,7 +1358,7 @@ export default function CineMateApp() {
                     <motion.span
                       layoutId="deskNavPill"
                       transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 rounded-lg bg-gold shadow-[0_4px_16px_rgba(230,184,79,0.28)]"
+                      className="btn-gold-luxury absolute inset-0 rounded-lg"
                     />
                   )}
                   <Icon className="relative z-10 h-4 w-4" />
@@ -1415,8 +1433,18 @@ export default function CineMateApp() {
             {/* Full-Bleed Cinematic Hero Stage (Apple TV+ / MUBI Style) */}
             {spotlight && (() => {
               const hasBackdrop = Boolean(spotlightMeta?.backdrop || spotlight.backdrop);
+              const spGenres = normalizeGenresForDisplay(spotlight.genres, profileMemory?.extraGenres || [], false).slice(0, 2);
+              const spMoods = normalizeMoodsForDisplay(spotlight.mood, profileMemory?.extraMoods || [], false).slice(0, 2);
               return (
-              <div className="hero-stage relative min-h-[340px] overflow-hidden rounded-3xl sm:min-h-[400px]">
+              <div
+                onClick={() => setDetailItem(spotlight)}
+                onMouseEnter={() => setSpotlightPaused(true)}
+                onMouseLeave={() => setSpotlightPaused(false)}
+                className="hero-stage group relative min-h-[350px] cursor-pointer overflow-hidden rounded-3xl sm:min-h-[415px]"
+              >
+                {/* Top Champagne-Gold Hairline */}
+                <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
+
                 {/* Full-bleed widescreen backdrop with upper-third focal framing + smooth crossfade */}
                 <div className="pointer-events-none absolute inset-0 overflow-hidden">
                   <AnimatePresence mode="wait">
@@ -1425,7 +1453,7 @@ export default function CineMateApp() {
                       initial={{ opacity: 0, scale: 1.03 }}
                       animate={{ opacity: hasBackdrop ? 0.86 : 0.38, scale: 1 }}
                       exit={{ opacity: 0 }}
-                      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                       referrerPolicy="no-referrer"
                       src={spotlightMeta?.backdrop || spotlight.backdrop || spotlight.poster || FALLBACK_POSTER}
                       alt=""
@@ -1437,127 +1465,249 @@ export default function CineMateApp() {
                     />
                   </AnimatePresence>
                   {/* Focused readability vignette on bottom-left, keeping upper/right artwork bright & crisp */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#090B12] via-[#090B12]/55 to-transparent" />
-                  <div className="absolute inset-0 bg-gradient-to-r from-[#090B12]/88 via-[#090B12]/38 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#090B12] via-[#090B12]/58 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#090B12]/90 via-[#090B12]/42 to-transparent" />
                 </div>
 
-                <div className="relative z-10 flex min-h-[340px] flex-col justify-end p-5 sm:min-h-[400px] sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:p-7">
+                <div className="relative z-10 flex min-h-[350px] flex-col justify-end p-5 sm:min-h-[415px] sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:p-7">
                   <AnimatePresence mode="wait">
-                  <motion.div
-                    key={spotlight.id}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                    className="min-w-0 max-w-2xl flex-1"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gold backdrop-blur-md">
-                        <span className="h-1.5 w-1.5 rounded-full bg-gold" />
-                        Tonight&apos;s Feature
-                      </span>
-                      <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold backdrop-blur-md ${ottBadgeClass(spotlight.ott)}`}>
-                        {spotlight.ott} • {spotlight.ottTag || 'Included'}
-                      </span>
-                      {(spotlightMeta?.voteAverage || spotlight.voteAverage) && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/50 px-2.5 py-0.5 text-xs font-bold text-amber-300 backdrop-blur-md tabular-nums">
-                          ★ {spotlightMeta?.voteAverage || spotlight.voteAverage}
+                    <motion.div
+                      key={spotlight.id}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -5 }}
+                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                      className="min-w-0 max-w-2xl flex-1"
+                    >
+                      <motion.div
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.22, delay: 0.03 }}
+                        className="flex flex-wrap items-center gap-2"
+                      >
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gold backdrop-blur-md">
+                          <span className="h-1.5 w-1.5 rounded-full bg-gold" />
+                          Tonight&apos;s Feature
                         </span>
-                      )}
-                      {spotlight.runtime && (
-                        <span className="rounded-full border border-white/15 bg-black/45 px-2.5 py-0.5 text-xs font-medium text-zinc-200 backdrop-blur-md tabular-nums">
-                          {spotlight.runtime}
+                        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold backdrop-blur-md ${ottBadgeClass(spotlight.ott)}`}>
+                          {spotlight.ott} • {spotlight.ottTag || 'Included'}
                         </span>
-                      )}
-                    </div>
+                        {(spotlightMeta?.voteAverage || spotlight.voteAverage) && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/50 px-2.5 py-0.5 text-xs font-bold text-amber-300 backdrop-blur-md tabular-nums">
+                            ★ {spotlightMeta?.voteAverage || spotlight.voteAverage}
+                          </span>
+                        )}
+                        {spotlight.runtime && (
+                          <span className="rounded-full border border-white/15 bg-black/45 px-2.5 py-0.5 text-xs font-medium text-zinc-200 backdrop-blur-md tabular-nums">
+                            {spotlight.runtime}
+                          </span>
+                        )}
+                      </motion.div>
 
-                    <h2 className="mt-3 font-display text-2xl font-bold tracking-tight text-white drop-shadow-md sm:text-4xl">
-                      {spotlight.title}{' '}
-                      {spotlight.year && <span className="text-lg font-normal text-gold/90 sm:text-2xl">({spotlight.year})</span>}
-                    </h2>
-                    <p className="mt-2 line-clamp-2 max-w-xl text-sm leading-relaxed text-zinc-200/95 sm:text-[15px]">
-                      {spotlight.hook || ''}
-                    </p>
+                      <motion.h2
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.25, delay: 0.06 }}
+                        className="mt-3 font-display text-2xl font-bold tracking-tight text-white drop-shadow-md transition group-hover:text-gold sm:text-4xl"
+                      >
+                        {spotlight.title}{' '}
+                        {spotlight.year && <span className="text-lg font-normal text-gold/90 sm:text-2xl">({spotlight.year})</span>}
+                      </motion.h2>
 
-                    <div className="mt-5 flex flex-nowrap items-center gap-2 sm:gap-2.5">
-                      {spotlight.url && (
-                        <a
-                          href={spotlight.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="btn-gold-luxury inline-flex min-h-[42px] shrink-0 items-center justify-center rounded-xl px-4 py-2 text-xs font-bold tracking-wide sm:min-h-[44px] sm:px-5"
+                      <motion.p
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.26, delay: 0.1 }}
+                        className="mt-2 line-clamp-2 max-w-xl text-sm leading-relaxed text-zinc-200/95 sm:text-[15px]"
+                      >
+                        {spotlight.hook || ''}
+                      </motion.p>
+
+                      {(spGenres.length > 0 || spMoods.length > 0) && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 5 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.26, delay: 0.13 }}
+                          className="mt-3 flex flex-wrap items-center gap-1.5"
                         >
-                          Watch Now
-                        </a>
+                          {spGenres.map((g) => (
+                            <span
+                              key={g}
+                              className="rounded-full border border-gold/30 bg-gold/[0.10] px-2.5 py-0.5 text-[10px] font-medium text-[#ebd594] backdrop-blur-md"
+                            >
+                              {g}
+                            </span>
+                          ))}
+                          {spMoods.map((m) => (
+                            <span
+                              key={m}
+                              className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-2.5 py-0.5 text-[10px] font-medium text-[#a7e3cb] backdrop-blur-md"
+                            >
+                              {m}
+                            </span>
+                          ))}
+                        </motion.div>
                       )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setTrailerState({
-                            title: spotlight.title,
-                            year: spotlight.year,
-                            type: spotlight.type,
-                            key: spotlightMeta?.trailerKey || spotlight.trailerKey
-                          })
-                        }
-                        className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-gold/40 bg-[#090B12]/70 px-3.5 py-2 text-xs font-semibold text-gold backdrop-blur-md hover:bg-gold/15 sm:min-h-[44px] sm:px-4"
+
+                      <motion.div
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.26, delay: 0.16 }}
+                        className="mt-4 flex flex-nowrap items-center gap-2 sm:gap-2.5"
                       >
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                        <span className="sm:hidden">Trailer</span>
-                        <span className="hidden sm:inline">Watch Trailer</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={shuffleSpotlight}
-                        className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-zinc-100 backdrop-blur-md hover:border-gold/45 sm:min-h-[44px] sm:px-3.5"
-                      >
-                        <Shuffle className="h-3.5 w-3.5" /> Shuffle
-                      </button>
-                    </div>
-                  </motion.div>
+                        {spotlight.url && (
+                          <a
+                            href={spotlight.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="btn-gold-luxury inline-flex min-h-[42px] shrink-0 items-center justify-center rounded-xl px-4 py-2 text-xs font-bold tracking-wide sm:min-h-[44px] sm:px-5"
+                          >
+                            Watch Now
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setTrailerState({
+                              title: spotlight.title,
+                              year: spotlight.year,
+                              type: spotlight.type,
+                              key: spotlightMeta?.trailerKey || spotlight.trailerKey
+                            });
+                          }}
+                          className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-gold/40 bg-[#090B12]/70 px-3.5 py-2 text-xs font-semibold text-gold backdrop-blur-md transition hover:bg-gold/15 sm:min-h-[44px] sm:px-4"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                          <span className="sm:hidden">Trailer</span>
+                          <span className="hidden sm:inline">Watch Trailer</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            shuffleSpotlight();
+                          }}
+                          className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-semibold text-zinc-100 backdrop-blur-md transition hover:border-gold/45 hover:text-gold sm:min-h-[44px] sm:px-3.5"
+                        >
+                          <Shuffle className="h-3.5 w-3.5" /> Shuffle
+                        </button>
+                      </motion.div>
+                    </motion.div>
                   </AnimatePresence>
 
-                  {/* Clean uncropped vertical poster accent only when a title lacks a widescreen backdrop */}
-                  {!hasBackdrop && spotlight.poster && (
-                    <div className="hidden shrink-0 sm:block">
-                      <img
-                        referrerPolicy="no-referrer"
-                        src={spotlight.poster}
-                        alt={spotlight.title}
-                        className="h-56 w-40 rounded-2xl border border-gold/35 object-cover object-top shadow-[0_18px_40px_rgba(0,0,0,0.65)]"
-                      />
-                    </div>
-                  )}
+                  <div className="mt-4 flex items-center justify-between gap-3 sm:mt-0 sm:flex-col sm:items-end sm:justify-end">
+                    {/* Clean uncropped vertical poster accent only when a title lacks a widescreen backdrop */}
+                    {!hasBackdrop && spotlight.poster && (
+                      <div className="hidden shrink-0 sm:block">
+                        <img
+                          referrerPolicy="no-referrer"
+                          src={spotlight.poster}
+                          alt={spotlight.title}
+                          className="h-56 w-40 rounded-2xl border border-gold/35 object-cover object-top shadow-[0_18px_40px_rgba(0,0,0,0.65)]"
+                        />
+                      </div>
+                    )}
+
+                    {/* Subtle Champagne-Gold Slide Indicators */}
+                    {spotlightSlides.length > 1 && (
+                      <div
+                        className="flex items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-2.5 py-1.5 backdrop-blur-md"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {spotlightSlides.map((slide) => {
+                          const active = slide.id === spotlight.id;
+                          return (
+                            <button
+                              key={slide.id}
+                              type="button"
+                              aria-label={`Show ${slide.title}`}
+                              onClick={() => setSpotlightId(slide.id)}
+                              className={`h-1.5 rounded-full transition-all duration-300 ${
+                                active ? 'w-5 bg-gold shadow-[0_0_10px_rgba(230,184,79,0.6)]' : 'w-1.5 bg-white/30 hover:bg-white/60'
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
+
+                {/* Razor-Thin Champagne-Gold Auto-Advance Progress Bar */}
+                {spotlightSlides.length > 1 && !spotlightPaused && (
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[2px] bg-white/[0.06]">
+                    <motion.div
+                      key={`progress-${spotlight.id}`}
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{ duration: 9, ease: 'linear' }}
+                      className="h-full origin-left bg-gradient-to-r from-gold/50 via-gold to-[#F4D584]"
+                    />
+                  </div>
+                )}
               </div>
               );
             })()}
 
-            {/* Unified Editorial Glass Ribbon (KPIs + Pick for Me 2.0) */}
+            {/* Unified Editorial Glass Ribbon (Interactive KPIs + Pick for Me AI) */}
             <div className="glass-card overflow-hidden rounded-2xl">
               <div className="grid grid-cols-2 divide-y divide-white/10 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
-                <div className="border-r border-white/10 p-3.5 sm:border-r-0 sm:px-5 sm:py-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('All');
+                    setOttFilter('All');
+                    setGenreFilter('All');
+                    setMoodFilter('All');
+                    setSearch('');
+                  }}
+                  className={`border-r border-white/10 p-3.5 text-left transition hover:bg-white/[0.04] sm:border-r-0 sm:px-5 sm:py-4 ${
+                    statusFilter === 'All' && ottFilter === 'All' && genreFilter === 'All' && moodFilter === 'All'
+                      ? 'bg-white/[0.03]'
+                      : ''
+                  }`}
+                >
                   <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Active Queue</p>
                   <p className="mt-1 font-display text-2xl font-bold text-white tabular-nums">{activePool.length}</p>
-                </div>
-                <div className="p-3.5 sm:px-5 sm:py-4">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === 'To Watch' ? 'All' : 'To Watch')}
+                  className={`p-3.5 text-left transition hover:bg-white/[0.04] sm:px-5 sm:py-4 ${
+                    statusFilter === 'To Watch' ? 'bg-gold/[0.07] shadow-[inset_0_-2px_0_rgba(230,184,79,0.75)]' : ''
+                  }`}
+                >
                   <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">To Watch</p>
                   <p className="mt-1 font-display text-2xl font-bold text-gold tabular-nums">
                     {activePool.filter((x) => (x.status || 'To Watch') === 'To Watch').length}
                   </p>
-                </div>
-                <div className="border-r border-white/10 p-3.5 sm:border-r-0 sm:px-5 sm:py-4">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === 'Half-Watched' ? 'All' : 'Half-Watched')}
+                  className={`border-r border-white/10 p-3.5 text-left transition hover:bg-white/[0.04] sm:border-r-0 sm:px-5 sm:py-4 ${
+                    statusFilter === 'Half-Watched' ? 'bg-amber-400/[0.07] shadow-[inset_0_-2px_0_rgba(251,191,36,0.75)]' : ''
+                  }`}
+                >
                   <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Paused</p>
                   <p className="mt-1 font-display text-2xl font-bold text-amber-300 tabular-nums">
                     {activePool.filter((x) => x.status === 'Half-Watched').length}
                   </p>
-                </div>
-                <div className="p-3.5 sm:px-5 sm:py-4">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === 'Watched' ? 'All' : 'Watched')}
+                  className={`p-3.5 text-left transition hover:bg-white/[0.04] sm:px-5 sm:py-4 ${
+                    statusFilter === 'Watched' ? 'bg-emerald-400/[0.07] shadow-[inset_0_-2px_0_rgba(52,211,153,0.75)]' : ''
+                  }`}
+                >
                   <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Watched Vault</p>
                   <p className="mt-1 font-display text-2xl font-bold text-emerald-300 tabular-nums">
                     {watchedVaultPool.length}
                   </p>
-                </div>
+                </button>
                 <div className="col-span-2 flex items-center justify-center p-3 sm:col-span-1 sm:p-3.5">
                   <button
                     type="button"
@@ -1569,7 +1719,6 @@ export default function CineMateApp() {
                 </div>
               </div>
             </div>
-
             {/* Sleek Editorial Filter Strip (Search + OTT Quick Pills + Compact Chips) */}
             <div className="glass-card space-y-2.5 rounded-2xl p-3 sm:p-3.5">
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
@@ -1638,7 +1787,7 @@ export default function CineMateApp() {
                         <motion.span
                           layoutId="ottFilterPill"
                           transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                          className="absolute inset-0 rounded-full bg-gold shadow-sm"
+                          className="btn-gold-luxury absolute inset-0 rounded-full"
                         />
                       )}
                       <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -2778,11 +2927,14 @@ export default function CineMateApp() {
       <PickForMeModal
         open={pick2Open}
         watchlist={watchlist}
+        extraGenres={profileMemory?.extraGenres || []}
+        extraMoods={profileMemory?.extraMoods || []}
         onClose={() => setPick2Open(false)}
         onOpenTrailer={(t) => {
           setPick2Open(false);
           setTrailerState(t);
         }}
+        onOpenDetails={(it) => setDetailItem(it)}
       />
       <PostWatchModal item={postWatchItem} onClose={() => setPostWatchItem(null)} />
       <WrappedModal open={wrappedOpen} vault={watchedVaultPool} onClose={() => setWrappedOpen(false)} showToast={showToast} />
@@ -2795,15 +2947,17 @@ export default function CineMateApp() {
         onExportBackup={handleExportBackup}
       />
 
-      {/* Toast */}
+      {/* Obsidian Luxury Toast */}
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 18 }}
-            className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full border border-gold/40 bg-elevated/95 px-4 py-2 text-xs font-semibold text-gold shadow-2xl backdrop-blur-md sm:bottom-6"
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+            className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 overflow-hidden rounded-full border border-gold/40 bg-gradient-to-b from-[#151A2C]/95 to-[#0B0E18]/95 px-4 py-2 text-xs font-semibold text-gold shadow-[0_18px_44px_rgba(0,0,0,0.78)] backdrop-blur-xl sm:bottom-6"
           >
+            <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
             {toast}
           </motion.div>
         )}

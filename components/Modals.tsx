@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
-import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart } from 'lucide-react';
+import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw } from 'lucide-react';
 import type { ProfileMemory, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
 import { formatStars, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass } from '@/lib/formatChat';
@@ -100,7 +100,7 @@ export function TrailerModal({
                     href={ytSearch}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gold px-4 py-2 text-xs font-bold text-obsidian hover:bg-goldHover"
+                    className="btn-gold-luxury mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold"
                   >
                     Watch on YouTube <ExternalLink className="h-3.5 w-3.5" />
                   </a>
@@ -771,34 +771,114 @@ export function HalfWatchedModal({
 export function PickForMeModal({
   open,
   watchlist,
+  extraGenres = [],
+  extraMoods = [],
   onClose,
-  onOpenTrailer
+  onOpenTrailer,
+  onOpenDetails
 }: {
   open: boolean;
   watchlist: WatchlistItem[];
+  extraGenres?: string[];
+  extraMoods?: string[];
   onClose: () => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
+  onOpenDetails?: (item: WatchlistItem) => void;
 }) {
   const [timeOpt, setTimeOpt] = useState<'any' | 'short' | 'movie' | 'binge'>('any');
   const [vibeOpt, setVibeOpt] = useState<'any' | 'solo' | 'family'>('any');
+  const [moodOpt, setMoodOpt] = useState<string>('any');
   const [pick, setPick] = useState<WatchlistItem | null>(null);
+  const [whyTonight, setWhyTonight] = useState<string>('');
+  const [aiPowered, setAiPowered] = useState<boolean>(false);
+  const [busy, setBusy] = useState<boolean>(false);
+  const [excludeIds, setExcludeIds] = useState<string[]>([]);
 
-  const runPick = () => {
-    let pool = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
-    if (timeOpt === 'movie') pool = pool.filter((x) => x.type !== 'series');
-    else if (timeOpt === 'binge' || timeOpt === 'short') {
-      pool = pool.filter((x) => x.type === 'series' || /min|4\dm|3\dm/i.test(x.runtime || ''));
+  useEffect(() => {
+    if (!open) {
+      setExcludeIds([]);
+    }
+  }, [open]);
+
+  const runLocalFallback = (excluded: string[]) => {
+    const base = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
+    let pool = base.filter((x) => !excluded.includes(x.id));
+    if (!pool.length) pool = base;
+    if (timeOpt === 'movie') {
+      const m = pool.filter((x) => x.type !== 'series');
+      if (m.length) pool = m;
+    } else if (timeOpt === 'short' || timeOpt === 'binge') {
+      const s = pool.filter((x) => x.type === 'series' || /min|4\dm|3\dm|trilogy|parts/i.test(x.runtime || x.title || ''));
+      if (s.length) pool = s;
     }
     if (vibeOpt === 'family') {
-      pool = pool.filter((x) =>
-        /family|cozy|comfort|comedy|feel-good|heartwarming|holiday/i.test(
+      const f = pool.filter((x) =>
+        /family|cozy|comfort|comedy|feel-good|heartwarming|holiday|romance/i.test(
           `${(x.genres || []).join(' ')} ${Array.isArray(x.mood) ? x.mood.join(' ') : x.mood || ''}`
         )
       );
+      if (f.length) pool = f;
+    } else if (vibeOpt === 'solo') {
+      const s = pool.filter((x) =>
+        /thriller|mystery|crime|detective|dark|gritty|mind-bending|action|fast-paced|slow-burn|intense/i.test(
+          `${(x.genres || []).join(' ')} ${Array.isArray(x.mood) ? x.mood.join(' ') : x.mood || ''} ${x.hook || ''}`
+        )
+      );
+      if (s.length) pool = s;
     }
-    if (!pool.length) pool = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
-    if (pool.length) setPick(pool[Math.floor(Math.random() * pool.length)]);
+    if (moodOpt !== 'any') {
+      const needle = moodOpt.toLowerCase();
+      const mm = pool.filter((x) =>
+        `${(x.genres || []).join(' ')} ${Array.isArray(x.mood) ? x.mood.join(' ') : x.mood || ''} ${x.hook || ''}`
+          .toLowerCase()
+          .includes(needle)
+      );
+      if (mm.length) pool = mm;
+    }
+    if (pool.length) {
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      setPick(chosen);
+      setAiPowered(false);
+      setWhyTonight(
+        `Matched to your ${vibeOpt === 'solo' ? 'solo intense' : vibeOpt === 'family' ? 'warm family' : 'active'} queue—ready to stream on ${chosen.ott || 'OTT'}.`
+      );
+      setExcludeIds((prev) => [...prev.slice(-8), chosen.id]);
+    }
   };
+
+  const runPick = async (isNext = false) => {
+    const nextExcluded = isNext && pick ? [...excludeIds.slice(-8), pick.id] : excludeIds;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/pick', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          timeOpt,
+          vibeOpt,
+          moodOpt,
+          excludeIds: nextExcluded,
+          localHour: new Date().getHours()
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data?.ok && data?.pick) {
+        setPick(data.pick);
+        setWhyTonight(data.whyTonight || '');
+        setAiPowered(Boolean(data.aiPowered));
+        setExcludeIds((prev) => [...prev.slice(-8), String(data.pick.id)]);
+      } else {
+        runLocalFallback(nextExcluded);
+      }
+    } catch {
+      runLocalFallback(nextExcluded);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pickGenres = pick ? normalizeGenresForDisplay(pick.genres, extraGenres, false).slice(0, 3) : [];
+  const pickMoods = pick ? normalizeMoodsForDisplay(pick.mood, extraMoods, false).slice(0, 2) : [];
 
   return (
     <AnimatePresence>
@@ -814,25 +894,33 @@ export function PickForMeModal({
             initial={{ scale: 0.94, opacity: 0, y: 12 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-gold/30 bg-elevated p-5 shadow-2xl sm:p-6"
+            className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-gold/30 bg-gradient-to-b from-[#111524] via-[#0B0E18] to-[#080A11] p-5 shadow-[0_28px_72px_rgba(0,0,0,0.85)] sm:p-6"
           >
-            <div className="flex items-center justify-between">
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="font-display text-lg font-bold text-gold">Decide in 15 Seconds</h3>
-                <p className="text-xs text-zinc-400">Pick your time &amp; vibe for tonight&apos;s instant match.</p>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/80">CineMate AI Concierge</p>
+                <h3 className="mt-0.5 font-display text-xl font-bold text-white">Decide in 15 Seconds</h3>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Weighs your Watched Vault DNA, Favourites &amp; tonight&apos;s vibe.
+                </p>
               </div>
               <button
+                type="button"
                 onClick={onClose}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 text-zinc-300 hover:border-gold"
+                aria-label="Close"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] text-zinc-300 transition hover:border-gold/50 hover:text-gold"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
             <div className="mt-4 space-y-3.5">
               <div>
-                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">Time Available</p>
-                <div className="flex flex-wrap gap-2">
+                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Time Available</p>
+                <div className="flex flex-wrap gap-1.5">
                   {[
                     ['any', 'Any Time'],
                     ['short', '< 45m / Ep'],
@@ -843,10 +931,10 @@ export function PickForMeModal({
                       key={id}
                       type="button"
                       onClick={() => setTimeOpt(id as any)}
-                      className={`min-h-[36px] rounded-xl border px-3 py-1 text-xs transition ${
+                      className={`min-h-[34px] rounded-xl border px-3 py-1 text-xs transition ${
                         timeOpt === id
-                          ? 'border-gold bg-gold font-bold text-obsidian'
-                          : 'border-white/15 bg-obsidian font-semibold text-zinc-300'
+                          ? 'border-gold/55 bg-gold/15 font-bold text-gold shadow-[0_0_16px_rgba(230,184,79,0.14)]'
+                          : 'border-white/10 bg-white/[0.03] font-medium text-zinc-300 hover:border-gold/35 hover:text-white'
                       }`}
                     >
                       {label}
@@ -854,9 +942,10 @@ export function PickForMeModal({
                   ))}
                 </div>
               </div>
+
               <div>
-                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">Watching With</p>
-                <div className="flex flex-wrap gap-2">
+                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Watching With</p>
+                <div className="flex flex-wrap gap-1.5">
                   {[
                     ['any', 'Any Vibe'],
                     ['solo', 'Solo / Intense'],
@@ -866,10 +955,10 @@ export function PickForMeModal({
                       key={id}
                       type="button"
                       onClick={() => setVibeOpt(id as any)}
-                      className={`min-h-[36px] rounded-xl border px-3 py-1 text-xs transition ${
+                      className={`min-h-[34px] rounded-xl border px-3 py-1 text-xs transition ${
                         vibeOpt === id
-                          ? 'border-gold bg-gold font-bold text-obsidian'
-                          : 'border-white/15 bg-obsidian font-semibold text-zinc-300'
+                          ? 'border-gold/55 bg-gold/15 font-bold text-gold shadow-[0_0_16px_rgba(230,184,79,0.14)]'
+                          : 'border-white/10 bg-white/[0.03] font-medium text-zinc-300 hover:border-gold/35 hover:text-white'
                       }`}
                     >
                       {label}
@@ -877,48 +966,133 @@ export function PickForMeModal({
                   ))}
                 </div>
               </div>
+
+              <div>
+                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Mood Lens (Optional)</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    ['any', 'Any Mood'],
+                    ['cozy', 'Cozy / Comfort'],
+                    ['mind-bending', 'Mind-Bending'],
+                    ['laugh-out-loud', 'Laugh-Out-Loud'],
+                    ['emotional', 'Emotional'],
+                    ['dark', 'Dark & Gritty'],
+                    ['fast-paced', 'Fast-Paced']
+                  ].map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setMoodOpt(id)}
+                      className={`min-h-[32px] rounded-full border px-3 py-1 text-[11px] transition ${
+                        moodOpt === id
+                          ? 'border-emerald-400/45 bg-[#0d261e] font-semibold text-[#a7e3cb]'
+                          : 'border-white/10 bg-white/[0.03] font-medium text-zinc-400 hover:border-emerald-400/30 hover:text-zinc-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={runPick}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gold px-4 py-2.5 text-sm font-bold text-obsidian hover:bg-goldHover"
+                disabled={busy}
+                onClick={() => runPick(false)}
+                className="btn-gold-luxury inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-70"
               >
-                <Sparkles className="h-4 w-4" /> Reveal Tonight&apos;s Pick
+                {busy ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" /> Curating with CineMate AI…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" /> Reveal Tonight&apos;s Pick
+                  </>
+                )}
               </button>
             </div>
+
             {pick && (
               <motion.div
                 key={pick.id}
-                initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                initial={{ opacity: 0, y: 10, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                className="mt-4 rounded-2xl border border-gold/35 bg-obsidian/95 p-4"
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="relative mt-4 overflow-hidden rounded-2xl border border-gold/35 bg-[#0A0D16]/95 p-4 shadow-xl"
               >
-                <div className="flex items-center gap-3.5">
-                  <img
-                    referrerPolicy="no-referrer"
-                    src={pick.poster || FALLBACK_POSTER}
-                    alt={pick.title}
-                    className="h-24 w-16 shrink-0 rounded-xl border border-gold/30 object-cover"
-                  />
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/50 to-transparent" />
+                <div className="flex items-start gap-3.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenDetails) {
+                        onClose();
+                        onOpenDetails(pick);
+                      }
+                    }}
+                    className="poster-sheen relative aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl border border-white/15 bg-obsidian shadow-lg transition hover:border-gold/50"
+                  >
+                    <img
+                      referrerPolicy="no-referrer"
+                      src={pick.poster || FALLBACK_POSTER}
+                      onError={(e) => {
+                        e.currentTarget.src = FALLBACK_POSTER;
+                      }}
+                      alt={pick.title}
+                      className="h-full w-full object-cover object-top"
+                    />
+                  </button>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-gold">Tonight&apos;s Match</p>
-                    <h4 className="font-display text-base font-bold text-white">
-                      {pick.title} <span className="text-xs text-gold">({pick.year || ''})</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold">
+                        <Sparkles className="h-2.5 w-2.5" />
+                        {aiPowered ? 'AI Curated' : 'Taste DNA Match'}
+                      </span>
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${ottBadgeClass(pick.ott)}`}>
+                        {pick.ott || 'OTT'}
+                      </span>
+                    </div>
+                    <h4 className="mt-1.5 font-display text-base font-bold leading-snug text-white">
+                      {pick.title} {pick.year && <span className="font-sans text-xs font-semibold text-gold/90">({pick.year})</span>}
                     </h4>
-                    <p className="text-xs text-zinc-400">
-                      {pick.ott} • {pick.runtime || 'TBA'}
-                    </p>
-                    <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">{pick.hook || ''}</p>
+                    {pick.runtime && <p className="text-[11px] text-zinc-400">{pick.runtime}</p>}
+                    {whyTonight && (
+                      <p className="mt-2 border-l-2 border-gold/55 pl-2.5 text-xs leading-relaxed text-zinc-200">
+                        {whyTonight}
+                      </p>
+                    )}
+                    {(pickGenres.length > 0 || pickMoods.length > 0) && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {pickGenres.map((g) => (
+                          <span
+                            key={g}
+                            className="rounded-full border border-gold/30 bg-gold/[0.08] px-2 py-0.5 text-[10px] font-medium text-[#ebd594]"
+                          >
+                            {g}
+                          </span>
+                        ))}
+                        {pickMoods.map((m) => (
+                          <span
+                            key={m}
+                            className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-2 py-0.5 text-[10px] font-medium text-[#a7e3cb]"
+                          >
+                            {m}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-3.5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                   {pick.url && (
                     <a
                       href={pick.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[38px] items-center rounded-xl bg-gold px-3.5 py-1.5 text-xs font-bold text-obsidian hover:bg-goldHover"
+                      className="btn-gold-luxury inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
                     >
-                      Watch Now
+                      <Play className="h-3.5 w-3.5 fill-current" /> Watch Now
                     </a>
                   )}
                   <button
@@ -931,9 +1105,17 @@ export function PickForMeModal({
                         key: pick.trailerKey
                       })
                     }
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-gold/35 bg-obsidian px-3.5 py-1.5 text-xs font-semibold text-gold"
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-gold/35 bg-white/[0.03] px-3.5 py-1.5 text-xs font-semibold text-gold transition hover:bg-gold/10"
                   >
-                    <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
+                    <Play className="h-3.5 w-3.5 fill-current" /> Trailer
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => runPick(true)}
+                    className="col-span-2 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-1.5 text-xs font-semibold text-zinc-200 transition hover:border-gold/45 hover:text-gold disabled:opacity-60 sm:col-span-1"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} /> Next Pick
                   </button>
                 </div>
               </motion.div>
