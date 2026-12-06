@@ -164,6 +164,7 @@ export function DetailDrawer({
     seasonNumber: number;
     episodeCount?: number;
     poster?: string;
+    backdrop?: string;
     overview?: string;
     voteAverage?: string;
   };
@@ -239,9 +240,10 @@ export function DetailDrawer({
           rating: p.rating,
           seasonNumber: sNum,
           episodeCount: tSeason?.episodeCount,
-          poster: tSeason?.poster || '',
+          poster: (p as any).poster || tSeason?.poster || '',
+          backdrop: (p as any).backdrop || '',
           overview: tSeason?.overview || '',
-          voteAverage: tSeason?.voteAverage || ''
+          voteAverage: (p as any).voteAverage || tSeason?.voteAverage || ''
         };
       });
 
@@ -417,15 +419,20 @@ export function DetailDrawer({
     : item?.poster || live?.poster || FALLBACK_POSTER;
 
   const slideBackdrop = activePart
-    ? activePartDetails?.backdrop || live?.backdrop || item?.backdrop || ''
+    ? activePartDetails?.backdrop || activePart.backdrop || live?.backdrop || item?.backdrop || ''
     : live?.backdrop || item?.backdrop || '';
 
   const slideTitle = (() => {
     if (!item) return '';
     if (!activePart) return item.title;
     if (item.type === 'series') {
-      const seasonLabel = /^season\s+\d+/i.test(activePart.title)
-        ? activePart.title
+      const ptTitle = String(activePart.title || '').trim();
+      const isGenericSeason = !ptTitle || /^season\s+\d+$/i.test(ptTitle) || /^s\d+$/i.test(ptTitle);
+      if (!isGenericSeason && ptTitle.toLowerCase() !== String(item.title || '').trim().toLowerCase()) {
+        return ptTitle;
+      }
+      const seasonLabel = /^season\s+\d+/i.test(ptTitle)
+        ? ptTitle
         : `Season ${activePart.seasonNumber || activePart.origIdx + 1}`;
       return `${item.title} — ${seasonLabel}`;
     }
