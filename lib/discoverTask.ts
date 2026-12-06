@@ -43,13 +43,23 @@ export async function runDiscoveryTask(redis: any) {
   ].join('\n');
 
   let added = 0;
+  let discoverError = '';
   const newlyAddedTitles: string[] = [];
 
   try {
     const rawText = await callGemini({ parts: [{ text: prompt }], temperature: 0.5, jsonMode: true });
-    const match = rawText.match(/\[[\s\S]*\]/);
-    if (match) {
-      const picks = JSON.parse(match[0]);
+    let picks: any[] = [];
+    try {
+      const direct = JSON.parse(rawText);
+      if (Array.isArray(direct)) picks = direct;
+      else if (Array.isArray(direct?.picks)) picks = direct.picks;
+      else if (Array.isArray(direct?.items)) picks = direct.items;
+      else if (Array.isArray(direct?.recommendations)) picks = direct.recommendations;
+    } catch {
+      const match = rawText.match(/\[[\s\S]*\]/);
+      if (match) picks = JSON.parse(match[0]);
+    }
+    if (picks.length) {
       for (const p of picks) {
         const clean = String(p.title || '').toLowerCase().trim();
         if (!clean || existingTitles.has(clean)) continue;
@@ -84,7 +94,8 @@ export async function runDiscoveryTask(redis: any) {
         if (title) newlyAddedTitles.push(title);
       }
     }
-  } catch {
+  } catch (err: any) {
+    discoverError = String(err?.message || err || 'Discovery failed');
     // Continue so live OTT & returning-season push alerts still run
   }
 
@@ -175,5 +186,5 @@ export async function runDiscoveryTask(redis: any) {
 
   state.lastDiscoveryAt = new Date().toISOString();
   await saveState(redis, state);
-  return { added, newlyLive: newlyLive.length, newSeasons: newSeasons.length };
+  return { added, newlyLive: newlyLive.length, newSeasons: newSeasons.length, ...(discoverError ? { discoverError } : {}) };
 }
