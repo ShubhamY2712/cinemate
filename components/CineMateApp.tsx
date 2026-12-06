@@ -677,7 +677,7 @@ export default function CineMateApp() {
       });
       if (w.ott && w.ott !== 'Check OTT') oCounts[w.ott] = (oCounts[w.ott] || 0) + 1;
     });
-    const topGenres = Object.entries(gCounts).sort((a, b) => b[1] - a[1]).slice(0, 4).map((e) => e[0]);
+    const topGenres = Object.entries(gCounts).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0]);
     const topOtt = Object.entries(oCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
     const crownJewel =
       [...watchedVaultPool].sort(
@@ -1798,12 +1798,12 @@ export default function CineMateApp() {
                         <button
                           type="button"
                           onClick={() => setDetailItem(vaultDna.crownJewel)}
-                          className="group inline-flex max-w-full items-center gap-2 self-start rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-left transition hover:border-gold/40 hover:bg-gold/[0.07] sm:self-auto"
+                          className="group inline-flex max-w-full shrink-0 items-center gap-2 self-start rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1.5 text-left transition hover:border-gold/40 hover:bg-gold/[0.07] sm:self-auto"
                         >
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/80">
+                          <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/80">
                             Crown Jewel
                           </span>
-                          <span className="h-3 w-px bg-white/15" />
+                          <span className="h-3 w-px shrink-0 bg-white/15" />
                           <span className="truncate text-xs font-semibold text-zinc-100 group-hover:text-white">
                             {vaultDna.crownJewel.title}
                           </span>

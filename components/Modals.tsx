@@ -248,7 +248,7 @@ export function DetailDrawer({
                     )}
                     {Number(item.rating) > 0 && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-gold/55 bg-[#0d261e]/90 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-gold shadow-[0_0_16px_rgba(212,175,55,0.2)] backdrop-blur-md">
-                        ★ {Number(item.rating).toFixed(1)} Yours
+                        ★ {Number(item.rating).toFixed(1)}
                       </span>
                     )}
                   </div>
