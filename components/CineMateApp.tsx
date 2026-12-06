@@ -9,7 +9,6 @@ import {
   MessageSquare,
   Lock,
   Unlock,
-  Cpu,
   Settings,
   Play,
   Shuffle,
@@ -41,7 +40,6 @@ import { AVATAR_DATA_URI, FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from 
 import { formatStars, getReleaseAlertInfo, isStaleForBell, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass } from '@/lib/formatChat';
 import { generateAndShareCard } from '@/lib/shareCard';
 import CuratorChat from './CuratorChat';
-import AiEngineDrawer from './AiEngineDrawer';
 import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
 import { GUEST_DEMO_CINEPICKS } from '@/lib/guestShowcase';
 import {
@@ -170,12 +168,9 @@ export default function CineMateApp() {
 
   const [unlockedPin, setUnlockedPin] = useState<string>('');
   const [isOwnerDevice, setIsOwnerDevice] = useState<boolean>(false);
-  const [manualPreview, setManualPreview] = useState<boolean>(false);
-  const [aiEngineOpen, setAiEngineOpen] = useState<boolean>(false);
-  const [dismissedCount, setDismissedCount] = useState<number>(0);
   const [demoDismissedIds, setDemoDismissedIds] = useState<string[]>([]);
   const [pinModalOpen, setPinModalOpen] = useState(false);
-  const guestPreview = !unlockedPin && (!isOwnerDevice || manualPreview);
+  const guestPreview = !unlockedPin && !isOwnerDevice;
   const pendingActionRef = useRef<((pin: string) => void) | null>(null);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -223,7 +218,6 @@ export default function CineMateApp() {
           } catch {}
         }
         if (Array.isArray(d.recommended)) setRecommended(d.recommended);
-        if (Array.isArray(d.dismissed)) setDismissedCount(d.dismissed.length);
         if (Array.isArray(d.chatHistory)) setChatHistory(d.chatHistory);
         if (d.profileMemory) setProfileMemory(d.profileMemory);
       })
@@ -447,7 +441,6 @@ export default function CineMateApp() {
     if (res?.ok) {
       setUnlockedPin(pin);
       setIsOwnerDevice(true);
-      setManualPreview(false);
       try {
         sessionStorage.setItem(PIN_SESSION_KEY, pin);
         localStorage.setItem('cinemate_owner_device', '1');
@@ -1668,18 +1661,8 @@ export default function CineMateApp() {
             })}
           </nav>
 
-          {/* AI Engine, Lock & Settings */}
+          {/* Lock & Settings */}
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAiEngineOpen(true)}
-              aria-label="Open AI Engine Telemetry"
-              title="AI Engine Telemetry"
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gold/30 bg-gold/[0.06] px-2.5 py-2 text-xs font-semibold text-[#ebd594] transition hover:border-gold/60 hover:bg-gold/12 sm:px-3"
-            >
-              <Cpu className="h-4 w-4 text-gold" />
-              <span className="hidden md:inline">AI Engine</span>
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -3548,24 +3531,6 @@ export default function CineMateApp() {
       <WatchedRatingModal item={watchedModalItem} onClose={() => setWatchedModalItem(null)} onSave={handleSaveWatched} />
       <HalfWatchedModal item={halfModalItem} onClose={() => setHalfModalItem(null)} onSave={handleSaveHalf} />
       <DismissRecModal item={dismissModalItem} source={dismissModalSource} onClose={() => setDismissModalItem(null)} onConfirm={handleConfirmDismissRec} />
-      <AiEngineDrawer
-        open={aiEngineOpen}
-        onClose={() => setAiEngineOpen(false)}
-        activeQueueCount={activePool.length}
-        watchedVaultCount={watchedVaultPool.length}
-        cinebellCount={cinebellBuckets.live.length + cinebellBuckets.upcoming.length + seasonAlerts.length}
-        cooldownCount={dismissedCount}
-        isUnlocked={Boolean(unlockedPin)}
-        isOwnerDevice={isOwnerDevice}
-        manualPreview={manualPreview}
-        onToggleManualPreview={() => {
-          setManualPreview((prev) => {
-            const next = !prev;
-            showToast(next ? 'Preview enabled' : 'Preview disabled');
-            return next;
-          });
-        }}
-      />
       <PickForMeModal
         open={pick2Open}
         watchlist={watchlist}

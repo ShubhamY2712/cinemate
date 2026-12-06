@@ -98,7 +98,20 @@ export function buildAndroidIntentUrl(httpsUrl: string, ott?: string): string | 
   if (!spec) return null;
   try {
     const parsed = new URL(httpsUrl);
-    const hostAndPath = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    let hostAndPath = `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    // Prime Video Android (com.amazon.avod.thirdpartyclient) only intercepts app.primevideo.com App Links,
+    // not www.primevideo.com. Rewrite the intent host to app.primevideo.com while keeping httpsUrl as web fallback.
+    if (spec.key === 'prime') {
+      const detailMatch = parsed.pathname.match(/\/detail\/([A-Za-z0-9]+)/);
+      const phrase = parsed.searchParams.get('phrase') || parsed.searchParams.get('k') || parsed.searchParams.get('q');
+      if (detailMatch) {
+        hostAndPath = `app.primevideo.com/detail?gti=${encodeURIComponent(detailMatch[1])}`;
+      } else if (phrase) {
+        hostAndPath = `app.primevideo.com/search?phrase=${encodeURIComponent(phrase)}`;
+      } else {
+        hostAndPath = `app.primevideo.com${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+    }
     return `intent://${hostAndPath}#Intent;scheme=https;package=${spec.pkg};S.browser_fallback_url=${encodeURIComponent(httpsUrl)};end`;
   } catch {
     return null;
