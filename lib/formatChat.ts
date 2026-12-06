@@ -182,7 +182,7 @@ export function getReleaseAlertInfo(item: any, source: 'watchlist' | 'recommende
   if (isNaN(target.getTime())) return null;
   const now = new Date();
   const diffDays = Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-  if (source === 'watchlist' && diffDays < -2) return null;
+  if (diffDays < -7) return null;
   if (diffDays > 45) return null;
   if (diffDays <= 0) {
     return { badge: 'Streaming Now', tone: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300' };

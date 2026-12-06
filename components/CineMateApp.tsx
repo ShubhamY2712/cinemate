@@ -415,26 +415,48 @@ export default function CineMateApp() {
   const futureSeries = useMemo(() => futurePool.filter((x) => x.type === 'series'), [futurePool]);
   const staleBellItems = useMemo(() => watchlist.filter(isStaleForBell), [watchlist]);
   const releaseAlerts = useMemo(() => {
-    const wl = watchlist.map((item) => ({ item, source: 'watchlist' as const, info: getReleaseAlertInfo(item, 'watchlist') }));
-    const rc = recommended.map((item) => ({ item, source: 'recommended' as const, info: getReleaseAlertInfo(item, 'recommended') }));
-    return [...wl, ...rc].filter((x) => x.info !== null);
-  }, [watchlist, recommended]);
-  const seasonAlerts = useMemo(
-    () => watchedVaultPool.filter((x) => Boolean(x.nextSeasonAlert)),
-    [watchedVaultPool]
-  );
+    const wl = watchlist
+      .filter((x) => x.status !== 'Watched')
+      .map((item) => ({ item, source: 'watchlist' as const, info: getReleaseAlertInfo(item, 'watchlist') }));
+    return wl.filter((x) => x.info !== null);
+  }, [watchlist]);
+
+  const seasonAlerts = useMemo(() => {
+    const favSet = new Set(
+      (profileMemory?.watchedAndLoved || []).map((t) =>
+        String(t || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase()
+      )
+    );
+    return watchedVaultPool
+      .filter((x) => Boolean(x.nextChapter || x.nextSeasonAlert))
+      .sort((a, b) => {
+        const aLive = a.nextChapter?.isLive ? 1 : 0;
+        const bLive = b.nextChapter?.isLive ? 1 : 0;
+        if (bLive !== aLive) return bLive - aLive;
+        const aFav = favSet.has(String(a.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase()) ? 1 : 0;
+        const bFav = favSet.has(String(b.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase()) ? 1 : 0;
+        return bFav - aFav;
+      });
+  }, [watchedVaultPool, profileMemory]);
 
   const theatreCountdownItems = useMemo(() => {
     const isTheatreItem = (x: any) => {
       const badge = String(x.badge || '').toLowerCase();
       const ott = String(x.ott || '').toLowerCase();
       const hook = String(x.hook || x.summary || '').toLowerCase();
-      if (badge.includes('theatre') || badge.includes('theater') || ott.includes('theatre') || ott.includes('theater')) return true;
-      if (x.type === 'movie' && x.releaseDate && !isNaN(new Date(x.releaseDate).getTime())) {
+      const isTrueTheatrical =
+        badge.includes('theatre') ||
+        badge.includes('theater') ||
+        ott.includes('theatre') ||
+        ott.includes('theater') ||
+        (hook.includes('theatrical') && Boolean(x.releaseDate));
+      if (!isTrueTheatrical) return false;
+      if (x.releaseDate && !isNaN(new Date(x.releaseDate).getTime())) {
         const diffDays = Math.ceil((new Date(x.releaseDate).getTime() - Date.now()) / 86400000);
-        if (diffDays >= -14 && diffDays <= 90) return true;
+        // Consistent 7-day Streaming Now window (and up to 90 days upcoming)
+        return diffDays >= -7 && diffDays <= 90;
       }
-      return hook.includes('theatrical') && Boolean(x.releaseDate);
+      return true;
     };
     const fromWl = watchlist
       .filter((x) => x.status !== 'Watched' && isTheatreItem(x))
@@ -829,6 +851,39 @@ export default function CineMateApp() {
     persistCache(next, recommended);
     await apiPost({ action: 'updateStatus', id: item.id, section: 'active', addedAt: new Date().toISOString() }, unlockedPin);
     showToast(`Moved ${item.title} to Cinephile!`);
+  };
+
+  const handleTrackNextChapter = (item: WatchlistItem) => {
+    const ch = item.nextChapter;
+    const chapterTitle = ch?.title || `${item.title} (Next Chapter)`;
+    requireUnlock(async (pin) => {
+      const newItem: WatchlistItem = {
+        id: 'nc_' + Math.random().toString(36).slice(2, 10),
+        type: ch?.kind === 'sequel' ? 'movie' : item.type,
+        section: 'active',
+        title: chapterTitle,
+        year: ch?.releaseDate ? String(ch.releaseDate).slice(0, 4) : '',
+        ott: ch?.ott || item.ott || 'Netflix',
+        ottTag: 'Included',
+        genres: item.genres || [],
+        mood: item.mood || [],
+        language: item.language || 'English',
+        hook: ch?.label || item.nextSeasonAlert || `Next chapter following ${item.title}.`,
+        poster: ch?.poster || item.poster || '',
+        backdrop: item.backdrop || '',
+        releaseDate: ch?.releaseDate || '',
+        status: 'To Watch',
+        addedAt: new Date().toISOString()
+      };
+      const res = await apiPost({ action: 'add', item: newItem }, pin);
+      if (res?.ok && Array.isArray(res.watchlist)) {
+        setWatchlist(res.watchlist);
+        persistCache(res.watchlist, recommended);
+        showToast(`Added ${chapterTitle} to Cinephile!`);
+      } else {
+        showToast(res?.error || 'Could not add to Cinephile.');
+      }
+    });
   };
 
   const handleDismissRec = (rec: RecommendedItem) => {
@@ -2418,63 +2473,6 @@ export default function CineMateApp() {
               </div>
             </div>
 
-            {/* Returning-Season Radar */}
-            {seasonAlerts.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                  <h3 className="flex items-center gap-2 font-display text-base font-bold tracking-wide text-gold">
-                    <Tv className="h-4 w-4" /> Returning Seasons
-                  </h3>
-                  <span className="text-xs font-medium text-zinc-400 tabular-nums">{seasonAlerts.length} alerts</span>
-                </div>
-                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-                  {seasonAlerts.map((item, idx) => (
-                    <motion.div
-                      key={item.id}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.2) }}
-                      onClick={() => setDetailItem(item)}
-                      className="glass-card group relative cursor-pointer overflow-hidden rounded-2xl border border-gold/30 p-3.5 transition hover:border-gold/55"
-                    >
-                      <div className="flex items-center justify-between gap-3.5">
-                        <div className="flex min-w-0 items-center gap-3.5">
-                          <div className="poster-sheen relative aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-obsidian">
-                            <img
-                              referrerPolicy="no-referrer"
-                              src={item.poster || FALLBACK_POSTER}
-                              onError={(e) => {
-                                e.currentTarget.src = FALLBACK_POSTER;
-                              }}
-                              alt={item.title}
-                              className="h-full w-full object-cover object-top"
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="line-clamp-1 font-display text-base font-bold text-white group-hover:text-gold transition">
-                              {item.title}
-                            </p>
-                            <p className="mt-0.5 text-xs font-medium text-gold">{item.nextSeasonAlert}</p>
-                          </div>
-                        </div>
-                        {item.url && (
-                          <a
-                            href={item.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="btn-gold-luxury inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-bold"
-                          >
-                            Watch <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                        )}
-                      </div>
-                    </motion.div>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {/* TIER 1: SPOTLIGHT "STREAMING NOW" PREMIERE CARDS */}
             {cinebellBuckets.live.length > 0 && (
               <div className="space-y-3.5">
@@ -2741,6 +2739,154 @@ export default function CineMateApp() {
                 </div>
               )}
             </div>
+
+            {/* TIER 3: NEXT CHAPTERS (RETURNING SEASONS & SEQUELS FROM WATCHED VAULT) */}
+            {seasonAlerts.length > 0 && (
+              <div className="space-y-3.5">
+                <div className="flex items-end justify-between border-b border-white/10 pb-2">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/75">
+                      Returning Seasons &amp; Sequels
+                    </p>
+                    <h3 className="mt-0.5 flex items-center gap-2 font-display text-base font-bold tracking-wide text-white">
+                      <Sparkles className="h-4 w-4 text-gold" /> Next Chapters
+                    </h3>
+                  </div>
+                  <span className="text-xs font-medium text-zinc-400 tabular-nums">
+                    {seasonAlerts.length} {seasonAlerts.length === 1 ? 'chapter' : 'chapters'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                  {seasonAlerts.map((item, idx) => {
+                    const ch = item.nextChapter;
+                    const isSequel = ch?.kind === 'sequel';
+                    const isLive = Boolean(ch?.isLive);
+                    const isFav = isFavouriteTitle(item.title);
+                    const ed = ch?.releaseDate ? formatEditorialDate(ch.releaseDate) : null;
+                    const displayTitle = ch?.title || item.title;
+                    const displayNote = ch?.label || item.nextSeasonAlert || '';
+                    const alreadyTracked = watchlist.some(
+                      (w) =>
+                        w.status !== 'Watched' &&
+                        String(w.title || '').trim().toLowerCase() === String(displayTitle).trim().toLowerCase()
+                    );
+
+                    return (
+                      <motion.article
+                        key={item.id}
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.28, delay: Math.min(idx * 0.05, 0.25), ease: [0.22, 1, 0.36, 1] }}
+                        onClick={() => setDetailItem(item)}
+                        className="glass-card group relative cursor-pointer overflow-hidden rounded-2xl border border-gold/25 transition duration-300 hover:border-gold/55 hover:shadow-[0_18px_46px_rgba(230,184,79,0.12)]"
+                      >
+                        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent opacity-65 transition-opacity duration-300 group-hover:opacity-100" />
+                        {(item.backdrop || ch?.poster || item.poster) && (
+                          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.14]">
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={item.backdrop || ch?.poster || item.poster}
+                              alt=""
+                              className="h-full w-full scale-110 object-cover blur-2xl saturate-150"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-r from-[#0B0D14] via-[#0B0D14]/84 to-[#0B0D14]/65" />
+                          </div>
+                        )}
+
+                        <div className="relative z-10 flex h-full items-stretch gap-3.5 p-3.5 sm:p-4">
+                          {/* True 2:3 Framed Poster + Gold Heart Favourite Seal */}
+                          <div className="poster-sheen relative aspect-[2/3] w-[76px] shrink-0 self-start overflow-hidden rounded-2xl border border-white/15 bg-obsidian shadow-[0_12px_28px_rgba(0,0,0,0.7)] ring-1 ring-inset ring-white/10 transition duration-300 group-hover:border-gold/45 sm:w-[88px]">
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={ch?.poster || item.poster || FALLBACK_POSTER}
+                              onError={(e) => {
+                                e.currentTarget.src = FALLBACK_POSTER;
+                              }}
+                              alt={displayTitle}
+                              className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.04]"
+                            />
+                            {isFav && (
+                              <span
+                                title="Watched Vault Favourite"
+                                className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-gold/55 bg-[#090B12]/80 text-gold shadow-md backdrop-blur-md"
+                              >
+                                <Heart className="h-3 w-3 fill-current" />
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex min-w-0 flex-1 flex-col">
+                            {/* Type Pill + Live/Date Status */}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wide ${
+                                  isSequel
+                                    ? 'border-emerald-400/35 bg-[#0d261e]/90 text-[#a7e3cb]'
+                                    : 'border-gold/35 bg-gold/[0.12] text-[#ebd594]'
+                                }`}
+                              >
+                                {isSequel ? 'Upcoming Sequel' : 'New Season'}
+                              </span>
+                              {isLive ? (
+                                <span className="live-pulse inline-flex items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                                  Now Live
+                                </span>
+                              ) : ed ? (
+                                <span className="rounded-full border border-white/12 bg-white/[0.05] px-2.5 py-0.5 text-[10px] font-semibold text-zinc-300 tabular-nums">
+                                  {ed.full}
+                                </span>
+                              ) : null}
+                            </div>
+
+                            <h4 className="mt-1.5 line-clamp-2 font-display text-[15px] font-bold leading-snug text-white transition group-hover:text-gold sm:text-base">
+                              {displayTitle}
+                            </h4>
+
+                            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-gold/90">
+                              {displayNote}
+                            </p>
+
+                            <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                              <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${ottBadgeClass(ch?.ott || item.ott)}`}>
+                                {ch?.ott || item.ott || 'OTT'}
+                              </span>
+                              {isLive && item.url ? (
+                                <a
+                                  href={item.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="btn-gold-luxury inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                                >
+                                  <Play className="h-3 w-3 fill-current" /> Watch Now
+                                </a>
+                              ) : alreadyTracked ? (
+                                <span className="inline-flex min-h-[34px] shrink-0 items-center rounded-xl border border-emerald-400/30 bg-[#0d261e]/80 px-3 py-1.5 text-[11px] font-semibold text-[#a7e3cb]">
+                                  In Cinephile
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleTrackNextChapter(item);
+                                  }}
+                                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl border border-gold/45 bg-gold/12 px-3 py-1.5 text-xs font-semibold text-gold transition hover:bg-gold/22"
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> Cinephile
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </motion.article>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* 60-Day Stale Nudges */}
             {staleBellItems.length > 0 && (

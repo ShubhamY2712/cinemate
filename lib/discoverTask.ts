@@ -8,18 +8,182 @@ import {
 } from './curator.js';
 import { sendPushToAll } from './pushNotify';
 
+async function tmdbGetJson(url: string) {
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  return res.json();
+}
+
+function formatMonthYear(dateStr?: string): string {
+  if (!dateStr) return '';
+  const dt = new Date(dateStr);
+  if (isNaN(dt.getTime())) return '';
+  return dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
+// Live TMDB scanner for Watched Vault & Favourites: detects Returning Seasons (TV) and Upcoming Sequels (Movies)
+async function scanNextChaptersForWatched(state: any) {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return;
+
+  const watchlist: any[] = Array.isArray(state.watchlist) ? state.watchlist : [];
+  const watched = watchlist.filter((x) => x.status === 'Watched');
+  if (!watched.length) return;
+
+  const trackedTitles = new Set(
+    watchlist.map((x) => String(x.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase())
+  );
+  const now = Date.now();
+
+  for (const item of watched) {
+    const cleanTitle = String(item.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim();
+    if (!cleanTitle) continue;
+    try {
+      if (item.type === 'series') {
+        const search = await tmdbGetJson(
+          `https://api.themoviedb.org/3/search/tv?api_key=${encodeURIComponent(apiKey)}&query=${encodeURIComponent(cleanTitle)}`
+        );
+        const match = (search?.results || [])[0];
+        if (!match?.id) continue;
+        const details = await tmdbGetJson(
+          `https://api.themoviedb.org/3/tv/${match.id}?api_key=${encodeURIComponent(apiKey)}`
+        );
+        if (!details) continue;
+
+        const nextEp = details.next_episode_to_air;
+        const seasons: any[] = Array.isArray(details.seasons) ? details.seasons : [];
+        const futureSeason = seasons.find((s) => {
+          if (!s?.air_date || (s.season_number || 0) <= 0) return false;
+          const t = new Date(s.air_date).getTime();
+          return !isNaN(t) && t >= now - 7 * 86400000;
+        });
+
+        if (nextEp?.air_date) {
+          const epTime = new Date(nextEp.air_date).getTime();
+          const diffDays = Math.ceil((epTime - now) / 86400000);
+          const isLive = diffDays <= 0 && diffDays >= -7;
+          const sNum = nextEp.season_number || details.number_of_seasons || 2;
+          const dateTag = formatMonthYear(nextEp.air_date);
+          const label = isLive
+            ? `Season ${sNum} Now Live on ${item.ott || 'OTT'}`
+            : `Season ${sNum} • Premieres ${dateTag || nextEp.air_date}`;
+          item.nextSeasonAlert = label;
+          item.nextChapter = {
+            kind: 'season',
+            title: `${cleanTitle} — Season ${sNum}`,
+            label,
+            releaseDate: nextEp.air_date,
+            isLive,
+            poster: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : item.poster || '',
+            ott: item.ott || 'OTT'
+          };
+        } else if (futureSeason) {
+          const fTime = new Date(futureSeason.air_date).getTime();
+          const diffDays = Math.ceil((fTime - now) / 86400000);
+          const isLive = diffDays <= 0 && diffDays >= -7;
+          const sNum = futureSeason.season_number || (details.number_of_seasons || 1) + 1;
+          const label = isLive
+            ? `Season ${sNum} Now Live on ${item.ott || 'OTT'}`
+            : `Season ${sNum} • Expected ${formatMonthYear(futureSeason.air_date)}`;
+          item.nextSeasonAlert = label;
+          item.nextChapter = {
+            kind: 'season',
+            title: `${cleanTitle} — Season ${sNum}`,
+            label,
+            releaseDate: futureSeason.air_date,
+            isLive,
+            poster: futureSeason.poster_path
+              ? `https://image.tmdb.org/t/p/w500${futureSeason.poster_path}`
+              : item.poster || '',
+            ott: item.ott || 'OTT'
+          };
+        } else if (['Returning Series', 'In Production', 'Planned'].includes(String(details.status || ''))) {
+          const nextNum = (Number(details.number_of_seasons) || 1) + 1;
+          const label = `Season ${nextNum} Confirmed (${details.status})`;
+          item.nextSeasonAlert = label;
+          item.nextChapter = {
+            kind: 'season',
+            title: `${cleanTitle} — Season ${nextNum}`,
+            label,
+            releaseDate: '',
+            isLive: false,
+            poster: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : item.poster || '',
+            ott: item.ott || 'OTT'
+          };
+        }
+      } else {
+        const search = await tmdbGetJson(
+          `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(apiKey)}&query=${encodeURIComponent(cleanTitle)}`
+        );
+        const match = (search?.results || [])[0];
+        if (!match?.id) continue;
+        const details = await tmdbGetJson(
+          `https://api.themoviedb.org/3/movie/${match.id}?api_key=${encodeURIComponent(apiKey)}`
+        );
+        const colId = details?.belongs_to_collection?.id;
+        if (!colId) continue;
+
+        const col = await tmdbGetJson(
+          `https://api.themoviedb.org/3/collection/${colId}?api_key=${encodeURIComponent(apiKey)}`
+        );
+        const parts: any[] = Array.isArray(col?.parts) ? col.parts : [];
+        const upcomingSequel = parts
+          .filter((p) => {
+            const pTitle = String(p.title || '').trim().toLowerCase();
+            if (!pTitle || trackedTitles.has(pTitle)) return false;
+            if (!p.release_date) return true; // Announced / in-production sequel
+            const t = new Date(p.release_date).getTime();
+            return !isNaN(t) && t >= now - 7 * 86400000;
+          })
+          .sort((a, b) => {
+            const ta = a.release_date ? new Date(a.release_date).getTime() : Number.MAX_SAFE_INTEGER;
+            const tb = b.release_date ? new Date(b.release_date).getTime() : Number.MAX_SAFE_INTEGER;
+            return ta - tb;
+          })[0];
+
+        if (upcomingSequel) {
+          const rDate = upcomingSequel.release_date || '';
+          const diffDays = rDate ? Math.ceil((new Date(rDate).getTime() - now) / 86400000) : null;
+          const isLive = diffDays !== null && diffDays <= 0 && diffDays >= -7;
+          const label = isLive
+            ? `Sequel Now Live: ${upcomingSequel.title}`
+            : rDate
+            ? `Upcoming Sequel: ${upcomingSequel.title} • ${formatMonthYear(rDate)}`
+            : `Sequel Announced: ${upcomingSequel.title}`;
+          item.nextSeasonAlert = label;
+          item.nextChapter = {
+            kind: 'sequel',
+            title: upcomingSequel.title,
+            label,
+            releaseDate: rDate,
+            isLive,
+            poster: upcomingSequel.poster_path
+              ? `https://image.tmdb.org/t/p/w500${upcomingSequel.poster_path}`
+              : item.poster || '',
+            ott: item.ott || 'OTT'
+          };
+        }
+      }
+    } catch {
+      // Skip individual TMDB lookup errors cleanly
+    }
+  }
+}
+
 export async function runDiscoveryTask(redis: any) {
   const state = await loadState(redis);
-  const existingTitles = new Set(
-    [...state.watchlist, ...state.recommended, ...state.dismissed].map((x: any) =>
-      String(x.title || '').toLowerCase().trim()
-    )
-  );
+  const existingTitles = new Set([
+    ...(state.watchlist || []).map((x: any) => String(x.title || '').toLowerCase().trim()),
+    ...(state.recommended || []).map((x: any) => String(x.title || '').toLowerCase().trim()),
+    ...(state.dismissed || []).map((x: any) => String(x.title || '').toLowerCase().trim())
+  ]);
 
-  const liveCatalog = await fetchTmdbIndiaLiveCatalog(existingTitles);
+  // Fetch live TMDB India catalog (Sci-Fi & Pure Horror already excluded) so picks are fresh and verified
+  const liveCatalog = await fetchTmdbIndiaLiveCatalog();
   const catalogBlock = liveCatalog.length
-    ? `LIVE VERIFIED TMDB INDIA OTT CATALOG (active Indian providers, Sci-Fi & Horror excluded):\n` +
+    ? 'LIVE VERIFIED TMDB INDIA CATALOG (Sci-Fi & Pure Horror excluded):\n' +
       liveCatalog
+        .slice(0, 20)
         .map(
           (c: any) =>
             `- ${c.title} (${c.year}) [${c.type}, lang=${c.lang}, TMDB ${c.rating}]: ${c.overview}`
@@ -96,10 +260,13 @@ export async function runDiscoveryTask(redis: any) {
     }
   } catch (err: any) {
     discoverError = String(err?.message || err || 'Discovery failed');
-    // Continue so live OTT & returning-season push alerts still run
+    // Continue so live OTT & Next Chapters push alerts still run
   }
 
-  // 1. Push notification for new Recommended picks
+  // Scan live TMDB for Next Chapters (Returning Seasons & Upcoming Sequels) across Watched Vault
+  await scanNextChaptersForWatched(state);
+
+  // PUSH 1: New Cinepicks Ready
   if (added > 0) {
     try {
       await sendPushToAll(redis, {
@@ -111,21 +278,18 @@ export async function runDiscoveryTask(redis: any) {
     } catch {}
   }
 
-  // 2. Push notification for Upcoming & New Releases going live ("Streaming Now")
+  // PUSH 2 & 3: Streaming Now (First OTT Hit) & Premiere Calendar -> Goes Live (Approved Watchlist only, 7-day window)
   const notifiedLiveIds: string[] = Array.isArray(state.notifiedLiveIds) ? [...state.notifiedLiveIds] : [];
   const notifiedLiveSet = new Set(notifiedLiveIds);
   const newlyLive: Array<{ title: string; ott: string }> = [];
 
-  const liveCandidates = [
-    ...(state.watchlist || []).filter((x: any) => x.status !== 'Watched'),
-    ...(state.recommended || [])
-  ];
+  const liveCandidates = (state.watchlist || []).filter((x: any) => x.status !== 'Watched');
   for (const item of liveCandidates) {
     if (!item.releaseDate) continue;
     const dt = new Date(item.releaseDate);
     if (isNaN(dt.getTime())) continue;
     const diffDays = Math.ceil((dt.getTime() - Date.now()) / 86400000);
-    if (diffDays <= 0 && diffDays >= -2) {
+    if (diffDays <= 0 && diffDays >= -7) {
       const key = `${String(item.title || '').toLowerCase().trim()}:${item.releaseDate}`;
       if (!notifiedLiveSet.has(key)) {
         notifiedLiveSet.add(key);
@@ -153,33 +317,52 @@ export async function runDiscoveryTask(redis: any) {
     } catch {}
   }
 
-  // 3. Push notification for Returning-Season alerts on Watched Vault series
+  // PUSH 4 & 5: Next Chapters (Returning Seasons & Sequels) — Detected AND When Live on OTT
   const notifiedSeasonIds: string[] = Array.isArray(state.notifiedSeasonIds) ? [...state.notifiedSeasonIds] : [];
   const notifiedSeasonSet = new Set(notifiedSeasonIds);
-  const newSeasons: Array<{ title: string; alert: string }> = [];
+  const newChaptersDetected: Array<{ title: string; alert: string }> = [];
+  const newChaptersLive: Array<{ title: string; alert: string }> = [];
 
   for (const item of state.watchlist || []) {
-    if (item.status === 'Watched' && item.nextSeasonAlert) {
-      const key = `${item.id || item.title}:${item.nextSeasonAlert}`;
-      if (!notifiedSeasonSet.has(key)) {
-        notifiedSeasonSet.add(key);
-        notifiedSeasonIds.push(key);
-        newSeasons.push({ title: item.title, alert: item.nextSeasonAlert });
-      }
+    if (item.status !== 'Watched') continue;
+    const alertText = item.nextChapter?.label || item.nextSeasonAlert;
+    if (!alertText) continue;
+
+    const isLive = Boolean(item.nextChapter?.isLive);
+    const key = `${item.id || item.title}:${isLive ? 'live' : 'detected'}:${alertText}`;
+    if (!notifiedSeasonSet.has(key)) {
+      notifiedSeasonSet.add(key);
+      notifiedSeasonIds.push(key);
+      if (isLive) newChaptersLive.push({ title: item.title, alert: alertText });
+      else newChaptersDetected.push({ title: item.title, alert: alertText });
     }
   }
-  state.notifiedSeasonIds = notifiedSeasonIds.slice(-200);
+  state.notifiedSeasonIds = notifiedSeasonIds.slice(-250);
 
-  if (newSeasons.length > 0) {
+  if (newChaptersDetected.length > 0) {
     try {
       await sendPushToAll(redis, {
         title:
-          newSeasons.length === 1
-            ? `📺 Returning Season: ${newSeasons[0].title}`
-            : `📺 ${newSeasons.length} Returning-Season Alerts`,
-        body: newSeasons.slice(0, 2).map((x) => `${x.title}: ${x.alert}`).join(' • '),
+          newChaptersDetected.length === 1
+            ? `✨ Next Chapter Detected: ${newChaptersDetected[0].title}`
+            : `✨ ${newChaptersDetected.length} New Seasons & Sequels Detected`,
+        body: newChaptersDetected.slice(0, 2).map((x) => `${x.title}: ${x.alert}`).join(' • '),
         url: '/?tab=cinebell',
-        tag: 'cinemate-season-alert'
+        tag: 'cinemate-next-chapters-detected'
+      });
+    } catch {}
+  }
+
+  if (newChaptersLive.length > 0) {
+    try {
+      await sendPushToAll(redis, {
+        title:
+          newChaptersLive.length === 1
+            ? `🎬 Next Chapter Now Live: ${newChaptersLive[0].title}`
+            : `🎬 ${newChaptersLive.length} Returning Seasons & Sequels Now Live!`,
+        body: newChaptersLive.slice(0, 2).map((x) => `${x.title}: ${x.alert}`).join(' • '),
+        url: '/?tab=cinebell',
+        tag: 'cinemate-next-chapters-live'
       });
     } catch {}
   }
@@ -197,7 +380,8 @@ export async function runDiscoveryTask(redis: any) {
   return {
     added,
     newlyLive: newlyLive.length,
-    newSeasons: newSeasons.length,
+    newChaptersDetected: newChaptersDetected.length,
+    newChaptersLive: newChaptersLive.length,
     pendingRetry: Boolean(state.pendingDiscoveryRetry),
     ...(discoverError ? { discoverError } : {})
   };

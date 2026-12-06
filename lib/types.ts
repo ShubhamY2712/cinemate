@@ -26,6 +26,15 @@ export interface WatchlistItem {
   parts?: Array<{ label: string; title: string; year?: string; status: string }>;
   releaseDate?: string;
   nextSeasonAlert?: string;
+  nextChapter?: {
+    kind: 'season' | 'sequel';
+    title: string;
+    label: string;
+    releaseDate?: string;
+    isLive?: boolean;
+    poster?: string;
+    ott?: string;
+  };
   addedAt?: string;
   watchedAt?: string;
   updatedAt?: string;
