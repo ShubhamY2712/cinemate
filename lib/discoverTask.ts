@@ -46,7 +46,7 @@ export async function runDiscoveryTask(redis: any) {
   const newlyAddedTitles: string[] = [];
 
   try {
-    const rawText = await callGemini({ parts: [{ text: prompt }], temperature: 0.5 });
+    const rawText = await callGemini({ parts: [{ text: prompt }], temperature: 0.5, jsonMode: true });
     const match = rawText.match(/\[[\s\S]*\]/);
     if (match) {
       const picks = JSON.parse(match[0]);
@@ -92,8 +92,8 @@ export async function runDiscoveryTask(redis: any) {
   if (added > 0) {
     try {
       await sendPushToAll(redis, {
-        title: added === 1 ? '✨ New Recommended Pick on CineMate' : `✨ ${added} New Recommended Picks`,
-        body: `${newlyAddedTitles.slice(0, 3).join(', ')} — ready to review in Recommended.`,
+        title: added === 1 ? '✨ New Cinepick on CineMate' : `✨ ${added} New Cinepicks Ready`,
+        body: `${newlyAddedTitles.slice(0, 3).join(', ')} — ready to review in Cinepicks.`,
         url: '/?tab=recommended',
         tag: 'cinemate-recommended'
       });

@@ -1497,11 +1497,6 @@ export default function CineMateApp() {
                             ★ {spotlightMeta?.voteAverage || spotlight.voteAverage}
                           </span>
                         )}
-                        {spotlight.runtime && (
-                          <span className="rounded-full border border-white/15 bg-black/45 px-2.5 py-0.5 text-xs font-medium text-zinc-200 backdrop-blur-md tabular-nums">
-                            {spotlight.runtime}
-                          </span>
-                        )}
                       </motion.div>
 
                       <motion.h2

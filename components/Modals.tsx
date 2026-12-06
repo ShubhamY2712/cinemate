@@ -6,7 +6,7 @@ import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary 
 import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw } from 'lucide-react';
 import type { ProfileMemory, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
-import { formatStars, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass } from '@/lib/formatChat';
+import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, formatStars, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass } from '@/lib/formatChat';
 
 export function TrailerModal({
   trailer,
@@ -801,20 +801,15 @@ export function PickForMeModal({
     }
   }, [open]);
 
-  // Dynamically pull approved Taste Profile Genres & Moods actually present in active To Watch queue
+  // Full approved Taste Profile Genres & Moods (core + any learned extras)
   const { availableGenres, availableMoods } = useMemo(() => {
-    const active = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
-    const gSet = new Set<string>();
-    const mSet = new Set<string>();
-    active.forEach((item) => {
-      normalizeGenresForDisplay(item.genres, extraGenres, false).forEach((g) => gSet.add(g));
-      normalizeMoodsForDisplay(item.mood, extraMoods, false).forEach((m) => mSet.add(m));
-    });
+    const gSet = new Set<string>([...APPROVED_CORE_GENRES, ...(extraGenres || [])]);
+    const mSet = new Set<string>([...APPROVED_CORE_MOODS, ...(extraMoods || [])]);
     return {
       availableGenres: Array.from(gSet),
       availableMoods: Array.from(mSet)
     };
-  }, [watchlist, extraGenres, extraMoods]);
+  }, [extraGenres, extraMoods]);
 
   const runLocalFallback = (excluded: string[]) => {
     const base = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
@@ -997,7 +992,7 @@ export function PickForMeModal({
               {availableGenres.length > 0 && (
                 <div>
                   <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Genre</p>
-                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
                       onClick={() => setGenreOpt('any')}
@@ -1031,7 +1026,7 @@ export function PickForMeModal({
               {availableMoods.length > 0 && (
                 <div>
                   <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">Mood</p>
-                  <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
                       onClick={() => setMoodOpt('any')}
