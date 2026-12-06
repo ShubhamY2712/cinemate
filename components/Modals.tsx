@@ -272,8 +272,11 @@ export function DetailDrawer({
       return mapped;
     }
 
-    if (isSeries && tmdbSeasons.length >= 2) {
-      return tmdbSeasons.map((s, idx) => ({
+    const releasedTmdbSeasons = vaultMode
+      ? tmdbSeasons.filter((s) => Number(s.episodeCount || 0) > 0 && Boolean(s.year))
+      : tmdbSeasons;
+    if (isSeries && releasedTmdbSeasons.length >= 2) {
+      return releasedTmdbSeasons.map((s, idx) => ({
         origIdx: idx,
         label: s.label || `S${s.seasonNumber || idx + 1}`,
         title: s.title || `Season ${s.seasonNumber || idx + 1}`,
@@ -345,6 +348,7 @@ export function DetailDrawer({
     const params = new URLSearchParams({
       action: 'partDetails',
       parentTitle: item.title,
+      parentYear: item.year || '',
       partTitle: activePart.title,
       partYear: activePart.year || '',
       type: item.type === 'series' ? 'series' : 'movie',
@@ -706,7 +710,7 @@ export function DetailDrawer({
                                 ? `Watched Movies (${visibleParts.length})`
                                 : `Movies in Series (${visibleParts.length})`}
                           </p>
-                          <span className="text-[11px] font-medium text-zinc-400">Select or swipe</span>
+                          
                         </div>
                         <div className={`mt-3 grid gap-2 ${item.type === 'series' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'}`}>
                           {visibleParts.map((pt, idx) => {
@@ -990,65 +994,40 @@ export function DetailDrawer({
                 </motion.div>
             </div>
 
-            {/* Dedicated Frosted Obsidian-Gold Swipe Navigation Dock (pinned cleanly at bottom — never covers artwork) */}
+            {/* Minimal Quiet-Luxury Pagination Bar (no arrows, no "Swipe" text) */}
             {isSwipeable && (
-              <div className="shrink-0 border-t border-gold/20 bg-[#090b0f] px-4 py-2.5">
-                <div className="flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => goToSlide(safeSlideIdx - 1)}
-                    disabled={safeSlideIdx === 0}
-                    aria-label="Previous card"
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-zinc-200 transition hover:border-gold/60 hover:text-gold active:scale-95 disabled:opacity-25"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-
-                  <div className="flex min-w-0 flex-col items-center gap-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-[11px] font-bold uppercase tracking-[0.16em] text-gold/95">
-                        {currentDockLabel}
-                      </span>
-                      <span className="text-[10px] font-medium tabular-nums text-zinc-500">
-                        {safeSlideIdx + 1} / {totalSlides}
-                      </span>
-                      {safeSlideIdx === 0 && (
-                        <span className="hidden text-[10px] font-medium text-gold/65 sm:inline">• Swipe →</span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {Array.from({ length: totalSlides }).map((_, idx) => {
-                        const active = idx === safeSlideIdx;
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => goToSlide(idx)}
-                            aria-label={idx === 0 ? 'Overview' : visibleParts[idx - 1]?.label || `Slide ${idx}`}
-                            className="relative flex h-2 items-center justify-center p-0.5"
-                          >
-                            <span
-                              className={`block h-1.5 rounded-full transition-all duration-200 ${
-                                active
-                                  ? 'w-5 bg-gold shadow-[0_0_10px_rgba(212,175,55,0.55)]'
-                                  : 'w-1.5 bg-white/25 hover:bg-white/55'
-                              }`}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
+              <div className="shrink-0 border-t border-white/[0.08] bg-[#090b0f] px-4 py-2.5">
+                <div className="flex flex-col items-center justify-center gap-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-[10px] font-bold uppercase tracking-[0.2em] text-gold/90">
+                      {currentDockLabel}
+                    </span>
+                    <span className="text-[10px] font-medium tabular-nums text-zinc-500">
+                      {safeSlideIdx + 1} / {totalSlides}
+                    </span>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => goToSlide(safeSlideIdx + 1)}
-                    disabled={safeSlideIdx === totalSlides - 1}
-                    aria-label="Next card"
-                    className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-zinc-200 transition hover:border-gold/60 hover:text-gold active:scale-95 disabled:opacity-25"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {Array.from({ length: totalSlides }).map((_, idx) => {
+                      const active = idx === safeSlideIdx;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => goToSlide(idx)}
+                          aria-label={idx === 0 ? 'Overview' : visibleParts[idx - 1]?.label || `Slide ${idx}`}
+                          className="relative flex h-2 items-center justify-center p-0.5"
+                        >
+                          <span
+                            className={`block h-1.5 rounded-full transition-all duration-200 ${
+                              active
+                                ? 'w-5 bg-gold shadow-[0_0_10px_rgba(212,175,55,0.55)]'
+                                : 'w-1.5 bg-white/25 hover:bg-white/55'
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}

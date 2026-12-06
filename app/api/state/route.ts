@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
     if (action === 'partDetails') {
       const info = await fetchTmdbPartDetails({
         parentTitle: searchParams.get('parentTitle') || '',
+        parentYear: searchParams.get('parentYear') || '',
         partTitle: searchParams.get('partTitle') || '',
         partYear: searchParams.get('partYear') || '',
         type: searchParams.get('type') || 'movie',

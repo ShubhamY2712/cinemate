@@ -37,7 +37,7 @@ import {
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
-import { formatStars, getReleaseAlertInfo, isStaleForBell, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass } from '@/lib/formatChat';
+import { formatStars, getReleaseAlertInfo, isStaleForBell, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass, formatLanguagePill, splitOttList } from '@/lib/formatChat';
 import { generateAndShareCard } from '@/lib/shareCard';
 import CuratorChat from './CuratorChat';
 import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
@@ -657,7 +657,11 @@ export default function CineMateApp() {
   const ottOptions = useMemo(() => {
     const s = new Set<string>();
     watchlist.forEach((x) => {
-      if (x.ott && x.ott !== 'Check OTT') s.add(x.ott);
+      if (x.ott && x.ott !== 'Check OTT') {
+        splitOttList(x.ott).forEach((plat) => {
+          if (plat && plat !== 'Check OTT') s.add(plat);
+        });
+      }
     });
     return ['All', ...Array.from(s).sort()];
   }, [watchlist]);
@@ -1585,15 +1589,25 @@ export default function CineMateApp() {
                   </span>
                 </div>
 
-                {/* Calm Metadata Row: Authentic OTT pill + Smoked Ivory Language pill + runtime */}
+                {/* Calm Metadata Row: Authentic OTT pill(s) + Smoked Ivory Language pill + Up Next pill + runtime */}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottCls}`}>
-                    {item.ott}
-                    {item.ottTag ? ` • ${item.ottTag}` : ''}
-                  </span>
+                  {splitOttList(item.ott).map((plat, pIdx) => (
+                    <span
+                      key={plat}
+                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${ottBadgeClass(plat)}`}
+                    >
+                      {plat}
+                      {pIdx === 0 && item.ottTag && splitOttList(item.ott).length === 1 ? ` • ${item.ottTag}` : ''}
+                    </span>
+                  ))}
                   <span className="inline-flex items-center rounded-full border border-white/20 bg-white/[0.07] px-2.5 py-0.5 text-[11px] font-medium text-zinc-100">
-                    {item.language || 'English'}
+                    {formatLanguagePill(item.language)}
                   </span>
+                  {statusFilter !== 'Watched' && item.status === 'Half-Watched' && item.progressNote && (
+                    <span className="inline-flex items-center rounded-full border border-gold/50 bg-gold/[0.1] px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-gold">
+                      {item.progressNote.match(/Up Next:\s*[^•]+/i)?.[0]?.trim() || 'Paused'}
+                    </span>
+                  )}
                   {relInfo && (
                     <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${relInfo.tone}`}>
                       {relInfo.badge}
@@ -1639,12 +1653,7 @@ export default function CineMateApp() {
               </div>
             )}
 
-            {/* Editorial Progress Note */}
-            {item.progressNote && (
-              <p className="border-l-2 border-amber-400/60 bg-amber-500/[0.06] py-1.5 pl-3 pr-2.5 text-xs text-amber-200">
-                <span className="font-semibold text-amber-300">Progress:</span> {item.progressNote}
-              </p>
-            )}
+
 
             {/* Written Review (revealed ONLY when tapping the rating pill below the poster) */}
             <AnimatePresence>
