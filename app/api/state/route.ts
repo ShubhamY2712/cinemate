@@ -31,6 +31,18 @@ export async function GET(req: NextRequest) {
     const { mutated } = await syncWatchlistAndHealPosters(state);
     if (mutated) await saveState(redis, state);
 
+    // Auto-resume a missed Cinepicks discovery once Gemini 4 Hydrogen quota resets (15-min cooldown between checks)
+    if (state.pendingDiscoveryRetry) {
+      const lastTry = state.pendingDiscoveryLastAttemptAt ? new Date(state.pendingDiscoveryLastAttemptAt).getTime() : 0;
+      if (!lastTry || Date.now() - lastTry >= 15 * 60 * 1000) {
+        try {
+          await runDiscoveryTask(redis);
+          const refreshed = await loadState(redis);
+          Object.assign(state, refreshed);
+        } catch {}
+      }
+    }
+
     const expectedPin = String(process.env.EDIT_PIN || '1234');
     const providedPin = String(req.headers.get('x-cinemate-pin') || '');
     const isUnlocked = Boolean(providedPin && providedPin === expectedPin);

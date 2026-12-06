@@ -184,7 +184,21 @@ export async function runDiscoveryTask(redis: any) {
     } catch {}
   }
 
-  state.lastDiscoveryAt = new Date().toISOString();
+  const isQuotaError = /quota|resource_exhausted|rate limit|429/i.test(discoverError);
+  if (isQuotaError && added === 0) {
+    state.pendingDiscoveryRetry = true;
+    state.pendingDiscoveryLastAttemptAt = new Date().toISOString();
+  } else {
+    state.pendingDiscoveryRetry = false;
+    state.pendingDiscoveryLastAttemptAt = null;
+    state.lastDiscoveryAt = new Date().toISOString();
+  }
   await saveState(redis, state);
-  return { added, newlyLive: newlyLive.length, newSeasons: newSeasons.length, ...(discoverError ? { discoverError } : {}) };
+  return {
+    added,
+    newlyLive: newlyLive.length,
+    newSeasons: newSeasons.length,
+    pendingRetry: Boolean(state.pendingDiscoveryRetry),
+    ...(discoverError ? { discoverError } : {})
+  };
 }
