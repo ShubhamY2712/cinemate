@@ -929,15 +929,15 @@ export default function CineMateApp() {
     } else if (isSequel) {
       // Movie sequel: theatrical date is tracked separately until India OTT date is announced
       theatricalDate = rawDate;
-      expectedLabel = monthYear ? `In Theatres • ${monthYear}` : 'Coming Soon';
+      expectedLabel = monthYear ? `In Theatres • ${monthYear}` : 'Announced';
       ottTag = expectedLabel;
     } else if (rawDate) {
       // TV series with confirmed premiere date goes to Premiere Calendar
       releaseDate = rawDate;
-      ottTag = monthYear ? `Expected ${monthYear}` : 'Coming Soon';
+      ottTag = monthYear ? `Expected ${monthYear}` : 'Announced';
     } else {
-      expectedLabel = 'Coming Soon';
-      ottTag = 'Coming Soon';
+      expectedLabel = 'Announced';
+      ottTag = 'Announced';
     }
 
     requireUnlock(async (pin) => {
@@ -1140,10 +1140,22 @@ export default function CineMateApp() {
 
           {/* Top Floating Badges */}
           <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-1.5">
-            {item.expectedLabel || /^(coming soon|in theatres)/i.test(String(item.ottTag || '')) ? (
-              <span className="max-w-[78%] truncate rounded-full border border-gold/45 bg-[#090B12]/82 px-2 py-0.5 text-[10px] font-bold text-[#ebd594] backdrop-blur-md">
-                {item.expectedLabel || item.ottTag}
-              </span>
+            {item.expectedLabel || /^(announced|coming soon|in theatres)/i.test(String(item.ottTag || '')) ? (
+              (() => {
+                const statusTxt = item.expectedLabel || item.ottTag || '';
+                const isAnnounced = /^announced$/i.test(statusTxt.trim());
+                return (
+                  <span
+                    className={`max-w-[78%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold backdrop-blur-md ${
+                      isAnnounced
+                        ? 'border-emerald-400/45 bg-[#0d261e]/92 text-[#a7e3cb]'
+                        : 'border-gold/45 bg-[#090B12]/82 text-[#ebd594]'
+                    }`}
+                  >
+                    {statusTxt}
+                  </span>
+                );
+              })()
             ) : (
               <span className={`max-w-[72%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold backdrop-blur-md ${ottCls}`}>
                 {item.ott}
@@ -3036,12 +3048,13 @@ export default function CineMateApp() {
                       : isSequel
                       ? chapterMonthYear
                         ? `In Theatres • ${chapterMonthYear}`
-                        : 'Coming Soon'
+                        : 'Announced'
                       : ch?.releaseDate
                       ? chapterMonthYear
                         ? `Expected ${chapterMonthYear}`
-                        : 'Coming Soon'
-                      : 'Coming Soon';
+                        : 'Announced'
+                      : 'Announced';
+                    const isAnnouncedStatus = chapterStatusTag === 'Announced';
                     const alreadyTracked = watchlist.some(
                       (w) =>
                         w.status !== 'Watched' &&
@@ -3096,25 +3109,43 @@ export default function CineMateApp() {
                             {/* Type Pill + Unified Status + Subtle Watched Vault Heritage Seal */}
                             <div className="flex flex-wrap items-center justify-between gap-1.5">
                               <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wide ${
-                                  isSequel
-                                    ? 'border-emerald-400/35 bg-[#0d261e]/90 text-[#a7e3cb]'
-                                    : 'border-gold/35 bg-gold/[0.12] text-[#ebd594]'
-                                }`}
-                              >
-                                {isSequel ? 'Upcoming Sequel' : 'New Season'}
-                              </span>
-                              {isLive ? (
-                                <span className="live-pulse inline-flex items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                                  Streaming Now
-                                </span>
-                              ) : chapterStatusTag ? (
-                                <span className="inline-flex items-center rounded-full border border-gold/45 bg-[#090B12]/82 px-2.5 py-0.5 text-[10px] font-bold text-[#ebd594] backdrop-blur-md">
-                                  {chapterStatusTag}
-                                </span>
-                              ) : null}
+                                {isLive ? (
+                                  <>
+                                    <span className="live-pulse inline-flex items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                                      Streaming Now
+                                    </span>
+                                    <span className="rounded-full border border-gold/35 bg-gold/[0.12] px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#ebd594]">
+                                      {isSequel ? 'Upcoming Sequel' : 'New Season'}
+                                    </span>
+                                  </>
+                                ) : isAnnouncedStatus ? (
+                                  <>
+                                    <span className="inline-flex items-center rounded-full border border-emerald-400/40 bg-[#0d261e]/90 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#a7e3cb]">
+                                      Announced
+                                    </span>
+                                    <span className="rounded-full border border-gold/35 bg-gold/[0.12] px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#ebd594]">
+                                      {isSequel ? 'Upcoming Sequel' : 'New Season'}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span
+                                      className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wide ${
+                                        isSequel
+                                          ? 'border-emerald-400/35 bg-[#0d261e]/90 text-[#a7e3cb]'
+                                          : 'border-gold/35 bg-gold/[0.12] text-[#ebd594]'
+                                      }`}
+                                    >
+                                      {isSequel ? 'Upcoming Sequel' : 'New Season'}
+                                    </span>
+                                    {chapterStatusTag && (
+                                      <span className="inline-flex items-center rounded-full border border-gold/45 bg-[#090B12]/82 px-2.5 py-0.5 text-[10px] font-bold text-[#ebd594] backdrop-blur-md">
+                                        {chapterStatusTag}
+                                      </span>
+                                    )}
+                                  </>
+                                )}
                               </div>
                               <span className="hidden text-[10px] font-bold uppercase tracking-[0.18em] text-gold/70 sm:inline">
                                 From Watched Vault

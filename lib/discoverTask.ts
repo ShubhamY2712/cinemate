@@ -196,7 +196,7 @@ async function syncWatchlistReleaseDates(state: any): Promise<Array<{ title: str
   const candidates = watchlist.filter((x) => {
     if (x.status === 'Watched') return false;
     const tag = String(x.expectedLabel || x.ottTag || '').toLowerCase();
-    const isWaitingForOtt = Boolean(x.expectedLabel || x.theatricalDate || tag.includes('coming soon') || tag.includes('in theatres') || tag.includes('expected'));
+    const isWaitingForOtt = Boolean(x.expectedLabel || x.theatricalDate || tag.includes('announced') || tag.includes('coming soon') || tag.includes('in theatres') || tag.includes('expected'));
     const hasFutureDate = Boolean(x.releaseDate && !isNaN(new Date(x.releaseDate).getTime()) && new Date(x.releaseDate).getTime() > now);
     return isWaitingForOtt || hasFutureDate;
   });
@@ -211,7 +211,7 @@ async function syncWatchlistReleaseDates(state: any): Promise<Array<{ title: str
       const isWaitingForOtt = Boolean(
         item.expectedLabel ||
         item.theatricalDate ||
-        /coming soon|in theatres/i.test(String(item.ottTag || ''))
+        /announced|coming soon|in theatres/i.test(String(item.ottTag || ''))
       );
 
       if (item.type === 'series') {
