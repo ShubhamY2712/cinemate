@@ -79,6 +79,41 @@ export async function GET(req: NextRequest) {
   }
 }
 
+function promoteAndNormalizeTasteTags(state: any, rawGenres: unknown, rawMood: unknown) {
+  const pm: any = state.profileMemory || {};
+  const existingExtraGenres: string[] = Array.isArray(pm.extraGenres) ? [...pm.extraGenres] : [];
+  const existingExtraMoods: string[] = Array.isArray(pm.extraMoods) ? [...pm.extraMoods] : [];
+
+  const cleanedGenres = normalizeGenresForDisplay(rawGenres, existingExtraGenres, true);
+  const cleanedMoods = normalizeMoodsForDisplay(rawMood, existingExtraMoods, true);
+
+  const knownGenreKeys = new Set([...APPROVED_CORE_GENRES, ...existingExtraGenres].map((g) => g.toLowerCase()));
+  const knownMoodKeys = new Set([...APPROVED_CORE_MOODS, ...existingExtraMoods].map((m) => m.toLowerCase()));
+
+  cleanedGenres.forEach((g) => {
+    if (!knownGenreKeys.has(g.toLowerCase())) {
+      knownGenreKeys.add(g.toLowerCase());
+      existingExtraGenres.push(g);
+    }
+  });
+  cleanedMoods.forEach((m) => {
+    if (!knownMoodKeys.has(m.toLowerCase())) {
+      knownMoodKeys.add(m.toLowerCase());
+      existingExtraMoods.push(m);
+    }
+  });
+
+  state.profileMemory = {
+    watchedAndLoved: Array.isArray(pm.watchedAndLoved) ? pm.watchedAndLoved : [],
+    watchedRatings: pm.watchedRatings || {},
+    extraGenres: existingExtraGenres,
+    extraMoods: existingExtraMoods,
+    tasteNotes: pm.tasteNotes || ''
+  };
+
+  return { cleanedGenres, cleanedMoods };
+}
+
 function formatSeasonRange(nums: number[]): string {
   const sorted = Array.from(new Set(nums.filter((n) => Number.isFinite(n) && n >= 1))).sort((a, b) => a - b);
   if (!sorted.length) return '';
@@ -380,33 +415,8 @@ export async function POST(req: NextRequest) {
       }
       if (!rec) return NextResponse.json({ ok: false, error: 'Recommended item not found' }, { status: 404 });
 
-      const pm: any = state.profileMemory || {};
-      const existingExtraGenres: string[] = Array.isArray(pm.extraGenres) ? [...pm.extraGenres] : [];
-      const existingExtraMoods: string[] = Array.isArray(pm.extraMoods) ? [...pm.extraMoods] : [];
-
-      const cleanedGenres = normalizeGenresForDisplay(rec.genres, existingExtraGenres, true);
-      const cleanedMoods = normalizeMoodsForDisplay(rec.mood, existingExtraMoods, true);
-
-      // Strictly on approval: promote any genuinely new Genre or Mood into Taste Profile
-      const knownGenreKeys = new Set([...APPROVED_CORE_GENRES, ...existingExtraGenres].map((g) => g.toLowerCase()));
-      const knownMoodKeys = new Set([...APPROVED_CORE_MOODS, ...existingExtraMoods].map((m) => m.toLowerCase()));
-      cleanedGenres.forEach((g) => {
-        if (!knownGenreKeys.has(g.toLowerCase())) {
-          knownGenreKeys.add(g.toLowerCase());
-          existingExtraGenres.push(g);
-        }
-      });
-      cleanedMoods.forEach((m) => {
-        if (!knownMoodKeys.has(m.toLowerCase())) {
-          knownMoodKeys.add(m.toLowerCase());
-          existingExtraMoods.push(m);
-        }
-      });
-      state.profileMemory = {
-        ...pm,
-        extraGenres: existingExtraGenres,
-        extraMoods: existingExtraMoods
-      };
+      // Strictly on approval: standardize and promote any genuinely new Genre or Mood into Taste Profile
+      const { cleanedGenres, cleanedMoods } = promoteAndNormalizeTasteTags(state, rec.genres, rec.mood);
 
       const totalSeasons = Number(body.totalSeasons || 0);
       const selectedSeasons: number[] = Array.isArray(body.selectedSeasons)
@@ -521,6 +531,11 @@ export async function POST(req: NextRequest) {
         const rating = Math.max(1, Math.min(5, Number(body.rating) || 4));
         const review = String(body.review || '').trim();
         const watchedAt = new Date().toISOString().slice(0, 10);
+        const { cleanedGenres: watchedGenres, cleanedMoods: watchedMoods } = promoteAndNormalizeTasteTags(
+          state,
+          target.genres,
+          target.mood
+        );
         const existingIdx = state.watchlist.findIndex(
           (w: any) => String(w.title || '').toLowerCase().trim() === String(target.title || '').toLowerCase().trim()
         );
@@ -556,9 +571,9 @@ export async function POST(req: NextRequest) {
             ott: target.ott || '',
             ottTag: target.ottTag || 'Included',
             runtime: target.runtime || '',
-            genres: Array.isArray(target.genres) ? target.genres : [],
+            genres: watchedGenres,
             language: target.language || 'English',
-            mood: target.mood || [],
+            mood: watchedMoods,
             hook: target.summary || target.hook || '',
             poster: target.poster || '',
             backdrop: target.backdrop || '',
@@ -686,16 +701,13 @@ export async function POST(req: NextRequest) {
             }))
           : [];
 
-      // Feed rating into Taste DNA Watched Vault signals regardless of partial vs full
-      const pm: any = state.profileMemory || {};
-      const nextRatings: Record<string, number> = { ...(pm.watchedRatings || {}), [cleanTitle]: rating };
-      state.profileMemory = {
-        watchedAndLoved: Array.isArray(pm.watchedAndLoved) ? pm.watchedAndLoved : [],
-        watchedRatings: nextRatings,
-        extraGenres: Array.isArray(pm.extraGenres) ? pm.extraGenres : [],
-        extraMoods: Array.isArray(pm.extraMoods) ? pm.extraMoods : [],
-        tasteNotes: pm.tasteNotes || ''
-      };
+      // Standardize & promote any genuinely new Genre or Mood into Taste Profile + save rating into Taste DNA
+      const { cleanedGenres: chatWatchedGenres, cleanedMoods: chatWatchedMoods } = promoteAndNormalizeTasteTags(
+        state,
+        rec.genres,
+        rec.mood
+      );
+      state.profileMemory.watchedRatings = { ...(state.profileMemory.watchedRatings || {}), [cleanTitle]: rating };
 
       const existing = state.watchlist.find(
         (x: any) => String(x.title || '').trim().toLowerCase() === cleanTitle.toLowerCase()
@@ -732,9 +744,9 @@ export async function POST(req: NextRequest) {
           ott: rec.ott || 'Check OTT',
           ottTag: rec.ottTag || 'Included',
           runtime: rec.runtime || '',
-          genres: Array.isArray(rec.genres) ? rec.genres : [],
+          genres: chatWatchedGenres,
           language: rec.language || 'English',
-          mood: Array.isArray(rec.mood) ? rec.mood : rec.mood ? [rec.mood] : [],
+          mood: chatWatchedMoods,
           hook: rec.summary || rec.hook || '',
           poster: rec.poster || '',
           backdrop: rec.backdrop || '',

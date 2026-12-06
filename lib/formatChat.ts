@@ -268,8 +268,12 @@ const GENRE_ALIAS_MAP: Record<string, string[]> = {
   'historical': ['Historical & Period'],
   'period': ['Historical & Period'],
   'biopic': ['Biopic & Sports'],
+  'biography': ['Biopic & Sports'],
   'sports': ['Biopic & Sports'],
-  'war': ['Indian Army & Historical War']
+  'war': ['Indian Army & Historical War'],
+  'spy': ['Thriller & Mystery'],
+  'espionage': ['Thriller & Mystery'],
+  'spy / espionage': ['Thriller & Mystery']
 };
 
 const MOOD_ALIAS_MAP: Record<string, string> = {
@@ -295,6 +299,9 @@ const MOOD_ALIAS_MAP: Record<string, string> = {
   'atmospheric': 'Slow-Burn / Atmospheric',
   'fast-paced': 'Fast-Paced / Bingeable',
   'bingeable': 'Fast-Paced / Bingeable',
+  'gripping': 'Fast-Paced / Bingeable',
+  'gripping & intense': 'Fast-Paced / Bingeable',
+  'edge-of-the-seat': 'Fast-Paced / Bingeable',
   'nostalgic': 'Nostalgic'
 };
 
