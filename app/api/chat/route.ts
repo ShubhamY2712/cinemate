@@ -158,8 +158,24 @@ export async function POST(req: NextRequest) {
                 mood: Array.isArray(p.mood) ? p.mood : p.mood ? [p.mood] : [],
                 setting: p.setting || 'Solo Watch',
                 language: p.language || 'English',
-                ott: tmdb.ott || p.ott || 'Netflix',
-                ottTag: tmdb.ottTag || p.ottTag || 'Included',
+                ott: (() => {
+                  const aiOtt = String(p.ott || '').trim();
+                  const hasValidAiOtt = Boolean(aiOtt) && !/^(check ott|tba|unknown|n\/a|none)$/i.test(aiOtt);
+                  if (hasValidAiOtt) {
+                    const low = aiOtt.toLowerCase();
+                    if (low.includes('prime') || low.includes('amazon')) return 'Prime Video';
+                    if (low.includes('netflix')) return 'Netflix';
+                    if (low.includes('hotstar') || low.includes('jiohotstar')) return 'JioHotstar';
+                    if (low.includes('sony')) return 'SonyLIV';
+                    if (low.includes('zee5') || low.includes('zee 5')) return 'ZEE5';
+                    if (low.includes('apple')) return 'Apple TV+';
+                    if (low.includes('mx')) return 'Amazon MX Player';
+                    if (low.includes('xstream') || low.includes('airtel')) return 'Airtel Xstream';
+                    return aiOtt;
+                  }
+                  return tmdb.ott || 'Check OTT';
+                })(),
+                ottTag: p.ottTag || tmdb.ottTag || 'Included',
                 runtime: p.runtime || tmdb.runtime || '',
                 finalBossReason: p.finalBossReason || '',
                 badge: p.badge || 'Chat Pick',
