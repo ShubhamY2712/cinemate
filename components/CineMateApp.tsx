@@ -434,20 +434,17 @@ export default function CineMateApp() {
       }
       return hook.includes('theatrical') && Boolean(x.releaseDate);
     };
-    const fromRec = recommended
-      .filter(isTheatreItem)
-      .map((item) => ({ item, source: 'Recommended' as const }));
     const fromWl = watchlist
       .filter((x) => x.status !== 'Watched' && isTheatreItem(x))
       .map((item) => ({ item, source: 'Watchlist / Chat' as const }));
     const seen = new Set<string>();
-    return [...fromRec, ...fromWl].filter(({ item }) => {
+    return fromWl.filter(({ item }) => {
       const k = String(item.title || '').toLowerCase().trim();
       if (seen.has(k)) return false;
       seen.add(k);
       return true;
     });
-  }, [recommended, watchlist]);
+  }, [watchlist]);
 
   const cinebellBuckets = useMemo(() => {
     type BellEntry = {
@@ -481,7 +478,6 @@ export default function CineMateApp() {
         ? Math.ceil((new Date(t.releaseDate).getTime() - Date.now()) / 86400000)
         : null;
       const isLive = diffDays !== null && diffDays <= 0;
-      if (source === 'Recommended' && isLive && diffDays !== null && diffDays < -30) continue;
       const countdownLabel = isLive
         ? 'Streaming Now'
         : diffDays === null
@@ -494,9 +490,9 @@ export default function CineMateApp() {
       pushEntry({
         id: t.id,
         item: t,
-        isWatchlist: source !== 'Recommended',
+        isWatchlist: true,
         isTheatre: true,
-        source: source === 'Recommended' ? 'Cinepicks' : 'Watchlist',
+        source: 'Watchlist',
         releaseDate: t.releaseDate || '',
         diffDays,
         countdownLabel,
@@ -1431,17 +1427,15 @@ export default function CineMateApp() {
             aria-label="Cinephile Watchlist"
             className="space-y-6"
           >
-            {/* Full-Bleed Cinematic Hero Stage (Apple TV+ / MUBI Style) */}
+            {/* Full-Bleed Cinematic Hero Stage (Pure Cinema Billboard) */}
             {spotlight && (() => {
               const hasBackdrop = Boolean(spotlightMeta?.backdrop || spotlight.backdrop);
-              const spGenres = normalizeGenresForDisplay(spotlight.genres, profileMemory?.extraGenres || [], false).slice(0, 2);
-              const spMoods = normalizeMoodsForDisplay(spotlight.mood, profileMemory?.extraMoods || [], false).slice(0, 2);
               return (
               <div
                 onClick={() => setDetailItem(spotlight)}
                 onMouseEnter={() => setSpotlightPaused(true)}
                 onMouseLeave={() => setSpotlightPaused(false)}
-                className="hero-stage group relative min-h-[350px] cursor-pointer overflow-hidden rounded-3xl sm:min-h-[415px]"
+                className="hero-stage group relative min-h-[260px] cursor-pointer overflow-hidden rounded-3xl sm:min-h-[380px]"
               >
                 {/* Top Champagne-Gold Hairline */}
                 <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
@@ -1452,7 +1446,7 @@ export default function CineMateApp() {
                     <motion.img
                       key={`${spotlight.id}-${hasBackdrop ? 'bd' : 'ps'}`}
                       initial={{ opacity: 0, scale: 1.03 }}
-                      animate={{ opacity: hasBackdrop ? 0.86 : 0.38, scale: 1 }}
+                      animate={{ opacity: hasBackdrop ? 0.92 : 0.4, scale: 1 }}
                       exit={{ opacity: 0 }}
                       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                       referrerPolicy="no-referrer"
@@ -1465,12 +1459,12 @@ export default function CineMateApp() {
                       }
                     />
                   </AnimatePresence>
-                  {/* Focused readability vignette on bottom-left, keeping upper/right artwork bright & crisp */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#090B12] via-[#090B12]/58 to-transparent" />
-                  <div className="absolute inset-0 bg-gradient-to-r from-[#090B12]/90 via-[#090B12]/42 to-transparent" />
+                  {/* Clean theatrical bottom-edge readability vignette letting full artwork shine */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#090B12] via-[#090B12]/35 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#090B12]/72 via-transparent to-transparent" />
                 </div>
 
-                <div className="relative z-10 flex min-h-[350px] flex-col justify-end p-5 sm:min-h-[415px] sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:p-7">
+                <div className="relative z-10 flex min-h-[260px] flex-col justify-end p-5 sm:min-h-[380px] sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:p-7">
                   <AnimatePresence mode="wait">
                     <motion.div
                       key={spotlight.id}
@@ -1486,7 +1480,7 @@ export default function CineMateApp() {
                         transition={{ duration: 0.22, delay: 0.03 }}
                         className="flex flex-wrap items-center gap-2"
                       >
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gold backdrop-blur-md">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-[#090B12]/72 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gold backdrop-blur-md">
                           <span className="h-1.5 w-1.5 rounded-full bg-gold" />
                           Tonight&apos;s Feature
                         </span>
@@ -1494,7 +1488,7 @@ export default function CineMateApp() {
                           {spotlight.ott} • {spotlight.ottTag || 'Included'}
                         </span>
                         {(spotlightMeta?.voteAverage || spotlight.voteAverage) && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/50 px-2.5 py-0.5 text-xs font-bold text-amber-300 backdrop-blur-md tabular-nums">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-[#090B12]/75 px-2.5 py-0.5 text-xs font-bold text-amber-300 backdrop-blur-md tabular-nums">
                             ★ {spotlightMeta?.voteAverage || spotlight.voteAverage}
                           </span>
                         )}
@@ -1503,85 +1497,16 @@ export default function CineMateApp() {
                       <motion.h2
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.25, delay: 0.06 }}
-                        className="mt-3 font-display text-2xl font-bold tracking-tight text-white drop-shadow-md transition group-hover:text-gold sm:text-4xl"
+                        transition={{ duration: 0.25, delay: 0.07 }}
+                        className="mt-2.5 font-display text-2xl font-bold tracking-tight text-white drop-shadow-[0_4px_16px_rgba(0,0,0,0.75)] transition group-hover:text-gold sm:text-4xl"
                       >
                         {spotlight.title}{' '}
                         {spotlight.year && <span className="text-lg font-normal text-gold/90 sm:text-2xl">({spotlight.year})</span>}
                       </motion.h2>
-
-                      <motion.p
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.26, delay: 0.1 }}
-                        className="mt-2 line-clamp-2 max-w-xl text-sm leading-relaxed text-zinc-200/95 sm:text-[15px]"
-                      >
-                        {spotlight.hook || ''}
-                      </motion.p>
-
-                      {(spGenres.length > 0 || spMoods.length > 0) && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 5 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.26, delay: 0.13 }}
-                          className="mt-3 flex flex-wrap items-center gap-1.5"
-                        >
-                          {spGenres.map((g) => (
-                            <span
-                              key={g}
-                              className="rounded-full border border-gold/30 bg-gold/[0.10] px-2.5 py-0.5 text-[10px] font-medium text-[#ebd594] backdrop-blur-md"
-                            >
-                              {g}
-                            </span>
-                          ))}
-                          {spMoods.map((m) => (
-                            <span
-                              key={m}
-                              className="rounded-full border border-emerald-400/30 bg-[#0d261e]/85 px-2.5 py-0.5 text-[10px] font-medium text-[#a7e3cb] backdrop-blur-md"
-                            >
-                              {m}
-                            </span>
-                          ))}
-                        </motion.div>
-                      )}
-
-                      <motion.div
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.26, delay: 0.16 }}
-                        className="mt-4 flex flex-nowrap items-center gap-2.5"
-                      >
-                        {spotlight.url && (
-                          <a
-                            href={spotlight.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="btn-gold-luxury inline-flex min-h-[44px] min-w-[168px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-6 py-2.5 text-xs font-bold tracking-wide sm:min-w-[204px] sm:text-sm"
-                          >
-                            <Play className="h-3.5 w-3.5 fill-current" /> Watch Now
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setTrailerState({
-                              title: spotlight.title,
-                              year: spotlight.year,
-                              type: spotlight.type,
-                              key: spotlightMeta?.trailerKey || spotlight.trailerKey
-                            });
-                          }}
-                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-gold/40 bg-[#090B12]/70 px-4 py-2.5 text-xs font-semibold text-gold backdrop-blur-md transition hover:bg-gold/15 sm:px-5"
-                        >
-                          <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
-                        </button>
-                      </motion.div>
                     </motion.div>
                   </AnimatePresence>
 
-                  <div className="mt-4 flex items-center justify-between gap-3 sm:mt-0 sm:flex-col sm:items-end sm:justify-end">
+                  <div className="mt-3.5 flex items-center justify-between gap-3 sm:mt-0 sm:flex-col sm:items-end sm:justify-end">
                     {/* Clean uncropped vertical poster accent only when a title lacks a widescreen backdrop */}
                     {!hasBackdrop && spotlight.poster && (
                       <div className="hidden shrink-0 sm:block">
@@ -1589,7 +1514,7 @@ export default function CineMateApp() {
                           referrerPolicy="no-referrer"
                           src={spotlight.poster}
                           alt={spotlight.title}
-                          className="h-56 w-40 rounded-2xl border border-gold/35 object-cover object-top shadow-[0_18px_40px_rgba(0,0,0,0.65)]"
+                          className="h-52 w-36 rounded-2xl border border-gold/35 object-cover object-top shadow-[0_18px_40px_rgba(0,0,0,0.65)]"
                         />
                       </div>
                     )}
@@ -1634,7 +1559,6 @@ export default function CineMateApp() {
               </div>
               );
             })()}
-
             {/* Unified Editorial Glass Ribbon (Interactive KPIs + Pick for Me AI) */}
             <div className="glass-card overflow-hidden rounded-2xl">
               <div className="grid grid-cols-2 divide-y divide-white/10 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
