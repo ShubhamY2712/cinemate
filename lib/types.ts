@@ -23,7 +23,7 @@ export interface WatchlistItem {
   userReview?: string;
   progressNote?: string;
   dropReason?: string;
-  parts?: Array<{ label: string; title: string; year?: string; status: string }>;
+  parts?: Array<{ label: string; title: string; year?: string; status: string; rating?: number }>;
   releaseDate?: string;
   theatricalDate?: string;
   expectedLabel?: string;

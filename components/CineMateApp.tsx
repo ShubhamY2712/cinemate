@@ -887,19 +887,56 @@ export default function CineMateApp() {
   };
 
   // Actions
-  const handleSaveWatched = (rating: number, review: string) => {
+  const handleSaveWatched = (
+    rating: number,
+    review: string,
+    meta?: {
+      status?: 'Watched' | 'Half-Watched';
+      parts?: Array<{ label: string; title: string; year?: string; status: string; rating?: number }>;
+      progressNote?: string;
+    }
+  ) => {
     if (!watchedModalItem) return;
     const target = watchedModalItem;
     setWatchedModalItem(null);
     requireUnlock(async (pin) => {
-      const watchedAt = new Date().toISOString().slice(0, 10);
+      const nextStatus: 'Watched' | 'Half-Watched' = meta?.status || 'Watched';
+      const watchedAt = nextStatus === 'Watched' ? new Date().toISOString().slice(0, 10) : target.watchedAt || '';
+      const nextParts = meta?.parts !== undefined ? meta.parts : target.parts;
+      const nextProgress = meta?.progressNote !== undefined ? meta.progressNote : nextStatus === 'Watched' ? '' : target.progressNote || '';
       const next = watchlist.map((x) =>
-        x.id === target.id ? { ...x, status: 'Watched' as const, rating, userReview: review, watchedAt } : x
+        x.id === target.id
+          ? {
+              ...x,
+              status: nextStatus,
+              rating,
+              userReview: review,
+              watchedAt,
+              parts: nextParts,
+              progressNote: nextProgress
+            }
+          : x
       );
       setWatchlist(next);
       persistCache(next, recommended);
-      await apiPost({ action: 'updateStatus', id: target.id, status: 'Watched', rating, userReview: review, watchedAt }, pin);
-      showToast(`Saved ${target.title} (${rating}★) to Watched Vault!`);
+      await apiPost(
+        {
+          action: 'updateStatus',
+          id: target.id,
+          status: nextStatus,
+          rating,
+          userReview: review,
+          watchedAt,
+          parts: nextParts,
+          progressNote: nextProgress
+        },
+        pin
+      );
+      if (nextStatus === 'Half-Watched' && nextProgress) {
+        showToast(`Saved ${target.title} (★ ${rating.toFixed(1)} • ${nextProgress})`);
+      } else {
+        showToast(`Saved ${target.title} (★ ${rating.toFixed(1)}) to Watched Vault!`);
+      }
     });
   };
 
@@ -1252,17 +1289,10 @@ export default function CineMateApp() {
             {(() => {
               const { upNextLabel, watchedLabel } = getSeasonBadgeInfo(item);
               const inVaultView = statusFilter === 'Watched';
-              if (inVaultView && item.status === 'Half-Watched' && watchedLabel) {
-                return (
-                  <span className="shrink-0 rounded-full border border-emerald-400/50 bg-[#0d261e]/92 px-2 py-0.5 text-[10px] font-bold text-[#a7e3cb] backdrop-blur-md tabular-nums">
-                    {watchedLabel}{item.rating ? ` • ★ ${item.rating}` : ''}
-                  </span>
-                );
-              }
-              if (isWatched && item.rating) {
+              if ((inVaultView || isWatched) && item.rating) {
                 return (
                   <span className="shrink-0 rounded-full border border-gold/50 bg-black/70 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md tabular-nums">
-                    ★ {item.rating}
+                    ★ {Number(item.rating).toFixed(1).replace(/\.0$/, '')}
                   </span>
                 );
               }

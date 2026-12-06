@@ -163,7 +163,17 @@ export async function POST(req: NextRequest) {
       if (body.dropReason !== undefined) item.dropReason = body.dropReason;
       if (body.parts !== undefined) item.parts = body.parts;
       if (body.addedAt !== undefined) item.addedAt = body.addedAt;
-      if (body.rating !== undefined) item.rating = body.rating;
+      if (body.rating !== undefined) {
+        item.rating = body.rating;
+        const pm: any = state.profileMemory || {};
+        state.profileMemory = {
+          watchedAndLoved: Array.isArray(pm.watchedAndLoved) ? pm.watchedAndLoved : [],
+          watchedRatings: { ...(pm.watchedRatings || {}), [item.title]: Number(body.rating) },
+          extraGenres: Array.isArray(pm.extraGenres) ? pm.extraGenres : [],
+          extraMoods: Array.isArray(pm.extraMoods) ? pm.extraMoods : [],
+          tasteNotes: pm.tasteNotes || ''
+        };
+      }
       if (body.userReview !== undefined) item.userReview = body.userReview;
       if (body.watchedAt !== undefined) item.watchedAt = body.watchedAt;
       item.updatedAt = new Date().toISOString();

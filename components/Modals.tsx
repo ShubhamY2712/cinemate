@@ -496,17 +496,189 @@ export function WatchedRatingModal({
 }: {
   item: WatchlistItem | null;
   onClose: () => void;
-  onSave: (rating: number, review: string) => void;
+  onSave: (
+    rating: number,
+    review: string,
+    meta?: {
+      status?: 'Watched' | 'Half-Watched';
+      parts?: Array<{ label: string; title: string; year?: string; status: string; rating?: number }>;
+      progressNote?: string;
+    }
+  ) => void;
 }) {
+  type PartEntry = { label: string; title: string; year?: string; status: string; rating?: number };
   const [stars, setStars] = useState<number>(5);
   const [review, setReview] = useState('');
+  const [partsList, setPartsList] = useState<PartEntry[]>([]);
+  const [loadingParts, setLoadingParts] = useState(false);
+
+  const isMultiMovieBundle = (it: WatchlistItem) =>
+    /trilogy|parts|\(\s*1\s*[&,\-–]\s*2|collection|2 films|3 movies|duology/i.test(
+      `${it.title || ''} ${it.runtime || ''}`
+    );
 
   useEffect(() => {
-    if (item) {
-      setStars(Number(item.rating) || 5);
-      setReview(item.userReview || '');
+    if (!item) {
+      setPartsList([]);
+      setLoadingParts(false);
+      return;
     }
+    const defaultR = Number(item.rating) || 4.5;
+    setStars(Number(item.rating) || 5);
+    setReview(item.userReview || '');
+
+    // 1. Existing structured parts on the card (e.g., Panchayat S1..S5, Princess Switch Trilogy, Christmas Chronicles)
+    if (Array.isArray(item.parts) && item.parts.length >= 2) {
+      setPartsList(
+        item.parts.map((pt) => ({
+          ...pt,
+          rating: pt.rating ?? (pt.status === 'Watched' ? defaultR : undefined)
+        }))
+      );
+      setLoadingParts(false);
+      return;
+    }
+
+    // 2. Multi-season series detectable from runtime string
+    if (item.type === 'series') {
+      const m = String(item.runtime || '').match(/(\d+)\s*seasons?/i);
+      const count = m ? Math.min(20, Math.max(1, Number(m[1]))) : 0;
+      if (count >= 2) {
+        setPartsList(
+          Array.from({ length: count }, (_, i) => ({
+            label: `S${i + 1}`,
+            title: `Season ${i + 1}`,
+            status: item.status === 'Watched' ? 'Watched' : 'To Watch',
+            rating: item.status === 'Watched' ? defaultR : undefined
+          }))
+        );
+        setLoadingParts(false);
+        return;
+      }
+    }
+
+    // 3. Lazy TMDB lookup for series with unknown season count OR multi-film bundles (using belongs_to_collection)
+    if (item.type === 'series' || isMultiMovieBundle(item)) {
+      setPartsList([]);
+      setLoadingParts(true);
+      let alive = true;
+      const cleanTitle = String(item.title || '')
+        .replace(/\s*\((?:trilogy|1\s*[&,\-–]\s*2|parts?\s*1\s*[&,\-–]\s*2|collection)\)\s*/gi, '')
+        .trim();
+      const qs = new URLSearchParams({
+        action: 'details',
+        title: cleanTitle || item.title,
+        year: (item.year || '').slice(0, 4),
+        type: item.type === 'series' ? 'series' : 'movie'
+      });
+      fetch(`/api/state?${qs.toString()}`, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((d) => {
+          if (!alive || !d?.ok) return;
+          if (item.type === 'series') {
+            const sm = String(d?.details?.seasons || '').match(/(\d+)\s*season/i);
+            const cnt = sm ? Math.min(20, Math.max(1, Number(sm[1]))) : 1;
+            if (cnt >= 2) {
+              setPartsList(
+                Array.from({ length: cnt }, (_, i) => ({
+                  label: `S${i + 1}`,
+                  title: `Season ${i + 1}`,
+                  status: item.status === 'Watched' ? 'Watched' : 'To Watch',
+                  rating: item.status === 'Watched' ? defaultR : undefined
+                }))
+              );
+            }
+          } else if (Array.isArray(d?.details?.collectionParts) && d.details.collectionParts.length >= 2) {
+            setPartsList(
+              d.details.collectionParts.map((cp: any) => ({
+                label: cp.label,
+                title: cp.title,
+                year: cp.year || '',
+                status: item.status === 'Watched' ? 'Watched' : 'To Watch',
+                rating: item.status === 'Watched' ? defaultR : undefined
+              }))
+            );
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (alive) setLoadingParts(false);
+        });
+      return () => {
+        alive = false;
+      };
+    }
+
+    setPartsList([]);
+    setLoadingParts(false);
   }, [item]);
+
+  const isMulti = partsList.length >= 2;
+  const watchedParts = partsList.filter((p) => p.status === 'Watched');
+  const remainingParts = partsList.filter((p) => p.status !== 'Watched');
+  const allPartsWatched = isMulti && watchedParts.length === partsList.length;
+
+  const computedAvg = useMemo(() => {
+    if (!isMulti || !watchedParts.length) return stars;
+    const vals = watchedParts.map((p) => Number(p.rating || stars));
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    return Math.round(avg * 10) / 10;
+  }, [isMulti, watchedParts, stars]);
+
+  const togglePartWatched = (idx: number) => {
+    setPartsList((prev) =>
+      prev.map((pt, i) => {
+        if (i !== idx) return pt;
+        const nextWatched = pt.status !== 'Watched';
+        return {
+          ...pt,
+          status: nextWatched ? 'Watched' : 'To Watch',
+          rating: nextWatched ? pt.rating ?? (Number(item?.rating) || 4.5) : undefined
+        };
+      })
+    );
+  };
+
+  const setPartRating = (idx: number, val: number) => {
+    setPartsList((prev) => prev.map((pt, i) => (i === idx ? { ...pt, status: 'Watched', rating: val } : pt)));
+  };
+
+  const toggleSelectAllParts = () => {
+    const defR = Number(item?.rating) || 4.5;
+    if (allPartsWatched) {
+      setPartsList((prev) => prev.map((pt, i) => ({ ...pt, status: i === 0 ? 'Watched' : 'To Watch', rating: i === 0 ? pt.rating ?? defR : undefined })));
+    } else {
+      setPartsList((prev) => prev.map((pt) => ({ ...pt, status: 'Watched', rating: pt.rating ?? defR })));
+    }
+  };
+
+  const formatLabels = (list: PartEntry[]) => {
+    const labels = list.map((p) => p.label);
+    if (labels.length <= 1) return labels[0] || '';
+    if (labels.every((l) => /^S\d+$/i.test(l))) {
+      const nums = labels.map((l) => Number(l.slice(1))).sort((a, b) => a - b);
+      const consecutive = nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
+      if (consecutive) return `S${nums[0]}–S${nums[nums.length - 1]}`;
+    }
+    return labels.join(', ');
+  };
+
+  const handleConfirm = () => {
+    if (!isMulti) {
+      onSave(stars, review.trim(), { status: 'Watched' });
+      return;
+    }
+    if (!watchedParts.length) return;
+    const isPartial = remainingParts.length > 0;
+    const progressNote = isPartial
+      ? `Watched ${formatLabels(watchedParts)} • Up Next: ${formatLabels(remainingParts)}`
+      : '';
+    onSave(computedAvg, review.trim(), {
+      status: isPartial ? 'Half-Watched' : 'Watched',
+      parts: partsList,
+      progressNote
+    });
+  };
 
   return (
     <AnimatePresence>
@@ -523,7 +695,7 @@ export function WatchedRatingModal({
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.96, opacity: 0 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-md overflow-hidden rounded-2xl border border-gold/25 bg-gradient-to-b from-[#13171d] via-[#0e1117] to-[#0a0c10] p-6 shadow-2xl"
+            className="relative max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-gold/25 bg-gradient-to-b from-[#13171d] via-[#0e1117] to-[#0a0c10] p-5 shadow-2xl sm:p-6"
           >
             <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
             <div className="flex items-start justify-between gap-3">
@@ -535,36 +707,141 @@ export function WatchedRatingModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-400 transition hover:border-gold/40 hover:text-gold"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-400 transition hover:border-gold/40 hover:text-gold"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
             <div className="mt-4 space-y-4">
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <p className="text-xs font-medium text-zinc-300">Your Star Rating (1 to 5)</p>
-                  <span className="rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold tabular-nums">
-                    {formatStars(stars)} {stars.toFixed(1)}
-                  </span>
-                </div>
-                <div className="grid grid-cols-5 gap-2">
-                  {[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((v) => (
+              {loadingParts && (
+                <p className="text-xs text-zinc-400">Checking seasons &amp; installments…</p>
+              )}
+
+              {isMulti ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-zinc-200">
+                      {item.type === 'series' ? 'Select Watched Seasons & Rate Each' : 'Select Watched Parts & Rate Each'}
+                    </p>
                     <button
-                      key={v}
                       type="button"
-                      onClick={() => setStars(v)}
-                      className={`min-h-[40px] rounded-xl border text-xs font-bold transition ${v === 5 ? 'col-span-2' : ''} ${
-                        stars === v
-                          ? 'border-gold/70 bg-gold/20 text-gold shadow-[0_0_16px_rgba(212,175,55,0.16)]'
-                          : 'border-white/[0.09] bg-white/[0.03] text-zinc-300 hover:border-gold/45 hover:text-gold'
+                      onClick={toggleSelectAllParts}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
+                        allPartsWatched
+                          ? 'border-gold/60 bg-gold/20 text-gold'
+                          : 'border-white/15 bg-white/[0.04] text-zinc-300 hover:border-gold/45 hover:text-gold'
                       }`}
                     >
-                      {v} ★
+                      {allPartsWatched ? 'All Selected' : 'Select All'}
                     </button>
-                  ))}
+                  </div>
+
+                  <div className="space-y-2">
+                    {partsList.map((pt, idx) => {
+                      const checked = pt.status === 'Watched';
+                      const displayTitle =
+                        pt.title && pt.title.toLowerCase() !== pt.label.toLowerCase()
+                          ? `${pt.title}${pt.year ? ` (${pt.year})` : ''}`
+                          : pt.label;
+                      return (
+                        <div
+                          key={`${pt.label}-${idx}`}
+                          className={`rounded-xl border p-2.5 transition ${
+                            checked
+                              ? 'border-emerald-400/40 bg-[#0d261e]/45'
+                              : 'border-white/[0.08] bg-white/[0.02]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => togglePartWatched(idx)}
+                            className="flex w-full items-center justify-between gap-2 text-left"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-[11px] font-bold transition ${
+                                  checked
+                                    ? 'border-emerald-400 bg-emerald-500/25 text-[#a7e3cb]'
+                                    : 'border-white/20 bg-black/40 text-transparent'
+                                }`}
+                              >
+                                ✓
+                              </span>
+                              <div className="min-w-0">
+                                <p className={`truncate text-xs font-semibold ${checked ? 'text-white' : 'text-zinc-300'}`}>
+                                  {displayTitle}
+                                </p>
+                              </div>
+                            </div>
+                            {checked && pt.rating && (
+                              <span className="shrink-0 rounded-full border border-gold/45 bg-gold/15 px-2 py-0.5 text-[10px] font-bold text-gold tabular-nums">
+                                ★ {Number(pt.rating).toFixed(1)}
+                              </span>
+                            )}
+                          </button>
+
+                          {checked && (
+                            <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-white/[0.06] pt-2">
+                              {[1, 2, 3, 3.5, 4, 4.5, 5].map((v) => (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  onClick={() => setPartRating(idx, v)}
+                                  className={`rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums transition ${
+                                    Number(pt.rating) === v
+                                      ? 'bg-gold text-obsidian'
+                                      : 'bg-white/[0.04] text-gold/85 hover:bg-gold/20 hover:text-gold'
+                                  }`}
+                                >
+                                  {v.toFixed(1)}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {watchedParts.length > 0 && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-gold/25 bg-gold/[0.06] px-3 py-2 text-xs">
+                      <span className="text-zinc-300">
+                        {remainingParts.length > 0
+                          ? `Up Next: ${formatLabels(remainingParts)}`
+                          : 'All watched — moves to Watched Vault'}
+                      </span>
+                      <span className="shrink-0 font-bold text-gold tabular-nums">★ {computedAvg.toFixed(1)} avg</span>
+                    </div>
+                  )}
                 </div>
-              </div>
+              ) : (
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-xs font-medium text-zinc-300">Your Star Rating (1 to 5)</p>
+                    <span className="rounded-full border border-gold/40 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-gold tabular-nums">
+                      {formatStars(stars)} {stars.toFixed(1)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-2">
+                    {[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setStars(v)}
+                        className={`min-h-[40px] rounded-xl border text-xs font-bold transition ${v === 5 ? 'col-span-2' : ''} ${
+                          stars === v
+                            ? 'border-gold/70 bg-gold/20 text-gold shadow-[0_0_16px_rgba(212,175,55,0.16)]'
+                            : 'border-white/[0.09] bg-white/[0.03] text-zinc-300 hover:border-gold/45 hover:text-gold'
+                        }`}
+                      >
+                        {v} ★
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-zinc-300">Quick Note (optional)</label>
                 <input
@@ -574,6 +851,7 @@ export function WatchedRatingModal({
                   className="min-h-[44px] w-full rounded-xl border border-white/15 bg-obsidian/90 px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-gold focus:outline-none"
                 />
               </div>
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -584,10 +862,11 @@ export function WatchedRatingModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSave(stars, review.trim())}
-                  className="btn-gold-luxury min-h-[42px] rounded-xl px-5 py-2 text-xs font-bold tracking-wide"
+                  disabled={isMulti && watchedParts.length === 0}
+                  onClick={handleConfirm}
+                  className="btn-gold-luxury min-h-[42px] rounded-xl px-5 py-2 text-xs font-bold disabled:opacity-45"
                 >
-                  Save to Vault
+                  {isMulti && remainingParts.length > 0 ? 'Save Progress' : 'Save to Watched Vault'}
                 </button>
               </div>
             </div>
