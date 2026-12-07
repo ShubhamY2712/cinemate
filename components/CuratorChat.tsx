@@ -24,6 +24,7 @@ import {
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { GUEST_CHAT_SHOWCASE } from '@/lib/guestShowcase';
 import { FALLBACK_POSTER } from '@/lib/seed';
+import { SmartPosterImg } from './LuxuryPosterFallback';
 import {formatChatReplyHtml, ottBadgeClass, normalizeGenresForDisplay, normalizeMoodsForDisplay} from '@/lib/formatChat';
 
 interface PendingMedia {
@@ -827,13 +828,11 @@ export default function CuratorChat({
                             {/* Desktop Left Column: Poster + Matching 2x2 Smoked-Glass Icon Pad */}
                             <div className="hidden w-32 shrink-0 sm:flex sm:flex-col sm:gap-3.5">
                               <div className="poster-sheen aspect-[2/3] w-32 overflow-hidden rounded-2xl border border-gold/30 bg-obsidian shadow-[0_12px_28px_rgba(0,0,0,0.65)]">
-                                <img
-                                  referrerPolicy="no-referrer"
-                                  src={r.poster || FALLBACK_POSTER}
-                                  onError={(e) => {
-                                    e.currentTarget.src = FALLBACK_POSTER;
-                                  }}
-                                  alt={r.title}
+                                <SmartPosterImg
+                                  src={(activePart as any)?.poster || r.poster}
+                                  title={slideTitle}
+                                  year={slideYear}
+                                  subtitle={isSwipeCard && !activePart ? 'Franchise' : undefined}
                                   className="h-full w-full object-cover object-top"
                                 />
                               </div>
@@ -894,13 +893,11 @@ export default function CuratorChat({
                             <div className="flex min-w-0 flex-1 flex-col gap-3">
                               <div className="flex items-start gap-3.5 sm:block">
                                 <div className="aspect-[2/3] w-18 shrink-0 overflow-hidden rounded-xl border border-gold/30 bg-obsidian shadow-md sm:hidden">
-                                  <img
-                                    referrerPolicy="no-referrer"
-                                    src={r.poster || FALLBACK_POSTER}
-                                    onError={(e) => {
-                                      e.currentTarget.src = FALLBACK_POSTER;
-                                    }}
-                                    alt={r.title}
+                                  <SmartPosterImg
+                                    src={(activePart as any)?.poster || r.poster}
+                                    title={slideTitle}
+                                    year={slideYear}
+                                    compact
                                     className="h-full w-full object-cover object-top"
                                   />
                                 </div>

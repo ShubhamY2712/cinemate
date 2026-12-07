@@ -42,6 +42,7 @@ import { formatStars, getReleaseAlertInfo, isStaleForBell, normalizeGenresForDis
 import { generateAndShareCard } from '@/lib/shareCard';
 import { computeVaultTasteDna } from '@/lib/tasteDna';
 import CuratorChat from './CuratorChat';
+import { LuxuryBackdropPlate, SmartPosterImg } from './LuxuryPosterFallback';
 import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
 import { GUEST_DEMO_CINEPICKS } from '@/lib/guestShowcase';
 import {
@@ -1471,13 +1472,11 @@ export default function CineMateApp() {
           onClick={() => setDetailItem(item)}
           className="relative block aspect-[2/3] w-full cursor-pointer overflow-hidden bg-obsidian text-left"
         >
-          <img
-            referrerPolicy="no-referrer"
-            src={item.poster || FALLBACK_POSTER}
-            onError={(e) => {
-              e.currentTarget.src = FALLBACK_POSTER;
-            }}
-            alt={item.title}
+          <SmartPosterImg
+            src={item.poster}
+            title={item.title}
+            year={item.year || ''}
+            subtitle={Array.isArray(item.parts) && item.parts.length >= 2 ? (item.type === 'series' ? 'Series Collection' : 'Franchise') : undefined}
             loading="lazy"
             className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.04]"
           />
@@ -2094,21 +2093,34 @@ export default function CineMateApp() {
                 {/* Full-bleed widescreen backdrop with upper-third focal framing + smooth crossfade */}
                 <div className="pointer-events-none absolute inset-0 overflow-hidden">
                   <AnimatePresence mode="wait">
-                    <motion.img
-                      key={`${spotlight.id}-${hasBackdrop ? 'bd' : 'ps'}`}
-                      initial={{ opacity: 0, scale: 1.03 }}
-                      animate={{ opacity: hasBackdrop ? 0.92 : 0.4, scale: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                      referrerPolicy="no-referrer"
-                      src={spotlightMeta?.backdrop || spotlight.backdrop || spotlight.poster || FALLBACK_POSTER}
-                      alt=""
-                      className={
-                        hasBackdrop
-                          ? 'hero-drift h-full w-full object-cover object-[50%_20%]'
-                          : 'h-full w-full scale-110 object-cover object-center blur-2xl saturate-125'
-                      }
-                    />
+                    {!hasBackdrop && !spotlight.poster ? (
+                      <motion.div
+                        key={`${spotlight.id}-lux`}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.45 }}
+                        className="h-full w-full"
+                      >
+                        <LuxuryBackdropPlate title={spotlight.title} />
+                      </motion.div>
+                    ) : (
+                      <motion.img
+                        key={`${spotlight.id}-${hasBackdrop ? 'bd' : 'ps'}`}
+                        initial={{ opacity: 0, scale: 1.03 }}
+                        animate={{ opacity: hasBackdrop ? 0.92 : 0.4, scale: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                        referrerPolicy="no-referrer"
+                        src={spotlightMeta?.backdrop || spotlight.backdrop || spotlight.poster || FALLBACK_POSTER}
+                        alt=""
+                        className={
+                          hasBackdrop
+                            ? 'hero-drift h-full w-full object-cover object-[50%_20%]'
+                            : 'h-full w-full scale-110 object-cover object-center blur-2xl saturate-125'
+                        }
+                      />
+                    )}
                   </AnimatePresence>
                   {/* Clean theatrical bottom-edge readability vignette letting full artwork shine */}
                   <div className="absolute inset-0 bg-gradient-to-t from-[#090B12] via-[#090B12]/35 to-transparent" />

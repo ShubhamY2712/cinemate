@@ -84,6 +84,7 @@ import type { ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types'
 import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
 import { computeExplainableMatch } from '@/lib/guestShowcase';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
+import { LuxuryBackdropPlate, SmartPosterImg } from './LuxuryPosterFallback';
 import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, formatLanguagePill, formatStars, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass, splitOttList } from '@/lib/formatChat';
 
 export function TrailerModal({
@@ -506,9 +507,11 @@ export function DetailDrawer({
     return item.year || yrs[0] || '';
   }, [item, allParts]);
 
-  const slidePoster = activePart
-    ? activePartDetails?.poster || activePart.poster || item?.poster || live?.poster || FALLBACK_POSTER
-    : item?.poster || live?.poster || FALLBACK_POSTER;
+  const rawSlidePoster = activePart
+    ? activePartDetails?.poster || activePart.poster || item?.poster || live?.poster || ''
+    : item?.poster || live?.poster || '';
+  const hasRealSlidePoster = Boolean(rawSlidePoster && rawSlidePoster !== FALLBACK_POSTER);
+  const slidePoster = rawSlidePoster || FALLBACK_POSTER;
 
   const slideBackdrop = activePart
     ? activePartDetails?.backdrop || activePart.backdrop || live?.backdrop || item?.backdrop || ''
@@ -642,10 +645,13 @@ export function DetailDrawer({
                   <div className="relative aspect-[16/9] min-h-[230px] max-h-[330px] w-full overflow-hidden bg-obsidian">
                     {(() => {
                       const hasDetailBackdrop = Boolean(slideBackdrop);
+                      if (!hasDetailBackdrop && !hasRealSlidePoster) {
+                        return <LuxuryBackdropPlate title={slideTitle} />;
+                      }
                       return (
                         <img
                           referrerPolicy="no-referrer"
-                          src={slideBackdrop || slidePoster || FALLBACK_POSTER}
+                          src={slideBackdrop || rawSlidePoster}
                           alt={slideTitle}
                           className={
                             hasDetailBackdrop
@@ -688,16 +694,21 @@ export function DetailDrawer({
                     </button>
 
                     <div className="absolute bottom-4 left-5 right-5 flex items-end gap-4">
-                      <motion.img
-                        key={slidePoster}
+                      <motion.div
+                        key={`${slideTitle}_${rawSlidePoster}`}
                         initial={{ opacity: 0.7, scale: 0.96 }}
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                        referrerPolicy="no-referrer"
-                        src={slidePoster}
-                        alt={slideTitle}
-                        className="h-28 w-20 shrink-0 rounded-xl border border-gold/40 bg-obsidian object-cover object-top shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-white/10"
-                      />
+                        className="h-28 w-20 shrink-0 overflow-hidden rounded-xl border border-gold/40 bg-obsidian shadow-[0_14px_32px_rgba(0,0,0,0.75)] ring-1 ring-white/10"
+                      >
+                        <SmartPosterImg
+                          src={rawSlidePoster}
+                          title={slideTitle}
+                          year={slideYear}
+                          compact
+                          className="h-full w-full object-cover object-top"
+                        />
+                      </motion.div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="inline-flex items-center rounded-full border border-gold/40 bg-black/65 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.16em] text-gold">

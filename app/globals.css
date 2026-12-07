@@ -183,3 +183,43 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .poster-sheen:active {
   transform: scale(0.982);
 }
+
+/* Collector's Slipcase & Spotlight Backdrop Luxury Animations */
+@keyframes luxurySlipcaseSweep {
+  0% {
+    transform: translateX(-140%) rotate(22deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  52% {
+    transform: translateX(360%) rotate(22deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(360%) rotate(22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes luxuryBackdropAura {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.luxury-slipcase-sweep {
+  animation: luxurySlipcaseSweep 6.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.luxury-backdrop-aura {
+  animation: luxuryBackdropAura 7.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
