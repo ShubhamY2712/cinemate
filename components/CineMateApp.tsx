@@ -1240,6 +1240,23 @@ export default function CineMateApp() {
     });
   };
 
+  const handleRemoveFromWatchlistFromChat = (item: WatchlistItem) => {
+    const destLabel = item.section === 'future' ? 'Cinelounge' : 'Cinephile';
+    if (guestPreview) {
+      setWatchlist((prev) => prev.filter((x) => x.id !== item.id));
+      showToast(`Removed "${item.title}" from ${destLabel} (Preview).`);
+      return;
+    }
+    requireUnlock(async (pin) => {
+      const res = await apiPost({ action: 'removeFromWatchlist', id: item.id }, pin);
+      if (res?.ok && Array.isArray(res.watchlist)) {
+        setWatchlist(res.watchlist);
+        persistCache(res.watchlist, recommended);
+        showToast(`Removed "${item.title}" from ${destLabel}.`);
+      }
+    });
+  };
+
   const handleDropCinelounge = (item: WatchlistItem) => {
     requireUnlock(() => {
       setDismissModalSource('cinelounge');
@@ -4270,6 +4287,7 @@ export default function CineMateApp() {
             }}
             onClearChat={handleClearChat}
             onAddRec={handleApproveRec}
+            onRemoveFromWatchlist={handleRemoveFromWatchlistFromChat}
             onMarkWatched={handleMarkWatchedFromChat}
             onToggleFavourite={handleToggleFavouriteFromChat}
             onOpenTrailer={(t) => setTrailerState(t)}

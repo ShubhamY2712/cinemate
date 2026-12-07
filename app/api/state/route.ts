@@ -593,6 +593,28 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (action === 'removeFromWatchlist') {
+      const idx = state.watchlist.findIndex((x: any) => String(x.id) === String(body.id));
+      if (idx >= 0) {
+        const target = state.watchlist[idx];
+        const hasWatchedParts =
+          Array.isArray(target?.parts) &&
+          target.parts.some((pt: any) => String(pt?.status || '').toLowerCase() === 'watched');
+        if (target?.status === 'Half-Watched' && hasWatchedParts) {
+          const kept = target.parts.filter((pt: any) => String(pt?.status || '').toLowerCase() === 'watched');
+          target.parts = kept.length >= 2 ? kept : [];
+          target.status = 'Watched';
+          target.progressNote = '';
+          target.releaseDate = '';
+          target.updatedAt = new Date().toISOString();
+        } else {
+          state.watchlist.splice(idx, 1);
+        }
+        await saveState(redis, state);
+      }
+      return NextResponse.json({ ok: true, watchlist: state.watchlist });
+    }
+
     if (action === 'dropFromWatchlist' || action === 'dismiss') {
       const isFromWatchlist = action === 'dropFromWatchlist';
       const idx = isFromWatchlist

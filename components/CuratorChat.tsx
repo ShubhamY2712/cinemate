@@ -13,6 +13,8 @@ import {
   X,
   BookmarkPlus,
   BookmarkCheck,
+  Plus,
+  Clock,
   Eye,
   Heart,
   Star,
@@ -85,6 +87,7 @@ export default function CuratorChat({
   onChatSuccess,
   onClearChat,
   onAddRec,
+  onRemoveFromWatchlist,
   onMarkWatched,
   onToggleFavourite,
   onOpenTrailer,
@@ -108,6 +111,7 @@ export default function CuratorChat({
     section: 'active' | 'future',
     seasonOpts?: { selectedSeasons?: number[]; totalSeasons?: number }
   ) => void;
+  onRemoveFromWatchlist: (item: WatchlistItem) => void;
   onMarkWatched: (
     rec: RecommendedItem,
     rating: number,
@@ -183,22 +187,23 @@ export default function CuratorChat({
     }
   };
 
-  const handleOpenAddPicker = async (cardKey: string, r: RecommendedItem) => {
-    if (r.type !== 'series') {
-      onAddRec(r, 'active');
+  const handleOpenAddPicker = async (cardKey: string, r: RecommendedItem, existingSaved?: WatchlistItem | null) => {
+    if (existingSaved) {
+      setAddPickerKey(null);
+      onRemoveFromWatchlist(existingSaved);
       return;
     }
     if (addPickerKey === cardKey) {
       setAddPickerKey(null);
       return;
     }
-    const count = await resolveSeasonCount(cardKey, r);
-    if (count < 2) {
-      onAddRec(r, 'active');
-      return;
-    }
     setRatingPickerKey(null);
-    setSelectedSeasons(Array.from({ length: count }, (_, i) => i + 1));
+    if (r.type === 'series') {
+      const count = await resolveSeasonCount(cardKey, r);
+      setSelectedSeasons(count >= 2 ? Array.from({ length: count }, (_, i) => i + 1) : []);
+    } else {
+      setSelectedSeasons([]);
+    }
     setAddPickerKey(cardKey);
   };
 
@@ -774,9 +779,11 @@ export default function CuratorChat({
                       const activeRating = activePart
                         ? Number(matchedPartObj?.rating ?? matchedSlideWl?.rating ?? 0)
                         : Number(matchedParentWl?.rating ?? 0);
+                      const savedWlItem = (activePart ? matchedParentWl || matchedSlideWl : matchedParentWl) || null;
                       const inCinephile = activePart
-                        ? Boolean((matchedParentWl || matchedSlideWl) && !isWatched)
-                        : Boolean(matchedParentWl && matchedParentWl.status !== 'Watched');
+                        ? Boolean(savedWlItem && !isWatched)
+                        : Boolean(savedWlItem && savedWlItem.status !== 'Watched');
+                      const inCinelounge = Boolean(inCinephile && savedWlItem?.section === 'future');
                       const isFavourite = (profileMemory?.watchedAndLoved || []).some(
                         (f) => String(f || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === normSlideTitle
                       );
@@ -786,6 +793,8 @@ export default function CuratorChat({
                         'border-[#D4AF37]/28 bg-gradient-to-b from-[#1a160e] to-[#0a0907] text-[#E8D59E] hover:border-[#D4AF37]/65 hover:text-[#FAF0D0] hover:shadow-[0_0_16px_rgba(212,175,55,0.2),inset_0_1px_0_rgba(247,232,188,0.22)]';
                       const luxuryIconActive =
                         'border-[#D4AF37]/75 bg-gradient-to-b from-[#2b2210] to-[#141008] text-[#FAF0D0] shadow-[0_0_18px_rgba(212,175,55,0.28),inset_0_1px_0_rgba(247,232,188,0.28)]';
+                      const luxuryIconEmeraldActive =
+                        'border-emerald-400/75 bg-gradient-to-b from-[#133A2C] to-[#0B241B] text-[#d2f5e6] shadow-[0_0_18px_rgba(16,185,129,0.28),inset_0_1px_0_rgba(167,243,208,0.26)]';
                       return (
                         <motion.article
                           key={cardKey}
@@ -841,11 +850,24 @@ export default function CuratorChat({
                               <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#D4AF37]/20 bg-black/55 p-2 backdrop-blur-md">
                                 <button
                                   type="button"
-                                  disabled={inCinephile && !activePart}
-                                  onClick={() => handleOpenAddPicker(cardKey, slideRec)}
-                                  title={inCinephile ? 'In Cinephile' : `Add ${activePart ? activePart.label : 'to Cinephile'}`}
-                                  aria-label={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
-                                  className={`${luxuryIconBase} ${inCinephile ? luxuryIconActive : luxuryIconIdle}`}
+                                  onClick={() => handleOpenAddPicker(cardKey, slideRec, inCinephile ? savedWlItem : null)}
+                                  title={
+                                    inCinelounge
+                                      ? 'Remove from Cinelounge'
+                                      : inCinephile
+                                      ? 'Remove from Cinephile'
+                                      : `Add ${activePart ? activePart.label : 'to Watchlist'}`
+                                  }
+                                  aria-label={
+                                    inCinelounge
+                                      ? 'Remove from Cinelounge'
+                                      : inCinephile
+                                      ? 'Remove from Cinephile'
+                                      : 'Add to Watchlist'
+                                  }
+                                  className={`${luxuryIconBase} ${
+                                    inCinelounge ? luxuryIconEmeraldActive : inCinephile ? luxuryIconActive : luxuryIconIdle
+                                  }`}
                                 >
                                   {inCinephile ? <BookmarkCheck className="h-4 w-4" /> : <BookmarkPlus className="h-4 w-4" />}
                                 </button>
@@ -984,11 +1006,24 @@ export default function CuratorChat({
                               <div className="grid grid-cols-4 gap-2 rounded-2xl border border-[#D4AF37]/20 bg-black/55 p-2 backdrop-blur-md sm:hidden">
                                 <button
                                   type="button"
-                                  disabled={inCinephile && !activePart}
-                                  onClick={() => handleOpenAddPicker(cardKey, slideRec)}
-                                  title={inCinephile ? 'In Cinephile' : `Add ${activePart ? activePart.label : 'to Cinephile'}`}
-                                  aria-label={inCinephile ? 'In Cinephile' : 'Add to Cinephile'}
-                                  className={`${luxuryIconBase} ${inCinephile ? luxuryIconActive : luxuryIconIdle}`}
+                                  onClick={() => handleOpenAddPicker(cardKey, slideRec, inCinephile ? savedWlItem : null)}
+                                  title={
+                                    inCinelounge
+                                      ? 'Remove from Cinelounge'
+                                      : inCinephile
+                                      ? 'Remove from Cinephile'
+                                      : `Add ${activePart ? activePart.label : 'to Watchlist'}`
+                                  }
+                                  aria-label={
+                                    inCinelounge
+                                      ? 'Remove from Cinelounge'
+                                      : inCinephile
+                                      ? 'Remove from Cinephile'
+                                      : 'Add to Watchlist'
+                                  }
+                                  className={`${luxuryIconBase} ${
+                                    inCinelounge ? luxuryIconEmeraldActive : inCinephile ? luxuryIconActive : luxuryIconIdle
+                                  }`}
                                 >
                                   {inCinephile ? <BookmarkCheck className="h-4 w-4" /> : <BookmarkPlus className="h-4 w-4" />}
                                 </button>
@@ -1134,74 +1169,96 @@ export default function CuratorChat({
                                 })()}
                               </AnimatePresence>
 
-                              {/* On-Tap Multi-Season Picker for + Add to Cinephile */}
+                              {/* On-Tap Watchlist Destination Picker (Exact Cinepicks Buttons: Add to Cinephile + Cinelounge) */}
                               <AnimatePresence>
                                 {addPickerKey === cardKey && (() => {
-                                  const totalS = seasonCountMap[cardKey] || 1;
-                                  if (totalS < 2) return null;
-                                  const allSelected = selectedSeasons.length === totalS;
+                                  const totalS = r.type === 'series' ? seasonCountMap[cardKey] || 1 : 1;
+                                  const isMultiSeason = r.type === 'series' && totalS >= 2;
+                                  const allSelected = isMultiSeason && selectedSeasons.length === totalS;
+                                  const seasonOpts = isMultiSeason ? { selectedSeasons, totalSeasons: totalS } : undefined;
                                   return (
                                     <motion.div
                                       initial={{ opacity: 0, y: -4, scale: 0.98 }}
                                       animate={{ opacity: 1, y: 0, scale: 1 }}
                                       exit={{ opacity: 0, y: -4, scale: 0.98 }}
                                       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                                      className="space-y-2.5 rounded-2xl border border-gold/35 bg-black/70 px-3.5 py-2.5 backdrop-blur-md"
+                                      className="space-y-2.5 rounded-2xl border border-gold/35 bg-black/75 px-3.5 py-3 backdrop-blur-md"
                                     >
-                                      <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-gold/90">
-                                          Pick Seasons to Add
-                                        </span>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setSelectedSeasons(Array.from({ length: totalS }, (_, i) => i + 1))
-                                          }
-                                          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
-                                            allSelected
-                                              ? 'border-gold/60 bg-gold/20 text-gold'
-                                              : 'border-white/15 bg-white/[0.04] text-zinc-300 hover:border-gold/40'
-                                          }`}
-                                        >
-                                          All ({totalS})
-                                        </button>
-                                      </div>
-                                      <div className="flex flex-wrap gap-1.5">
-                                        {Array.from({ length: totalS }, (_, i) => i + 1).map((s) => {
-                                          const on = selectedSeasons.includes(s);
-                                          return (
+                                      {isMultiSeason ? (
+                                        <>
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-gold/90">
+                                              Pick Seasons to Add
+                                            </span>
                                             <button
-                                              key={s}
                                               type="button"
-                                              onClick={() => toggleSeasonNum(s)}
-                                              className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold tabular-nums transition ${
-                                                on
+                                              onClick={() =>
+                                                setSelectedSeasons(Array.from({ length: totalS }, (_, i) => i + 1))
+                                              }
+                                              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
+                                                allSelected
                                                   ? 'border-gold/60 bg-gold/20 text-gold'
-                                                  : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-gold/35 hover:text-zinc-200'
+                                                  : 'border-white/15 bg-white/[0.04] text-zinc-300 hover:border-gold/40'
                                               }`}
                                             >
-                                              S{s}
+                                              All ({totalS})
                                             </button>
-                                          );
-                                        })}
-                                      </div>
-                                      <div className="flex items-center justify-end gap-2">
+                                          </div>
+                                          <div className="flex flex-wrap gap-1.5">
+                                            {Array.from({ length: totalS }, (_, i) => i + 1).map((sNum) => {
+                                              const on = selectedSeasons.includes(sNum);
+                                              return (
+                                                <button
+                                                  key={sNum}
+                                                  type="button"
+                                                  onClick={() => toggleSeasonNum(sNum)}
+                                                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold tabular-nums transition ${
+                                                    on
+                                                      ? 'border-gold/60 bg-gold/20 text-gold'
+                                                      : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-gold/35 hover:text-zinc-200'
+                                                  }`}
+                                                >
+                                                  S{sNum}
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                        </>
+                                      ) : (
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-gold/90">
+                                            Save to Watchlist
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() => setAddPickerKey(null)}
+                                            aria-label="Close"
+                                            className="rounded-lg p-1 text-zinc-400 transition hover:text-white"
+                                          >
+                                            <X className="h-3.5 w-3.5" />
+                                          </button>
+                                        </div>
+                                      )}
+                                      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center">
                                         <button
                                           type="button"
-                                          onClick={() => setAddPickerKey(null)}
-                                          className="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] font-medium text-zinc-400 hover:text-white"
+                                          onClick={() => {
+                                            onAddRec(isMultiSeason ? r : slideRec, 'active', seasonOpts);
+                                            setAddPickerKey(null);
+                                          }}
+                                          className="btn-gold-luxury inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold tracking-wide sm:flex-1"
                                         >
-                                          Cancel
+                                          <Plus className="h-4 w-4" /> Add to Cinephile
                                         </button>
                                         <button
                                           type="button"
                                           onClick={() => {
-                                            onAddRec(r, 'active', { selectedSeasons, totalSeasons: totalS });
+                                            onAddRec(isMultiSeason ? r : slideRec, 'future', seasonOpts);
                                             setAddPickerKey(null);
                                           }}
-                                          className="btn-gold-luxury rounded-lg px-3.5 py-1.5 text-[11px] font-bold"
+                                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-emerald-400/45 bg-gradient-to-b from-[#133A2C] to-[#0B241B] px-4 py-2 text-xs font-semibold text-[#d2f5e6] shadow-[inset_0_1px_0_rgba(167,243,208,0.18)] transition hover:border-emerald-300/65 hover:from-[#184837] hover:to-[#0F2F23] active:scale-[0.98] sm:min-w-[132px]"
                                         >
-                                          + Add {allSelected ? 'All Seasons' : `S${selectedSeasons.join(', S')}`}
+                                          <Clock className="h-3.5 w-3.5" /> Cinelounge
                                         </button>
                                       </div>
                                     </motion.div>
