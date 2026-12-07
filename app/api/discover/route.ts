@@ -3,7 +3,7 @@ import { getRedis } from '@/lib/curator.js';
 import { runDiscoveryTask, runNextChaptersScanOnly, runWatchedVaultPartsOnly } from '@/lib/discoverTask';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function GET(req: NextRequest) {
   try {

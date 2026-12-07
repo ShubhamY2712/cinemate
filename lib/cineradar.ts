@@ -134,14 +134,100 @@ export function routeUpcomingChapter(
     const rawOttClean = chapter.ott && !/theatre|theater|theatrical|tba|upcoming/i.test(chapter.ott) ? chapter.ott : '';
     const cleanOtt = rawOttClean || (chapter.kind === 'season' ? parentItem?.ott || 'Check OTT' : 'OTT TBA');
 
-    // If parentItem is ALREADY an active (non-Watched, e.g. Half-Watched) swipeable card in Cinephile,
-    // update its releaseDate in place so it appears in Streaming Now / Premiere Calendar without creating a duplicate card.
-    if (parentItem && parentItem.status !== 'Watched' && chapter.kind === 'season') {
+    // Panchayat-style unified merge: merge auto-queued sequels & returning seasons directly into parentItem
+    // as a swipeable multi-part card (Half-Watched when prior parts are Watched) instead of creating a duplicate card.
+    if (parentItem) {
+      const existingParts: any[] = Array.isArray(parentItem.parts) ? [...parentItem.parts] : [];
+      const inferPartLabel = (titleStr: string, idxFallback: number): string => {
+        const sMatch = titleStr.match(/season\s+(\d+)/i);
+        if (sMatch) return `S${sMatch[1]}`;
+        const scamMatch = titleStr.match(/^(scam\s+\d{4})\b/i);
+        if (scamMatch) return scamMatch[1];
+        const pcMatch = titleStr.match(/\b(part|chapter)\s+(\d+)/i);
+        if (pcMatch) return `${pcMatch[1][0].toUpperCase()}${pcMatch[1].slice(1).toLowerCase()} ${pcMatch[2]}`;
+        return chapter.kind === 'season' ? `S${idxFallback}` : `Part ${idxFallback}`;
+      };
+
+      if (existingParts.length === 0) {
+        const firstLabel =
+          parentItem.type === 'series'
+            ? 'S1'
+            : 'Part 1';
+        existingParts.push({
+          label: firstLabel,
+          title: parentTitle || parentItem.title,
+          year: String(parentItem.year || '').trim(),
+          runtime: String(parentItem.runtime || '').trim(),
+          ott: String(parentItem.ott || '').trim(),
+          poster: String(parentItem.poster || '').trim(),
+          backdrop: String(parentItem.backdrop || '').trim(),
+          note: String(parentItem.hook || '').trim(),
+          status: parentItem.status === 'Watched' ? 'Watched' : 'To Watch',
+          ...(parentItem.rating ? { rating: parentItem.rating } : {})
+        });
+      }
+
+      const newLabel = inferPartLabel(chTitle, existingParts.length + 1);
+      const matchPartIdx = existingParts.findIndex(
+        (pt: any) =>
+          normTitle(pt?.title) === chKey ||
+          String(pt?.label || '').trim().toLowerCase() === newLabel.toLowerCase()
+      );
+
+      if (matchPartIdx >= 0) {
+        const curPt = existingParts[matchPartIdx];
+        if (String(curPt?.status || '').toLowerCase() === 'watched') {
+          return 'skipped';
+        }
+        curPt.title = chTitle || curPt.title;
+        curPt.year = ottDate.slice(0, 4) || curPt.year;
+        if (cleanOtt && cleanOtt !== 'Check OTT') curPt.ott = cleanOtt;
+        if (chapter.poster && !curPt.poster) curPt.poster = chapter.poster;
+        if (chapter.backdrop && !curPt.backdrop) curPt.backdrop = chapter.backdrop;
+        if (chapter.note && !curPt.note) curPt.note = chapter.note;
+      } else {
+        existingParts.push({
+          label: newLabel,
+          title: chTitle,
+          year: ottDate.slice(0, 4),
+          runtime: '',
+          ott: cleanOtt,
+          poster: chapter.poster || '',
+          backdrop: chapter.backdrop || '',
+          note: chapter.note || `Auto-queued from ${parentTitle} — drops on ${cleanOtt} (${formatShortDate(ottDate)}).`,
+          status: 'To Watch'
+        });
+      }
+
+      parentItem.parts = existingParts;
+      const yrs = existingParts
+        .map((pt: any) => String(pt?.year || '').match(/\b(19\d{2}|20\d{2})\b/)?.[1])
+        .filter(Boolean)
+        .map(Number);
+      if (yrs.length >= 1) {
+        const minY = Math.min(...yrs);
+        const maxY = Math.max(...yrs);
+        parentItem.year = minY === maxY ? String(minY) : `${minY}–${maxY}`;
+      }
+
+      const wParts = existingParts.filter((pt: any) => String(pt?.status || '').toLowerCase() === 'watched');
+      const uParts = existingParts.filter((pt: any) => String(pt?.status || '').toLowerCase() !== 'watched');
+      if (wParts.length > 0 && uParts.length > 0) {
+        parentItem.status = 'Half-Watched';
+        const wLbl = wParts.length > 1 ? `${wParts[0].label}–${wParts[wParts.length - 1].label}` : wParts[0].label;
+        const uLbl = uParts.map((pt: any) => pt.label).join(', ');
+        parentItem.progressNote = `Watched ${wLbl} • Up Next: ${uLbl}`;
+      } else if (uParts.length > 0) {
+        parentItem.status = 'To Watch';
+      }
+
       parentItem.section = 'active';
       parentItem.releaseDate = ottDate;
+      parentItem.ottTag = ottDiff <= 0 ? 'Included' : 'Auto-Queued';
       if (cleanOtt && cleanOtt !== 'Check OTT' && !parentItem.ott) parentItem.ott = cleanOtt;
       parentItem.updatedAt = nowIso;
-      // Remove any previously auto-created duplicate card for this season
+
+      // Remove any previously auto-created standalone duplicate card for this chapter
       state.watchlist = state.watchlist.filter(
         (w: any) => !(w.id !== parentItem.id && normTitle(w.title) === chKey && String(w.id || '').startsWith('auto_'))
       );
@@ -260,7 +346,16 @@ export function routeUpcomingChapter(
       : chapter.label || (chapter.kind === 'season' ? 'Renewed • Date TBA' : 'Confirmed • Date TBA');
 
   if (existingRadar) {
-    if (cleanRadarOtt) existingRadar.ott = cleanRadarOtt;
+    if (cleanRadarOtt) {
+      existingRadar.ott = cleanRadarOtt;
+    } else if (
+      chapter.kind === 'sequel' &&
+      existingRadar.ott &&
+      parentItem?.ott &&
+      existingRadar.ott.trim().toLowerCase() === String(parentItem.ott).trim().toLowerCase()
+    ) {
+      existingRadar.ott = '';
+    }
     if (ottDate) existingRadar.releaseDate = ottDate;
     if (theatreDate) existingRadar.theatricalDate = theatreDate;
     if (expYear) existingRadar.expectedYear = expYear;

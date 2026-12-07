@@ -67,6 +67,29 @@ function pickBestTmdbMatch(results: any[], item: any, isTv: boolean): any | null
 
 // Live TMDB scanner for Watched Vault & Favourites: detects Returning Seasons (TV) and Upcoming Sequels (Movies)
 export async function scanNextChaptersForWatched(state: any) {
+  // Self-heal any legacy standalone auto_* cards into their parent swipeable card (Panchayat-style)
+  const legacyAutos = (state.watchlist || []).filter((w: any) => String(w?.id || '').startsWith('auto_'));
+  for (const autoCard of legacyAutos) {
+    const aTitleLow = String(autoCard.title || '').trim().toLowerCase();
+    const parent = (state.watchlist || []).find((w: any) => {
+      if (!w || w.id === autoCard.id || String(w.id || '').startsWith('auto_')) return false;
+      const pTitleLow = String(w.title || '').replace(/\s*\(\d{4}(?:[–-]\d{4})?\)\s*$/, '').trim().toLowerCase();
+      if (!pTitleLow || pTitleLow.length < 3) return false;
+      return aTitleLow.startsWith(pTitleLow + ' ') || aTitleLow.startsWith(pTitleLow + ':') || aTitleLow.startsWith(pTitleLow + ' —');
+    });
+    if (parent && autoCard.releaseDate) {
+      routeUpcomingChapter(state, parent, {
+        title: String(autoCard.title || '').trim(),
+        kind: autoCard.type === 'movie' ? 'sequel' : 'season',
+        ott: String(autoCard.ott || '').trim(),
+        releaseDate: String(autoCard.releaseDate || '').trim(),
+        note: String(autoCard.hook || '').trim(),
+        poster: String(autoCard.poster || '').trim(),
+        backdrop: String(autoCard.backdrop || '').trim()
+      });
+    }
+  }
+
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return;
 
@@ -351,7 +374,7 @@ export async function scanNextChaptersForWatched(state: any) {
         '',
         'MANDATORY VERIFICATION RULES:',
         '1. PARENT IDENTITY LOCK: Match ONLY the exact parent series/movie specified by parent + year + ott + language + premise. NEVER confuse a reboot or newer show with an older show of the same name (e.g. "Little House on the Prairie" 2026 Netflix reboot is NOT the 1974 NBC series; "Scam" SonyLIV Hindi is NOT any foreign show).',
-        '1b. CROSS-OTT SEQUELS & FINAL AUTHORITY: In India, sequels frequently launch on a DIFFERENT OTT platform than the original part (e.g. Part 1 on Prime Video -> Part 2 on Netflix or JioHotstar). NEVER reject a sequel because its OTT differs from the parent; always return the sequel\'s OWN confirmed India OTT platform (or "" if theatrical-only / OTT TBA). Whenever TMDB conflicts with live Google Search, Google Search is FINAL.',
+        '1b. CROSS-OTT SEQUELS & FINAL AUTHORITY: In India, sequels frequently launch on a DIFFERENT OTT platform than the original part (e.g. Part 1 on Prime Video -> Part 2 on Netflix or JioHotstar). NEVER reject a sequel because its OTT differs from the parent; always return the sequel\'s OWN confirmed India OTT platform. If a movie sequel\'s OWN India OTT platform has NOT been officially announced yet, ALWAYS return "ottPlatform": "" — NEVER copy or echo the parent movie\'s OTT platform. Whenever TMDB conflicts with live Google Search, Google Search is FINAL.',
         '2. CROSS-CHECK TMDB DRAFTS & EXISTING CINERADAR: TMDB often guesses wrong season numbers or unconfirmed renewals. Verify via Google Search whether an upcoming sequel or next season is ACTUALLY officially announced/renewed, and fix the exact next season number (e.g. if Season 1 is 2026 and Season 2 is renewed, return Season 2, NEVER Season 3).',
         '3. If a [AUDIT_CINERADAR] or [VERIFY_TMDB_DRAFT] item is NOT officially renewed/announced for that exact parent, return "verified": false.',
         '4. Distinguish Indian theatrical release date ("theatricalDate") vs confirmed India OTT streaming release date ("ottDate"). Never guess a date — leave "" if TBA.',
@@ -405,10 +428,15 @@ export async function scanNextChaptersForWatched(state: any) {
         const radarMatch = (state.cineradar || []).find(
           (r: any) => String(r.parentTitle || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === pLow
         );
+        const isSeason = f.kind === 'season';
+        const verifiedOtt = String(f.ottPlatform || '').trim();
+        const fallbackOtt = isSeason
+          ? String(radarMatch?.ott || draft?.ott || parentItem?.ott || '').trim()
+          : '';
         routeUpcomingChapter(state, parentItem, {
           title: String(f.officialTitle).trim(),
-          kind: f.kind === 'season' ? 'season' : 'sequel',
-          ott: String(f.ottPlatform || radarMatch?.ott || draft?.ott || parentItem?.ott || '').trim(),
+          kind: isSeason ? 'season' : 'sequel',
+          ott: verifiedOtt || fallbackOtt,
           releaseDate: String(f.ottDate || '').trim(),
           theatricalDate: String(f.theatricalDate || '').trim(),
           expectedYear: String(f.expectedYear || '').trim(),
@@ -820,7 +848,7 @@ export async function runDiscoveryTask(redis: any) {
   ]);
 
   try {
-    const rawText = await callGemini({ parts: [{ text: prompt }], temperature: 0.5, jsonMode: true, model: 'gemini-4-neon', useSearch: true, thinkingBudget: 1024 });
+    const rawText = await callGemini({ parts: [{ text: prompt }], temperature: 0.5, jsonMode: true, model: 'gemini-4-neon', useSearch: true, thinkingBudget: 1024, timeoutMs: 120000 });
     let picks: any[] = [];
     try {
       const direct = JSON.parse(rawText);
