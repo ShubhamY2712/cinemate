@@ -448,6 +448,8 @@ export function DetailDrawer({
     setPartLoadingKey(activePartKey);
     const params = new URLSearchParams({
       action: 'partDetails',
+      itemId: item.id || '',
+      partLabel: activePart.label || '',
       parentTitle: item.title,
       parentYear: item.year || '',
       partTitle: activePart.title,
@@ -588,10 +590,15 @@ export function DetailDrawer({
       : Number(item?.rating || 0)
     : 0;
 
-  // Strict synopsis separation: Card 0 = overall summary; Cards 1..N = ONLY that season/part's own summary
-  const slideSynopsis = activePart
-    ? activePartDetails?.overview || activePart.overview || activePart.note || ''
-    : item?.hook || item?.summary || live?.overview || '';
+  // Strict synopsis separation: Card 0 = overall summary; Cards 1..N = ONLY that season/part's own summary (never let a short TMDB stub override a richer saved synopsis)
+  const slideSynopsis = (() => {
+    if (!activePart) return item?.hook || item?.summary || live?.overview || '';
+    const tmdbOv = String(activePartDetails?.overview || '').trim();
+    const savedOv = String(activePart.overview || activePart.note || '').trim();
+    if (tmdbOv.length >= 50) return tmdbOv;
+    if (savedOv.length >= tmdbOv.length) return savedOv;
+    return tmdbOv;
+  })();
 
   const slideCast: string[] = activePart
     ? (activePartDetails?.cast?.length ? activePartDetails.cast : live?.cast || [])
@@ -617,6 +624,9 @@ export function DetailDrawer({
   const currentDockLabel = (() => {
     if (!activePart) return 'Overview';
     if (item?.type === 'series') {
+      if (activePart.label && !/^s\d+$/i.test(activePart.label.trim())) {
+        return activePart.label.trim();
+      }
       return /^season\s+\d+/i.test(activePart.title)
         ? activePart.title
         : `Season ${activePart.seasonNumber || activePart.origIdx + 1}`;

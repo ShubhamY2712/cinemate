@@ -2740,23 +2740,25 @@ export default function CineMateApp() {
                   type="button"
                   onClick={() => setShowFuture((v) => !v)}
                   aria-expanded={showFuture}
-                  className={`group relative grid w-full min-w-0 grid-cols-[auto_1fr_auto] items-center gap-2.5 overflow-hidden rounded-2xl border px-3.5 py-3.5 text-left transition-all duration-300 active:scale-[0.995] sm:px-4 ${
+                  className={`group relative flex w-full min-w-0 items-center justify-between gap-3 overflow-hidden rounded-2xl border px-4 py-3.5 text-left transition-all duration-300 active:scale-[0.995] ${
                     showFuture
                       ? 'border-emerald-400/45 bg-gradient-to-r from-[#091c16]/95 via-[#0a1512]/95 to-[#080b0e]/95 shadow-[0_16px_40px_rgba(0,0,0,0.6),0_0_24px_rgba(16,185,129,0.12)]'
                       : 'border-emerald-400/25 bg-gradient-to-r from-[#081512]/90 via-[#091110]/90 to-[#08090c]/90 shadow-[0_10px_28px_rgba(0,0,0,0.45)] hover:border-emerald-400/45'
                   }`}
                 >
                   <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-emerald-300/50 to-transparent" />
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-gradient-to-b from-emerald-950/90 to-[#07120e] text-emerald-300 shadow-[inset_0_1px_0_rgba(167,243,208,0.18)]">
-                    <Clock className="h-4 w-4" />
-                  </span>
-                  <div className="flex min-w-0 flex-wrap items-center justify-center gap-2 text-center">
-                    <h3 className="font-display text-lg font-bold tracking-wide text-emerald-100 sm:text-xl">
-                      Cinelounge
-                    </h3>
-                    <span className="rounded-full border border-emerald-400/30 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300 tabular-nums">
-                      {futurePool.length} {futurePool.length === 1 ? 'Title' : 'Titles'}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-gradient-to-b from-emerald-950/90 to-[#07120e] text-emerald-300 shadow-[inset_0_1px_0_rgba(167,243,208,0.18)]">
+                      <Clock className="h-4.5 w-4.5" />
                     </span>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                      <h3 className="font-display text-lg font-bold leading-none tracking-wide text-emerald-100 sm:text-xl">
+                        Cinelounge
+                      </h3>
+                      <span className="inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-500/12 px-2.5 py-1 text-xs font-bold uppercase leading-none tracking-[0.12em] text-emerald-300 tabular-nums">
+                        {futurePool.length} {futurePool.length === 1 ? 'Title' : 'Titles'}
+                      </span>
+                    </div>
                   </div>
                   <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/12 px-3 py-1 text-[11px] font-bold text-emerald-200 transition group-hover:border-emerald-300/55 group-hover:bg-emerald-500/20">
                     {showFuture ? 'Hide' : 'Show'}
@@ -2995,36 +2997,38 @@ export default function CineMateApp() {
                     type="button"
                     onClick={() => setShowRadar((v) => !v)}
                     aria-expanded={showRadar}
-                    className={`group relative grid w-full min-w-0 grid-cols-[auto_1fr_auto] items-center gap-2.5 overflow-hidden rounded-2xl border px-3.5 py-3.5 text-left transition-all duration-300 active:scale-[0.995] sm:px-4 ${
+                    className={`group relative flex w-full min-w-0 items-center justify-between gap-3 overflow-hidden rounded-2xl border px-4 py-3.5 text-left transition-all duration-300 active:scale-[0.995] ${
                       showRadar
                         ? 'border-rose-400/50 bg-gradient-to-r from-[#290f18]/95 via-[#180a10]/95 to-[#09080c]/95 shadow-[0_18px_44px_rgba(0,0,0,0.65),0_0_24px_rgba(244,63,94,0.14)]'
                         : 'border-rose-400/30 bg-gradient-to-r from-[#220c14]/92 via-[#14080d]/92 to-[#09080c]/92 shadow-[0_12px_30px_rgba(0,0,0,0.5)] hover:border-rose-400/50'
                     }`}
                   >
                     <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-rose-300/50 to-transparent" />
-                    <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-400/35 bg-gradient-to-b from-[#3A1420] to-[#1C0A10] shadow-[inset_0_1px_0_rgba(251,191,208,0.22)]">
-                      <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
-                        <defs>
-                          <linearGradient id="cineradarVelvet" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stopColor="#FDE8EF" />
-                            <stop offset="55%" stopColor="#F48FB1" />
-                            <stop offset="100%" stopColor="#B83B64" />
-                          </linearGradient>
-                        </defs>
-                        <circle cx="12" cy="12" r="9" fill="none" stroke="url(#cineradarVelvet)" strokeWidth="1.2" strokeOpacity="0.5" />
-                        <circle cx="12" cy="12" r="5.5" fill="none" stroke="url(#cineradarVelvet)" strokeWidth="1.1" strokeDasharray="2.5 2.5" strokeOpacity="0.8" />
-                        <line x1="12" y1="12" x2="17.8" y2="6.2" stroke="url(#cineradarVelvet)" strokeWidth="1.4" strokeLinecap="round" />
-                        <circle cx="12" cy="12" r="1.7" fill="url(#cineradarVelvet)" />
-                      </svg>
-                      <span className="live-pulse absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-400 ring-2 ring-[#14080d]" />
-                    </span>
-                    <div className="flex min-w-0 flex-wrap items-center justify-center gap-2 text-center">
-                      <h3 className="font-display text-lg font-bold tracking-wide text-[#fde8ef] sm:text-xl">
-                        Cineradar
-                      </h3>
-                      <span className="rounded-full border border-rose-400/30 bg-rose-500/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-rose-200 tabular-nums">
-                        {cineradar.length} {cineradar.length === 1 ? 'Title' : 'Titles'}
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-400/35 bg-gradient-to-b from-[#3A1420] to-[#1C0A10] shadow-[inset_0_1px_0_rgba(251,191,208,0.22)]">
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                          <defs>
+                            <linearGradient id="cineradarVelvet" x1="0%" y1="0%" x2="100%" y2="100%">
+                              <stop offset="0%" stopColor="#FDE8EF" />
+                              <stop offset="55%" stopColor="#F48FB1" />
+                              <stop offset="100%" stopColor="#B83B64" />
+                            </linearGradient>
+                          </defs>
+                          <circle cx="12" cy="12" r="9" fill="none" stroke="url(#cineradarVelvet)" strokeWidth="1.2" strokeOpacity="0.5" />
+                          <circle cx="12" cy="12" r="5.5" fill="none" stroke="url(#cineradarVelvet)" strokeWidth="1.1" strokeDasharray="2.5 2.5" strokeOpacity="0.8" />
+                          <line x1="12" y1="12" x2="17.8" y2="6.2" stroke="url(#cineradarVelvet)" strokeWidth="1.4" strokeLinecap="round" />
+                          <circle cx="12" cy="12" r="1.7" fill="url(#cineradarVelvet)" />
+                        </svg>
+                        <span className="live-pulse absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-400 ring-2 ring-[#14080d]" />
                       </span>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                        <h3 className="font-display text-lg font-bold leading-none tracking-wide text-[#fde8ef] sm:text-xl">
+                          Cineradar
+                        </h3>
+                        <span className="inline-flex items-center rounded-full border border-rose-400/30 bg-rose-500/12 px-2.5 py-1 text-xs font-bold uppercase leading-none tracking-[0.12em] text-rose-200 tabular-nums">
+                          {cineradar.length} {cineradar.length === 1 ? 'Title' : 'Titles'}
+                        </span>
+                      </div>
                     </div>
                     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/12 px-3 py-1 text-[11px] font-bold text-rose-200 transition group-hover:border-rose-300/55 group-hover:bg-rose-500/20">
                       {showRadar ? 'Hide' : 'Show'}

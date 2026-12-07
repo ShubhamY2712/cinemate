@@ -29,14 +29,92 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, details: info }, { headers: { 'Cache-Control': 'no-store' } });
     }
     if (action === 'partDetails') {
+      const itemId = searchParams.get('itemId') || '';
+      const partLabel = searchParams.get('partLabel') || '';
+      const parentTitle = searchParams.get('parentTitle') || '';
+      const parentYear = searchParams.get('parentYear') || '';
+      const partTitle = searchParams.get('partTitle') || '';
+      const partYear = searchParams.get('partYear') || '';
+      const mediaType = searchParams.get('type') || 'movie';
+      const seasonNumber = Number(searchParams.get('seasonNumber') || 0);
+
       const info = await fetchTmdbPartDetails({
-        parentTitle: searchParams.get('parentTitle') || '',
-        parentYear: searchParams.get('parentYear') || '',
-        partTitle: searchParams.get('partTitle') || '',
-        partYear: searchParams.get('partYear') || '',
-        type: searchParams.get('type') || 'movie',
-        seasonNumber: Number(searchParams.get('seasonNumber') || 0)
+        parentTitle,
+        parentYear,
+        partTitle,
+        partYear,
+        type: mediaType,
+        seasonNumber
       });
+
+      const isWeakOverview = (txt?: string) => {
+        const clean = String(txt || '').trim();
+        if (clean.length < 55) return true;
+        const low = clean.toLowerCase();
+        const ptLow = partTitle.trim().toLowerCase();
+        if (ptLow && (low === ptLow || ptLow.includes(low))) return true;
+        if (/^(?:premiered|streaming|officially announced|auto-queued|drops on|releasing)/i.test(clean) && clean.length < 150) {
+          return true;
+        }
+        return false;
+      };
+
+      if (isWeakOverview(info?.overview)) {
+        try {
+          const redis = getRedis();
+          const state = await loadState(redis);
+          const wl = Array.isArray(state.watchlist) ? state.watchlist : [];
+          const parentItem = wl.find(
+            (w: any) =>
+              (itemId && w.id === itemId) ||
+              (parentTitle && String(w.title || '').trim().toLowerCase() === parentTitle.trim().toLowerCase())
+          );
+          const matchedPart = Array.isArray(parentItem?.parts)
+            ? parentItem.parts.find(
+                (pt: any) =>
+                  (partLabel && String(pt?.label || '').trim().toLowerCase() === partLabel.trim().toLowerCase()) ||
+                  (partTitle && String(pt?.title || '').trim().toLowerCase() === partTitle.trim().toLowerCase())
+              )
+            : null;
+
+          const cachedRich = String(matchedPart?.overview || matchedPart?.note || '').trim();
+          if (!isWeakOverview(cachedRich)) {
+            info.overview = cachedRich;
+          } else {
+            const fullSubject =
+              mediaType === 'series' && /^season\s+\d+/i.test(partTitle)
+                ? `${parentTitle} — ${partTitle}`
+                : partTitle || `${parentTitle}${seasonNumber ? ` Season ${seasonNumber}` : ''}`;
+            const synPrompt = [
+              `Use live Google Search to verify the exact storyline of "${fullSubject}" (${partYear || parentYear || 'recent/upcoming'} ${mediaType === 'series' ? 'web series season/installment' : 'movie'}).`,
+              'Write a rich 3-5 sentence spoiler-free storyline and setup covering the world/setting, main characters, central conflict, stakes, and tone so the viewer clearly understands what this specific season or installment is about (do not cap at 2 lines).',
+              'Do NOT include spoilers, markdown, headings, bullet points, or bare release-date filler. Return ONLY the clean synopsis paragraph.'
+            ].join('\n');
+            const rawSyn = await callGemini({
+              parts: [{ text: synPrompt }],
+              temperature: 0.3,
+              jsonMode: false,
+              model: 'gemini-4-hydrogen',
+              useSearch: true,
+              thinkingBudget: 512
+            });
+            const cleanedSyn = String(rawSyn || '')
+              .replace(/^["'`]+|["'`]+$/g, '')
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (cleanedSyn.length >= 60) {
+              info.overview = cleanedSyn;
+              if (matchedPart) {
+                matchedPart.overview = cleanedSyn;
+                matchedPart.note = cleanedSyn;
+                if (parentItem) parentItem.updatedAt = new Date().toISOString();
+                await saveState(redis, state);
+              }
+            }
+          }
+        } catch {}
+      }
+
       return NextResponse.json({ ok: true, details: info }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
