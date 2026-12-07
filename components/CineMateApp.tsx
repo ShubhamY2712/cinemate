@@ -2902,26 +2902,38 @@ export default function CineMateApp() {
 
               const renderRadarListCard = (rad: RadarItem, idx: number) => {
                 const ottCls = rad.ott ? ottBadgeClass(rad.ott) : 'border-[#D4AF37]/40 bg-[#1b160c] text-[#F4D584]';
+                const checking = radarBusyId === rad.id;
+                const parent = watchlist.find(
+                  (w) =>
+                    w.id === rad.parentId ||
+                    w.title.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() ===
+                      String(rad.parentTitle || '').trim().toLowerCase()
+                );
+                const parentGenres = normalizeGenresForDisplay(parent?.genres || [], profileMemory?.extraGenres || [], false).slice(0, 2);
+                const parentMoods = normalizeMoodsForDisplay(parent?.mood || [], profileMemory?.extraMoods || [], false).slice(0, 1);
                 return (
                   <motion.article
                     key={rad.id}
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.28, delay: Math.min(idx * 0.03, 0.25), ease: [0.22, 1, 0.36, 1] }}
-                    onClick={() => openRadarInDrawer(rad)}
-                    className="group relative flex cursor-pointer gap-3.5 overflow-hidden rounded-2xl border border-[#D4AF37]/25 bg-gradient-to-br from-[#14110b]/90 via-[#0e0d0a]/95 to-[#09090b]/95 p-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.5)] transition duration-300 hover:border-[#D4AF37]/55"
+                    className="group relative flex gap-3.5 overflow-hidden rounded-2xl border border-[#D4AF37]/25 bg-gradient-to-br from-[#14110b]/90 via-[#0e0d0a]/95 to-[#09090b]/95 p-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.5)] transition duration-300 hover:border-[#D4AF37]/55"
                   >
-                    <div className="aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-obsidian shadow-md sm:w-24">
+                    <button
+                      type="button"
+                      onClick={() => openRadarInDrawer(rad)}
+                      className="aspect-[2/3] w-20 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-obsidian shadow-md sm:w-24"
+                    >
                       <SmartPosterImg
-                        src={rad.poster}
+                        src={rad.poster || parent?.poster}
                         title={rad.title}
                         subtitle="Date TBA"
                         compact
                         className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.04]"
                       />
-                    </div>
-                    <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
-                      <div>
+                    </button>
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <button type="button" onClick={() => openRadarInDrawer(rad)} className="text-left">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#F5E6B8]">
                             {rad.label || (rad.kind === 'season' ? 'Renewed • Date TBA' : 'Confirmed • Date TBA')}
@@ -2943,10 +2955,40 @@ export default function CineMateApp() {
                             {rad.note}
                           </p>
                         )}
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#E6B84F]">
-                        <span>Tap for details &amp; live date check</span>
-                        <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      </button>
+                      {(parentGenres.length > 0 || parentMoods.length > 0) && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {parentGenres.map((g) => (
+                            <span key={g} className="rounded-full border border-[#D4AF37]/20 bg-[#D4AF37]/5 px-2 py-0.5 text-[10px] font-medium text-[#E8C56E]">
+                              {g}
+                            </span>
+                          ))}
+                          {parentMoods.map((m) => (
+                            <span key={m} className="rounded-full border border-emerald-400/20 bg-emerald-500/8 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                              {m}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="mt-auto flex items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          disabled={checking}
+                          onClick={() => handleCheckRadarDate(rad)}
+                          className="inline-flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-gradient-to-b from-[#1e190f] to-[#0e0c08] px-3 py-1.5 text-[11px] font-semibold text-[#F5E6B8] transition hover:border-[#D4AF37]/70 hover:text-[#FAF0D0] disabled:opacity-55"
+                        >
+                          <RefreshCw className={`h-3 w-3 text-[#D4AF37] ${checking ? 'animate-spin' : ''}`} />
+                          {checking ? 'Checking Live Search…' : 'Check Date'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDismissRadar(rad)}
+                          aria-label={`Remove ${rad.title}`}
+                          title="Remove from Cineradar"
+                          className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-200 transition hover:border-rose-400/55 hover:bg-rose-500/20"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </div>
                   </motion.article>

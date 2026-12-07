@@ -565,7 +565,14 @@ export function DetailDrawer({
       if (item.type === 'series' && activePart.episodeCount) {
         return `${activePart.episodeCount} Episode${activePart.episodeCount > 1 ? 's' : ''}`;
       }
-      return item.runtime || live?.runtime || 'TBA';
+      if (item.runtime || live?.runtime) return item.runtime || live?.runtime;
+    if (item.releaseDate) {
+      const d = new Date(item.releaseDate);
+      if (!Number.isNaN(d.getTime())) {
+        return `Premieres ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+      }
+    }
+    return '';
     }
     return item.runtime || live?.runtime || 'TBA';
   })();
@@ -748,7 +755,7 @@ export function DetailDrawer({
                           {slideYear && <span className="text-base font-normal text-gold/90 sm:text-lg">({slideYear})</span>}
                         </h3>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-medium text-zinc-300/95">{slideRuntime}</span>
+                          {slideRuntime ? <span className="text-xs font-medium text-zinc-300/95">{slideRuntime}</span> : null}
                           <span className="inline-flex items-center rounded-full border border-white/15 bg-black/60 px-2.5 py-0.5 text-[10.5px] font-medium text-zinc-200">
                             {formatLanguagePill(item.language)}
                           </span>

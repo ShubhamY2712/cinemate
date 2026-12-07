@@ -475,6 +475,32 @@ async function syncWatchlistReleaseDates(state: any): Promise<Array<{ title: str
   return newlyAnnouncedOtt;
 }
 
+export async function runWatchedVaultPartsOnly(redis: any) {
+  const state = await loadState(redis);
+  const watchlist: any[] = Array.isArray(state.watchlist) ? state.watchlist : [];
+  // Remove auto-queued items & TMDB/Google-only radar/nextChapter entries from the earlier premature scan
+  state.watchlist = watchlist.filter((x) => !String(x.id || '').startsWith('auto_'));
+  state.cineradar = [];
+  for (const w of state.watchlist) {
+    if (w.status === 'Watched' || w.status === 'Half-Watched') {
+      delete w.nextChapter;
+      delete w.nextSeasonAlert;
+      extractUpcomingFromWatchedItem(state, w);
+    }
+  }
+  await saveState(redis, state);
+  return {
+    cineradarCount: (state.cineradar || []).length,
+    cineradar: state.cineradar || [],
+    nextChapters: state.watchlist.filter((w: any) => w.nextChapter || w.nextSeasonAlert).map((w: any) => ({
+      parent: w.title,
+      chapter: w.nextChapter?.title || w.title,
+      label: w.nextChapter?.label || w.nextSeasonAlert
+    })),
+    autoQueued: state.watchlist.filter((w: any) => String(w.id || '').startsWith('auto_')).map((w: any) => w.title)
+  };
+}
+
 export async function runNextChaptersScanOnly(redis: any) {
   const state = await loadState(redis);
   await scanNextChaptersForWatched(state);
