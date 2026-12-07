@@ -286,7 +286,7 @@ export function extractUpcomingFromWatchedItem(state: any, item: any): {
     if (isPartUpcoming(pt)) {
       const blob = `${pt.year || ''} ${pt.runtime || ''} ${pt.ott || ''} ${pt.note || ''} ${pt.label || ''}`;
       const iso = extractIsoDate(blob);
-      const isTheatre = /\b(theatre|theater|cinemas|theatrical)\b/i.test(blob);
+      const isTheatre = /\b(theatres?|theaters?|cinemas|theatrical)\b/i.test(blob);
       const r = routeUpcomingChapter(state, item, {
         title: String(pt.title || `${item.title} — ${pt.label}`).trim(),
         kind: item.type === 'series' ? 'season' : 'sequel',

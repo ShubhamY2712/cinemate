@@ -479,14 +479,24 @@ async function syncWatchlistReleaseDates(state: any): Promise<Array<{ title: str
 export async function runWatchedVaultPartsOnly(redis: any) {
   const state = await loadState(redis);
   const watchlist: any[] = Array.isArray(state.watchlist) ? state.watchlist : [];
-  // Remove auto-queued items & TMDB/Google-only radar/nextChapter entries from the earlier premature scan
-  state.watchlist = watchlist.filter((x) => !String(x.id || '').startsWith('auto_'));
-  state.cineradar = [];
+  const hadGolmaal5 = watchlist.find((x) => String(x.id || '').startsWith('auto_') && /golmaal\s*5/i.test(String(x.title || '')));
+  state.watchlist = watchlist.filter((x) => !(String(x.id || '').startsWith('auto_') && /golmaal\s*5/i.test(String(x.title || ''))));
   for (const w of state.watchlist) {
     if (w.status === 'Watched' || w.status === 'Half-Watched') {
-      delete w.nextChapter;
-      delete w.nextSeasonAlert;
       extractUpcomingFromWatchedItem(state, w);
+    }
+  }
+  if (hadGolmaal5) {
+    const gParent = state.watchlist.find((w: any) => /golmaal/i.test(String(w.title || '')) && w.status === 'Watched');
+    if (gParent) {
+      routeUpcomingChapter(state, gParent, {
+        title: 'Golmaal 5',
+        kind: 'sequel',
+        theatricalDate: '2027-01-08',
+        isTheatrical: true,
+        ott: 'In Theatres',
+        note: hadGolmaal5.hook || 'Releasing January 8, 2027.'
+      });
     }
   }
   await saveState(redis, state);
