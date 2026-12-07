@@ -103,6 +103,22 @@ export function routeUpcomingChapter(
       delete parentItem.nextSeasonAlert;
     }
 
+    const cleanOtt = chapter.ott && !/theatre|theater|tba/i.test(chapter.ott) ? chapter.ott : parentItem?.ott || 'Check OTT';
+
+    // If parentItem is ALREADY an active (non-Watched, e.g. Half-Watched) swipeable card in Cinephile,
+    // update its releaseDate in place so it appears in Streaming Now / Premiere Calendar without creating a duplicate card.
+    if (parentItem && parentItem.status !== 'Watched' && chapter.kind === 'season') {
+      parentItem.section = 'active';
+      parentItem.releaseDate = ottDate;
+      if (cleanOtt && cleanOtt !== 'Check OTT' && !parentItem.ott) parentItem.ott = cleanOtt;
+      parentItem.updatedAt = nowIso;
+      // Remove any previously auto-created duplicate card for this season
+      state.watchlist = state.watchlist.filter(
+        (w: any) => !(w.id !== parentItem.id && normTitle(w.title) === chKey && String(w.id || '').startsWith('auto_'))
+      );
+      return 'autoCinephile';
+    }
+
     const existingWl = state.watchlist.find(
       (w: any) => normTitle(w.title) === chKey && w.status !== 'Watched'
     );
@@ -111,7 +127,6 @@ export function routeUpcomingChapter(
     );
     if (alreadyWatched) return 'skipped';
 
-    const cleanOtt = chapter.ott && !/theatre|theater|tba/i.test(chapter.ott) ? chapter.ott : parentItem?.ott || 'Check OTT';
     if (existingWl) {
       existingWl.section = 'active';
       existingWl.releaseDate = ottDate;

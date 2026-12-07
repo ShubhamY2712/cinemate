@@ -74,11 +74,34 @@ export async function scanNextChaptersForWatched(state: any) {
   state.cineradar = Array.isArray(state.cineradar) ? state.cineradar : [];
   const watched = watchlist.filter((x) => x.status === 'Watched' || x.status === 'Half-Watched');
 
-  // Heal legacy theatrical movie falsely auto-queued into Cinephile (e.g. Jumanji: Open World)
+  // Heal legacy falsely auto-created cards (theatrical movies, bogus Scam Season 6, duplicate season cards for active series)
   for (let idx = watchlist.length - 1; idx >= 0; idx--) {
     const it = watchlist[idx];
+    const tLow = String(it.title || '').trim().toLowerCase();
+    const isAuto = String(it.id || '').startsWith('auto_');
     if (it.ottTag === 'Auto-Queued' && it.type === 'movie' && /upcoming sequel/i.test(String(it.hook || ''))) {
       watchlist.splice(idx, 1);
+      continue;
+    }
+    if (isAuto && /^scam\s*[—–-]\s*season\s*6$/i.test(tLow)) {
+      watchlist.splice(idx, 1);
+      continue;
+    }
+    if (isAuto && /\s*[—–-]\s*season\s*\d+$/i.test(tLow)) {
+      const baseTitle = tLow.replace(/\s*[—–-]\s*season\s*\d+$/i, '').trim();
+      const activeParent = watchlist.find(
+        (p: any) =>
+          p.id !== it.id &&
+          p.status !== 'Watched' &&
+          String(p.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === baseTitle
+      );
+      if (activeParent) {
+        if (it.releaseDate && !activeParent.releaseDate) {
+          activeParent.releaseDate = it.releaseDate;
+          activeParent.updatedAt = new Date().toISOString();
+        }
+        watchlist.splice(idx, 1);
+      }
     }
   }
 
