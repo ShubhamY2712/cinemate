@@ -4,6 +4,81 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
 import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw } from 'lucide-react';
+
+function ChronoRewindIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="goldChronoGrad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#F7E8BC" />
+          <stop offset="50%" stopColor="#D4AF37" />
+          <stop offset="100%" stopColor="#8C6D1F" />
+        </linearGradient>
+      </defs>
+      {/* Outer Swiss bezel arc (counter-clockwise rewind sweep) */}
+      <path
+        d="M5.6 7.4A8.5 8.5 0 1 1 4.2 14.5"
+        stroke="url(#goldChronoGrad)"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+      />
+      {/* Precision rewind arrowhead */}
+      <path
+        d="M4.2 4.9V8.1H7.4"
+        stroke="url(#goldChronoGrad)"
+        strokeWidth="1.45"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Fine inner watch dial ring */}
+      <circle cx="12" cy="12" r="5.35" stroke="url(#goldChronoGrad)" strokeOpacity="0.4" strokeWidth="0.9" />
+      {/* 12, 3, 6, 9 horology ticks */}
+      <path d="M12 6.8V7.8M17.2 12H16.2M12 17.2V16.2M6.8 12H7.8" stroke="url(#goldChronoGrad)" strokeWidth="1.1" strokeLinecap="round" />
+      {/* Watch hands */}
+      <path d="M12 12L12 8.9M12 12L14.3 13.3" stroke="url(#goldChronoGrad)" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Center jewel */}
+      <circle cx="12" cy="12" r="1.25" fill="url(#goldChronoGrad)" />
+    </svg>
+  );
+}
+
+function CelestialOrreryIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="goldOrreryGrad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#F7E8BC" />
+          <stop offset="50%" stopColor="#D4AF37" />
+          <stop offset="100%" stopColor="#8C6D1F" />
+        </linearGradient>
+      </defs>
+      {/* Tilted celestial orbital ring */}
+      <ellipse
+        cx="12"
+        cy="12"
+        rx="9.4"
+        ry="4.3"
+        transform="rotate(-26 12 12)"
+        stroke="url(#goldOrreryGrad)"
+        strokeWidth="1.25"
+        strokeOpacity="0.88"
+      />
+      {/* Faint secondary counter-orbit */}
+      <circle cx="12" cy="12" r="6.4" stroke="url(#goldOrreryGrad)" strokeWidth="0.85" strokeOpacity="0.35" strokeDasharray="2 2.2" />
+      {/* Constellation filament links */}
+      <path d="M6.2 15.2L12 12L17.9 8.7" stroke="url(#goldOrreryGrad)" strokeWidth="1.1" strokeLinecap="round" strokeOpacity="0.85" />
+      {/* Central 4-point star / core node */}
+      <path
+        d="M12 8.7L12.85 11.15L15.3 12L12.85 12.85L12 15.3L11.15 12.85L8.7 12L11.15 11.15Z"
+        fill="url(#goldOrreryGrad)"
+      />
+      {/* Orbital satellite star-nodes */}
+      <circle cx="6.2" cy="15.2" r="1.55" fill="url(#goldOrreryGrad)" />
+      <circle cx="17.9" cy="8.7" r="1.55" fill="url(#goldOrreryGrad)" />
+      <circle cx="16.4" cy="17.2" r="1" fill="url(#goldOrreryGrad)" fillOpacity="0.85" />
+    </svg>
+  );
+}
 import type { ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
 import { computeExplainableMatch } from '@/lib/guestShowcase';
@@ -172,8 +247,6 @@ export function DetailDrawer({
   const [live, setLive] = useState<any>(null);
   const [sharing, setSharing] = useState(false);
   const [verdictMap, setVerdictMap] = useState<Record<string, any>>({});
-  const [parentsSafeMap, setParentsSafeMap] = useState<Record<string, any>>({});
-  const [parentsSafeBusy, setParentsSafeBusy] = useState(false);
   const [recapMap, setRecapMap] = useState<Record<string, any>>({});
   const [recapBusy, setRecapBusy] = useState(false);
   const [universeMap, setUniverseMap] = useState<Record<string, any>>({});
@@ -406,7 +479,6 @@ export function DetailDrawer({
   };
 
   const verdict = verdictMap[activePartKey] || null;
-  const parentsSafe = parentsSafeMap[activePartKey] || null;
   const seasonRecap = recapMap[activePartKey] || null;
   const universeGraph = universeMap[item?.id || ''] || null;
 
@@ -902,51 +974,8 @@ export function DetailDrawer({
                           </button>
                         </div>
 
-                        {/* Phase 2 Quick Intelligence Strip: Parents-Safe, Previously On Recap, Connected Universe */}
+                        {/* Phase 2 Quick Intelligence Strip: Previously On Recap & Connected Universe */}
                         <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            disabled={parentsSafeBusy}
-                            onClick={async () => {
-                              if (parentsSafe) {
-                                setParentsSafeMap((prev) => {
-                                  const next = { ...prev };
-                                  delete next[activePartKey];
-                                  return next;
-                                });
-                                return;
-                              }
-                              setParentsSafeBusy(true);
-                              try {
-                                const res = await fetch('/api/insights', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({
-                                    action: 'parentsSafe',
-                                    title: slideTitle,
-                                    year: slideYear,
-                                    type: item.type
-                                  })
-                                });
-                                const d = await res.json();
-                                if (d?.ok && d.parentsSafe) {
-                                  setVerdictErr('');
-                                  setParentsSafeMap((prev) => ({ ...prev, [activePartKey]: d.parentsSafe }));
-                                } else {
-                                  setVerdictErr(d?.error || 'Could not run Parents-Safe check right now.');
-                                }
-                              } catch {
-                                setVerdictErr('Network error running Parents-Safe check.');
-                              } finally {
-                                setParentsSafeBusy(false);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition hover:border-gold/50 hover:text-gold disabled:opacity-50"
-                          >
-                            <span>🛋️</span>
-                            <span>{parentsSafeBusy ? 'Checking...' : parentsSafe ? 'Hide Parents-Safe' : 'Parents-Safe Check'}</span>
-                          </button>
-
                           {(item.type === 'series' || isSwipeable) && (
                             <button
                               type="button"
@@ -986,10 +1015,15 @@ export function DetailDrawer({
                                   setRecapBusy(false);
                                 }
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition hover:border-gold/50 hover:text-gold disabled:opacity-50"
+                              className={`group inline-flex items-center gap-2 rounded-xl border bg-gradient-to-b from-[#17140d] via-[#110f0a] to-[#0a0907] px-3.5 py-2 text-[11.5px] font-semibold tracking-[0.02em] transition disabled:opacity-50 ${
+                                seasonRecap
+                                  ? 'border-[#D4AF37]/65 text-[#F7E8BC] shadow-[0_0_18px_rgba(212,175,55,0.18)]'
+                                  : 'border-[#D4AF37]/30 text-[#EAE0C8] shadow-[inset_0_1px_0_rgba(247,232,188,0.08)] hover:border-[#D4AF37]/60 hover:text-[#F7E8BC] hover:shadow-[0_0_16px_rgba(212,175,55,0.14)]'
+                              }`}
                             >
-                              <span>⏪</span>
-                              <span>{recapBusy ? 'Recapping...' : seasonRecap ? 'Hide Recap' : 'Previously On…'}</span>
+                              <ChronoRewindIcon className="h-4 w-4 shrink-0 transition-transform duration-300 group-hover:-rotate-12" />
+                              <span>{recapBusy ? 'Recapping…' : seasonRecap ? 'Hide Recap' : 'Previously On…'}</span>
+                              {seasonRecap && <span className="h-1.5 w-1.5 rounded-full bg-[#E6B84F] shadow-[0_0_8px_rgba(230,184,79,0.9)]" />}
                             </button>
                           )}
 
@@ -1030,10 +1064,15 @@ export function DetailDrawer({
                                 setUniverseBusy(false);
                               }
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition hover:border-gold/50 hover:text-gold disabled:opacity-50"
+                            className={`group inline-flex items-center gap-2 rounded-xl border bg-gradient-to-b from-[#17140d] via-[#110f0a] to-[#0a0907] px-3.5 py-2 text-[11.5px] font-semibold tracking-[0.02em] transition disabled:opacity-50 ${
+                              universeGraph
+                                ? 'border-[#D4AF37]/65 text-[#F7E8BC] shadow-[0_0_18px_rgba(212,175,55,0.18)]'
+                                : 'border-[#D4AF37]/30 text-[#EAE0C8] shadow-[inset_0_1px_0_rgba(247,232,188,0.08)] hover:border-[#D4AF37]/60 hover:text-[#F7E8BC] hover:shadow-[0_0_16px_rgba(212,175,55,0.14)]'
+                            }`}
                           >
-                            <span>🎬</span>
-                            <span>{universeBusy ? 'Mapping...' : universeGraph ? 'Hide Universe' : 'Universe Order'}</span>
+                            <CelestialOrreryIcon className="h-4 w-4 shrink-0 transition-transform duration-500 group-hover:rotate-12" />
+                            <span>{universeBusy ? 'Mapping…' : universeGraph ? 'Hide Universe' : 'Universe Order'}</span>
+                            {universeGraph && <span className="h-1.5 w-1.5 rounded-full bg-[#E6B84F] shadow-[0_0_8px_rgba(230,184,79,0.9)]" />}
                           </button>
                         </div>
 
@@ -1142,44 +1181,13 @@ export function DetailDrawer({
                         </motion.div>
                       )}
 
-                      {parentsSafe && (
-                        <div className="rounded-2xl border border-emerald-400/25 bg-[#0c1714]/90 p-3.5 text-xs">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-bold text-white">🛋️ Living Room / Parents-Safe Check</span>
-                            <span
-                              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                                parentsSafe.rating === 'Parents-Safe'
-                                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
-                                  : parentsSafe.rating === 'Mild Caution'
-                                  ? 'border-amber-400/40 bg-amber-500/15 text-amber-300'
-                                  : 'border-rose-400/40 bg-rose-500/15 text-rose-300'
-                              }`}
-                            >
-                              {parentsSafe.rating}
-                            </span>
-                          </div>
-                          <div className="mt-2.5 grid grid-cols-3 gap-2 text-[11px]">
-                            <div className="rounded-xl border border-white/[0.06] bg-black/30 px-2.5 py-1.5">
-                              <span className="block text-[10px] text-zinc-500">Nudity</span>
-                              <span className="font-semibold text-zinc-200">{parentsSafe.nudity}</span>
-                            </div>
-                            <div className="rounded-xl border border-white/[0.06] bg-black/30 px-2.5 py-1.5">
-                              <span className="block text-[10px] text-zinc-500">Profanity</span>
-                              <span className="font-semibold text-zinc-200">{parentsSafe.profanity}</span>
-                            </div>
-                            <div className="rounded-xl border border-white/[0.06] bg-black/30 px-2.5 py-1.5">
-                              <span className="block text-[10px] text-zinc-500">Violence</span>
-                              <span className="font-semibold text-zinc-200">{parentsSafe.violence}</span>
-                            </div>
-                          </div>
-                          <p className="mt-2.5 leading-relaxed text-zinc-300">{parentsSafe.verdict}</p>
-                        </div>
-                      )}
-
                       {seasonRecap && (
-                        <div className="rounded-2xl border border-gold/25 bg-[#12110c]/90 p-3.5 text-xs">
+                        <div className="rounded-2xl border border-[#D4AF37]/30 bg-gradient-to-b from-[#16130b]/95 to-[#0c0b08]/95 p-3.5 text-xs shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-gold">⏪ Previously On…</span>
+                            <span className="inline-flex items-center gap-2 font-bold text-[#F7E8BC]">
+                              <ChronoRewindIcon className="h-4 w-4 shrink-0" />
+                              <span>Previously On…</span>
+                            </span>
                             <span className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-0.5 text-[10px] font-semibold text-[#ebd594]">
                               {seasonRecap.recappedUpTo}
                             </span>
@@ -1205,9 +1213,12 @@ export function DetailDrawer({
                       )}
 
                       {universeGraph && (
-                        <div className="rounded-2xl border border-white/12 bg-[#0c0f16]/95 p-3.5 text-xs">
+                        <div className="rounded-2xl border border-[#D4AF37]/25 bg-gradient-to-b from-[#13110c]/95 to-[#0a0c11]/95 p-3.5 text-xs shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-white">🎬 {universeGraph.universeName || 'Connected Universe'}</span>
+                            <span className="inline-flex items-center gap-2 font-bold text-[#F7E8BC]">
+                              <CelestialOrreryIcon className="h-4 w-4 shrink-0" />
+                              <span>{universeGraph.universeName || 'Connected Universe'}</span>
+                            </span>
                           </div>
                           {universeGraph.watchOrderTip && (
                             <p className="mt-1 text-[11px] text-zinc-400">{universeGraph.watchOrderTip}</p>
@@ -1867,13 +1878,12 @@ export function PickForMeModal({
   onOpenDetails?: (item: WatchlistItem) => void;
 }) {
   const [timeOpt, setTimeOpt] = useState<'any' | 'short' | 'movie' | 'binge'>('any');
-  const [settingOpt, setSettingOpt] = useState<'any' | 'solo' | 'date' | 'family' | 'friends' | 'latenight' | 'dinner'>('any');
+  const [settingOpt, setSettingOpt] = useState<'any' | 'solo' | 'date' | 'friends' | 'latenight' | 'dinner'>('any');
   const [genreOpt, setGenreOpt] = useState<string>('any');
   const [moodOpt, setMoodOpt] = useState<string>('any');
   const [pick, setPick] = useState<WatchlistItem | null>(null);
   const [whyTonight, setWhyTonight] = useState<string>('');
   const [pacingLabel, setPacingLabel] = useState<string>('');
-  const [parentsSafeHint, setParentsSafeHint] = useState<string>('');
   const [aiPowered, setAiPowered] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [excludeIds, setExcludeIds] = useState<string[]>([]);
@@ -1907,10 +1917,7 @@ export function PickForMeModal({
     }
     const blobOf = (x: WatchlistItem) =>
       `${(x.genres || []).join(' ')} ${Array.isArray(x.mood) ? x.mood.join(' ') : x.mood || ''} ${x.hook || ''}`.toLowerCase();
-    if (settingOpt === 'family') {
-      const f = pool.filter((x) => /family|cozy|comfort|comedy|feel-good|heartwarming|holiday|nostalgic/.test(blobOf(x)));
-      if (f.length) pool = f;
-    } else if (settingOpt === 'date') {
+    if (settingOpt === 'date') {
       const d = pool.filter((x) => /romance|romantic|heartwarming|cozy|comfort|comedy|love|holiday/.test(blobOf(x)));
       if (d.length) pool = d;
     } else if (settingOpt === 'solo') {
@@ -1972,7 +1979,6 @@ export function PickForMeModal({
         setPick(data.pick);
         setWhyTonight(data.whyTonight || '');
         setPacingLabel(data.pacingLabel || '');
-        setParentsSafeHint(data.parentsSafeHint || '');
         setAiPowered(Boolean(data.aiPowered));
         setExcludeIds((prev) => [...prev.slice(-8), String(data.pick.id)]);
       } else {
@@ -2074,7 +2080,6 @@ export function PickForMeModal({
                     ['any', 'Any Setting'],
                     ['solo', 'Solo'],
                     ['date', 'Date Night'],
-                    ['family', 'Family / Parents-Safe'],
                     ['friends', 'Friends / Group'],
                     ['latenight', 'Late Night'],
                     ['dinner', 'Dinner / Light']
@@ -2224,14 +2229,9 @@ export function PickForMeModal({
                     <h4 className="mt-1.5 font-display text-base font-bold leading-snug text-white">
                       {pick.title} {pick.year && <span className="font-sans text-xs font-semibold text-gold/90">({pick.year})</span>}
                     </h4>
-                    {(pacingLabel || pick.runtime || parentsSafeHint) && (
+                    {(pacingLabel || pick.runtime) && (
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
-                        {(pacingLabel || pick.runtime) && <span>{pacingLabel || pick.runtime}</span>}
-                        {parentsSafeHint && (
-                          <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                            {parentsSafeHint}
-                          </span>
-                        )}
+                        <span>{pacingLabel || pick.runtime}</span>
                       </div>
                     )}
                     {whyTonight && (

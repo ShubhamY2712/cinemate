@@ -430,42 +430,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, cached: false, deepDive });
     }
 
-    if (action === 'parentsSafe') {
-      const cacheKey = `cinemate:insight:parentssafe:${slug}`;
-      if (!body.force) {
-        const cached = await redis.get(cacheKey);
-        if (cached) {
-          const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
-          if (parsed?.rating) return NextResponse.json({ ok: true, cached: true, parentsSafe: parsed });
-        }
-      }
-      const prompt = [
-        `Evaluate living-room / family viewing suitability for "${title}" (${year || 'N/A'}) [${type === 'series' ? 'Web Series' : 'Movie'}].`,
-        'Return ONLY a valid JSON object with keys:',
-        '{',
-        '  "rating": "Parents-Safe" | "Mild Caution" | "Solo Only",',
-        '  "nudity": "None" | "Mild / Brief" | "Moderate" | "Explicit",',
-        '  "profanity": "Clean" | "Mild" | "Moderate" | "Heavy (Cuss Words)",',
-        '  "violence": "Light" | "Moderate Action" | "Intense / Bloody",',
-        '  "verdict": "1-2 crisp, practical sentences on whether this is safe on the living room TV with parents around."',
-        '}'
-      ].join('\n');
-      const raw = await callGemini({
-        parts: [{ text: prompt }],
-        temperature: 0.3,
-        jsonMode: true,
-        model: 'gemini-4-neon',
-        useSearch: true,
-        thinkingBudget: 512
-      });
-      const parentsSafe = parseJsonObject(raw);
-      if (!parentsSafe) {
-        return NextResponse.json({ ok: false, error: 'Could not run Parents-Safe check.' }, { status: 500 });
-      }
-      await redis.set(cacheKey, JSON.stringify(parentsSafe), { ex: 30 * 86400 });
-      return NextResponse.json({ ok: true, cached: false, parentsSafe });
-    }
-
     if (action === 'seasonRecap') {
       const seasonLabel = String(body.seasonLabel || 'prior seasons').trim();
       const cacheKey = `cinemate:insight:recap:${slug}:${slugify(seasonLabel)}`;

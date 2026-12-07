@@ -32,7 +32,6 @@ const SETTING_LABELS: Record<string, string> = {
   any: 'Any Setting',
   solo: 'Solo (gripping, intense, smart, or atmospheric)',
   date: 'Date Night (romantic, witty chemistry, warm or cozy)',
-  family: 'Family / Parents-Safe (wholesome, clean, zero awkward scenes)',
   friends: 'Friends / Group (high-energy, laugh-out-loud, action or heist crowd-pleasers)',
   latenight: 'Late Night (atmospheric, bingeable, intriguing or easy comfort)',
   dinner: 'Dinner / Light (breezy, low-stress, zero heavy brainwork)'
@@ -103,14 +102,6 @@ export async function POST(req: NextRequest) {
 
     // Setting / Occasion filter
     const filterBySetting = (list: any[]) => {
-      if (settingOpt === 'family') {
-        return list.filter((x) => {
-          const blob = textBlob(x);
-          const isWarm = /family|cozy|comfort|comedy|feel-good|heartwarming|holiday|nostalgic|animation|adventure/.test(blob);
-          const isDark = /dark & gritty|slasher|murder|serial killer|violent/.test(blob);
-          return isWarm && !isDark;
-        });
-      }
       if (settingOpt === 'date') {
         return list.filter((x) => {
           const blob = textBlob(x);
@@ -235,13 +226,12 @@ export async function POST(req: NextRequest) {
       candidateLines,
       '',
       'Task: Act as CineMate, a sharp private cinema concierge. Pick the SINGLE best title from the candidate list above for right now.',
-      'Return ONLY valid JSON: { "id": "<exact candidate id>", "whyTonight": "<1 crisp, warm, spoiler-free sentence max 18 words explaining why this fits their taste and setting>", "pacingLabel": "<e.g. 2h 10m Movie or ~45m/ep Easy Binge>", "parentsSafeHint": "Parents-Safe" | "Mild Caution" | "Best Solo" }'
+      'Return ONLY valid JSON: { "id": "<exact candidate id>", "whyTonight": "<1 crisp, warm, spoiler-free sentence max 18 words explaining why this fits their taste and setting>", "pacingLabel": "<e.g. 2h 10m Movie or ~45m/ep Easy Binge>" }'
     ].join('\n');
 
     let chosenItem = fallbackBest.item;
     let whyTonight = '';
     let pacingLabel = '';
-    let parentsSafeHint = '';
     let aiPowered = false;
 
     try {
@@ -256,7 +246,6 @@ export async function POST(req: NextRequest) {
           chosenItem = found.item;
           whyTonight = String(parsed.whyTonight || '').trim();
           pacingLabel = String(parsed.pacingLabel || '').trim();
-          parentsSafeHint = String(parsed.parentsSafeHint || '').trim();
           aiPowered = true;
         }
       }
@@ -275,7 +264,6 @@ export async function POST(req: NextRequest) {
       pick: chosenItem,
       whyTonight,
       pacingLabel: pacingLabel || chosenItem.runtime || (chosenItem.type === 'series' ? 'Series Binge' : 'Feature Film'),
-      parentsSafeHint: parentsSafeHint || (settingOpt === 'family' ? 'Parents-Safe' : ''),
       aiPowered
     });
   } catch (err: any) {
