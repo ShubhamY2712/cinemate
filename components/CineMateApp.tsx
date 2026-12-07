@@ -34,6 +34,7 @@ import {
   LayoutGrid,
   List,
   Pause,
+  ChevronDown,
   X
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RadarItem, RecommendedItem, WatchlistItem } from '@/lib/types';
@@ -197,6 +198,8 @@ export default function CineMateApp() {
   const [moodFilter, setMoodFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [showFuture, setShowFuture] = useState(false);
+  const [showRadar, setShowRadar] = useState(false);
+  const [detailRadarItem, setDetailRadarItem] = useState<RadarItem | null>(null);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   useEffect(() => {
@@ -1268,7 +1271,36 @@ export default function CineMateApp() {
     });
   };
 
-  const handleDismissRadar = (item: RadarItem) => {
+  const openRadarInDrawer = (rad: RadarItem) => {
+    const parent = watchlist.find(
+      (w) =>
+        w.id === rad.parentId ||
+        w.title.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() ===
+          String(rad.parentTitle || '').trim().toLowerCase()
+    );
+    const synthetic: WatchlistItem = {
+      id: rad.id,
+      type: rad.type || (rad.kind === 'season' ? 'series' : 'movie'),
+      section: 'active',
+      title: rad.title,
+      year: 'TBA',
+      ott: rad.ott || parent?.ott || 'TBA',
+      ottTag: 'Announced',
+      runtime: rad.kind === 'season' ? 'Upcoming Season' : 'Upcoming Sequel',
+      genres: parent?.genres || [],
+      language: parent?.language || 'Hindi',
+      mood: parent?.mood || [],
+      hook: rad.note || `Confirmed ${rad.kind === 'season' ? 'next season' : 'sequel'} following ${rad.parentTitle}.`,
+      poster: rad.poster || parent?.poster || '',
+      backdrop: rad.backdrop || parent?.backdrop || '',
+      url: '',
+      status: 'To Watch'
+    };
+    setDetailRadarItem(rad);
+    setDetailItem(synthetic);
+  };
+
+    const handleDismissRadar = (item: RadarItem) => {
     requireUnlock(async (pin) => {
       setCineradar((prev) => prev.filter((r) => r.id !== item.id));
       const res = await apiPost({ action: 'dismissRadar', id: item.id }, pin);
@@ -2700,217 +2732,333 @@ export default function CineMateApp() {
               )}
             </div>
 
-            {/* Future Watch Parked Section */}
+            {/* ==================== CINELOUNGE (DEEP EMERALD LUXURY COLLAPSIBLE) ==================== */}
             {statusFilter !== 'Watched' && futurePool.length > 0 && (
-              <div className="pt-2">
+              <div className="pt-3">
                 <button
                   type="button"
                   onClick={() => setShowFuture((v) => !v)}
-                  className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-surface/60 px-4 py-3 text-left text-sm font-semibold text-zinc-300 hover:border-gold/30"
+                  aria-expanded={showFuture}
+                  className={`group relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-2xl border px-4 py-3.5 text-left transition-all duration-300 active:scale-[0.995] ${
+                    showFuture
+                      ? 'border-emerald-400/45 bg-gradient-to-r from-[#091c16]/95 via-[#0a1512]/95 to-[#080b0e]/95 shadow-[0_16px_40px_rgba(0,0,0,0.6),0_0_24px_rgba(16,185,129,0.12)]'
+                      : 'border-emerald-400/25 bg-gradient-to-r from-[#081512]/90 via-[#091110]/90 to-[#08090c]/90 shadow-[0_10px_28px_rgba(0,0,0,0.45)] hover:border-emerald-400/45'
+                  }`}
                 >
-                  <span>
-                    Cinelounge ({futurePool.length} titles • {futureMovies.length} Movies, {futureSeries.length} Series)
-                  </span>
-                  <span className="text-xs text-gold">{showFuture ? 'Hide' : 'Show'}</span>
-                </button>
-                {showFuture && (
-                  <div className="mt-4 space-y-6">
-                    {!unlockedPin && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold/25 bg-gold/5 px-4 py-2.5 text-xs text-zinc-300">
-                        <span>Enter your Edit PIN to unlock &ldquo;Move to Cinephile&rdquo; in Cinelounge.</span>
-                        <button
-                          type="button"
-                          onClick={() => setPinModalOpen(true)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/15 px-3 py-1.5 font-semibold text-gold hover:bg-gold/25"
-                        >
-                          <Lock className="h-3.5 w-3.5" /> Unlock with PIN
-                        </button>
-                      </div>
-                    )}
-
-                    <div>
-                      <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
-                        <h3 className="font-display text-lg font-bold tracking-wide text-gold">Movies</h3>
-                        <span className="text-xs font-medium text-zinc-400 tabular-nums">{futureMovies.length} titles</span>
-                      </div>
-                      <div
-                        className={
-                          viewMode === 'grid' && futureMovies.length
-                            ? 'grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4'
-                            : 'grid grid-cols-1 gap-4'
-                        }
-                      >
-                        {futureMovies.length ? (
-                          futureMovies.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, true, idx) : renderCard(item, true, idx)))
-                        ) : (
-                          <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
-                            No movies in Cinelounge right now.
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
-                        <h3 className="font-display text-lg font-bold tracking-wide text-gold">Web Series</h3>
-                        <span className="text-xs font-medium text-zinc-400 tabular-nums">{futureSeries.length} titles</span>
-                      </div>
-                      <div
-                        className={
-                          viewMode === 'grid' && futureSeries.length
-                            ? 'grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4'
-                            : 'grid grid-cols-1 gap-4'
-                        }
-                      >
-                        {futureSeries.length ? (
-                          futureSeries.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, true, idx) : renderCard(item, true, idx)))
-                        ) : (
-                          <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
-                            No web series in Cinelounge right now.
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ==================== CINERADAR (CONFIRMED • DATE TBA) ==================== */}
-            {statusFilter !== 'Watched' && cineradar.length > 0 && (
-              <div className="mt-6 overflow-hidden rounded-3xl border border-[#D4AF37]/30 bg-gradient-to-b from-[#14110b]/95 via-[#0d0c09]/95 to-[#08080a]/95 p-4 shadow-[0_22px_56px_rgba(0,0,0,0.65)] ring-1 ring-inset ring-[#D4AF37]/10 sm:p-5">
-                <div className="pointer-events-none relative">
-                  <div className="absolute -top-4 inset-x-8 h-px bg-gradient-to-r from-transparent via-[#F4D584]/55 to-transparent" />
-                </div>
-
-                {/* Quiet-Luxury Cineradar Header */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#D4AF37]/18 pb-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/40 bg-gradient-to-b from-[#211b0f] to-[#0f0d08] shadow-[inset_0_1px_0_rgba(247,232,188,0.22)]">
-                      <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
-                        <defs>
-                          <linearGradient id="cineradarGold" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stopColor="#FAF0D0" />
-                            <stop offset="55%" stopColor="#D4AF37" />
-                            <stop offset="100%" stopColor="#9A7220" />
-                          </linearGradient>
-                        </defs>
-                        <circle cx="12" cy="12" r="9" fill="none" stroke="url(#cineradarGold)" strokeWidth="1.2" strokeOpacity="0.45" />
-                        <circle cx="12" cy="12" r="5.5" fill="none" stroke="url(#cineradarGold)" strokeWidth="1.1" strokeDasharray="2.5 2.5" strokeOpacity="0.75" />
-                        <line x1="12" y1="12" x2="17.8" y2="6.2" stroke="url(#cineradarGold)" strokeWidth="1.4" strokeLinecap="round" />
-                        <circle cx="12" cy="12" r="1.7" fill="url(#cineradarGold)" />
-                      </svg>
-                      <span className="live-pulse absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#E6B84F] ring-2 ring-[#0d0c09]" />
+                  <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-emerald-300/50 to-transparent" />
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-gradient-to-b from-emerald-950/90 to-[#07120e] text-emerald-300 shadow-[inset_0_1px_0_rgba(167,243,208,0.18)]">
+                      <Clock className="h-4 w-4" />
                     </span>
-                    <div>
-                      <h3 className="font-display text-base font-bold tracking-tight text-[#FAF0D0]">
-                        Cineradar
-                      </h3>
-                      <p className="text-[11px] text-zinc-400">
-                        Confirmed sequels &amp; seasons awaiting release dates • auto-checked every Friday
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-display text-sm font-bold tracking-wide text-emerald-100 sm:text-base">
+                          Cinelounge
+                        </h3>
+                        <span className="rounded-full border border-emerald-400/30 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300 tabular-nums">
+                          {futurePool.length} {futurePool.length === 1 ? 'Title' : 'Titles'}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-zinc-400 tabular-nums">
+                        {futureMovies.length} Movies • {futureSeries.length} Series • Parked for later
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/35 bg-[#1b160c] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F4D584]">
-                    Confirmed • Date TBA ({cineradar.length})
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/12 px-3 py-1 text-[11px] font-bold text-emerald-200 transition group-hover:border-emerald-300/55 group-hover:bg-emerald-500/20">
+                    {showFuture ? 'Hide' : 'Show'}
+                    <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-300 ${showFuture ? 'rotate-180' : ''}`} />
                   </span>
-                </div>
+                </button>
 
-                {/* Staggered Obsidian-Velvet Cineradar Cards */}
-                <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
-                  <AnimatePresence mode="popLayout">
-                    {cineradar.map((rad, rIdx) => {
-                      const checking = radarBusyId === rad.id;
-                      return (
-                        <motion.article
-                          key={rad.id}
-                          layout
-                          initial={{ opacity: 0, y: 12 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, scale: 0.96, y: -6 }}
-                          transition={{ duration: 0.28, delay: Math.min(rIdx * 0.05, 0.2), ease: [0.22, 1, 0.36, 1] }}
-                          className="group relative overflow-hidden rounded-2xl border border-[#D4AF37]/28 bg-gradient-to-br from-[#16120a]/95 via-[#0e0d0a]/95 to-[#09090b]/95 p-3.5 shadow-[0_14px_36px_rgba(0,0,0,0.55)] transition duration-300 hover:border-[#D4AF37]/55"
-                        >
-                          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#F4D584]/55 to-transparent opacity-75" />
-                          {(rad.backdrop || rad.poster) && (
-                            <img
-                              referrerPolicy="no-referrer"
-                              src={rad.backdrop || rad.poster}
-                              alt=""
-                              aria-hidden="true"
-                              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.09] blur-2xl saturate-125"
-                            />
-                          )}
-
-                          <div className="relative z-10 flex items-start gap-3.5">
-                            <div className="aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-xl border border-[#D4AF37]/35 bg-obsidian shadow-lg sm:w-20">
-                              <SmartPosterImg
-                                src={rad.poster}
-                                title={rad.title}
-                                subtitle="Date TBA"
-                                compact
-                                className="h-full w-full object-cover object-top"
-                              />
-                            </div>
-
-                            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                  <span className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/35 bg-[#D4AF37]/12 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#F5E6B8]">
-                                    {rad.label || (rad.kind === 'season' ? 'Renewed • Date TBA' : 'Confirmed • Date TBA')}
-                                  </span>
-                                  <h4 className="mt-1.5 font-display text-sm font-bold leading-snug text-white sm:text-[15px]">
-                                    {rad.title}
-                                  </h4>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDismissRadar(rad)}
-                                  aria-label={`Dismiss ${rad.title}`}
-                                  title="Dismiss from Cineradar"
-                                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-black/40 text-zinc-500 transition hover:border-rose-400/45 hover:text-rose-300"
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                <span className="text-[#D4AF37]/85">
-                                  From Watched Vault: <strong className="font-semibold text-[#FAF0D0]">{rad.parentTitle}</strong>
-                                </span>
-                                {rad.ott && (
-                                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${ottBadgeClass(rad.ott)}`}>
-                                    {rad.ott}
-                                  </span>
-                                )}
-                              </div>
-
-                              {rad.note && (
-                                <p className="line-clamp-2 text-[11.5px] leading-relaxed text-zinc-400">
-                                  {rad.note}
-                                </p>
-                              )}
-
-                              <div className="mt-1.5 flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  disabled={checking}
-                                  onClick={() => handleCheckRadarDate(rad)}
-                                  className="inline-flex min-h-[32px] items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-gradient-to-b from-[#1e190f] to-[#0e0c08] px-3 py-1 text-[11px] font-semibold text-[#F5E6B8] shadow-[inset_0_1px_0_rgba(247,232,188,0.18)] transition hover:border-[#D4AF37]/70 hover:text-[#FAF0D0] active:scale-[0.98] disabled:opacity-55"
-                                >
-                                  <RefreshCw className={`h-3 w-3 text-[#D4AF37] ${checking ? 'animate-spin' : ''}`} />
-                                  {checking ? 'Checking Live Search…' : 'Check Date'}
-                                </button>
-                              </div>
-                            </div>
+                <AnimatePresence initial={false}>
+                  {showFuture && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-4 space-y-6 pt-0.5">
+                        {!unlockedPin && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold/25 bg-gold/5 px-4 py-2.5 text-xs text-zinc-300">
+                            <span>Enter your Edit PIN to unlock &ldquo;Move to Cinephile&rdquo; in Cinelounge.</span>
+                            <button
+                              type="button"
+                              onClick={() => setPinModalOpen(true)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-gold/40 bg-gold/15 px-3 py-1.5 font-semibold text-gold hover:bg-gold/25"
+                            >
+                              <Lock className="h-3.5 w-3.5" /> Unlock with PIN
+                            </button>
                           </div>
-                        </motion.article>
-                      );
-                    })}
-                  </AnimatePresence>
-                </div>
+                        )}
+
+                        <div>
+                          <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
+                            <h3 className="font-display text-lg font-bold tracking-wide text-gold">Movies</h3>
+                            <span className="text-xs font-medium text-zinc-400 tabular-nums">{futureMovies.length} titles</span>
+                          </div>
+                          <div
+                            className={
+                              viewMode === 'grid' && futureMovies.length
+                                ? 'grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4'
+                                : 'grid grid-cols-1 gap-4'
+                            }
+                          >
+                            {futureMovies.length ? (
+                              futureMovies.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, true, idx) : renderCard(item, true, idx)))
+                            ) : (
+                              <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
+                                No movies in Cinelounge right now.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
+                            <h3 className="font-display text-lg font-bold tracking-wide text-gold">Web Series</h3>
+                            <span className="text-xs font-medium text-zinc-400 tabular-nums">{futureSeries.length} titles</span>
+                          </div>
+                          <div
+                            className={
+                              viewMode === 'grid' && futureSeries.length
+                                ? 'grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4'
+                                : 'grid grid-cols-1 gap-4'
+                            }
+                          >
+                            {futureSeries.length ? (
+                              futureSeries.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, true, idx) : renderCard(item, true, idx)))
+                            ) : (
+                              <p className="rounded-2xl border border-white/10 bg-surface/50 p-5 text-center text-xs text-zinc-400">
+                                No web series in Cinelounge right now.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             )}
+
+            {/* ==================== CINERADAR (OBSIDIAN-VELVET LUXURY COLLAPSIBLE + GALLERY/LIST) ==================== */}
+            {statusFilter !== 'Watched' && cineradar.length > 0 && (() => {
+              const radarMovies = cineradar.filter((r) => r.type === 'movie' || r.kind === 'sequel');
+              const radarSeries = cineradar.filter((r) => r.type !== 'movie' && r.kind !== 'sequel');
+
+              const renderRadarPosterTile = (rad: RadarItem, idx: number) => {
+                const ottTxt = rad.ott || 'Confirmed';
+                const ottCls = rad.ott ? ottBadgeClass(rad.ott) : 'border-[#D4AF37]/45 bg-[#1b160c]/90 text-[#F4D584]';
+                const subTag = rad.kind === 'season' ? 'Renewed • Date TBA' : 'Sequel • Date TBA';
+                return (
+                  <motion.article
+                    key={rad.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.24, delay: Math.min(idx * 0.02, 0.2), ease: [0.22, 1, 0.36, 1] }}
+                    className="poster-sheen group relative overflow-hidden rounded-2xl border border-[#D4AF37]/25 bg-[#0E111B] shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition duration-300 hover:-translate-y-1 hover:border-[#D4AF37]/60 hover:shadow-[0_22px_50px_rgba(0,0,0,0.75),0_0_26px_rgba(212,175,55,0.18)]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openRadarInDrawer(rad)}
+                      className="relative block aspect-[2/3] w-full cursor-pointer overflow-hidden bg-obsidian text-left"
+                    >
+                      <SmartPosterImg
+                        src={rad.poster}
+                        title={rad.title}
+                        year="TBA"
+                        subtitle={rad.kind === 'season' ? 'Upcoming Season' : 'Confirmed Sequel'}
+                        loading="lazy"
+                        className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.04]"
+                      />
+                      <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 via-black/30 to-transparent" />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#070910] via-[#070910]/80 to-transparent" />
+
+                      <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-1.5">
+                        <span className={`max-w-[66%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${ottCls}`}>
+                          {ottTxt}
+                        </span>
+                        <span className="shrink-0 rounded-full border border-[#D4AF37]/50 bg-[#14110b]/90 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#F4D584]">
+                          TBA
+                        </span>
+                      </div>
+
+                      <div className="absolute inset-x-0 bottom-0 p-3">
+                        <h3 className="line-clamp-2 font-display text-sm font-bold leading-snug text-white drop-shadow sm:text-[15px]">
+                          {rad.title}
+                        </h3>
+                        <div className="mt-1 flex items-center justify-between gap-1.5 text-[11px] text-zinc-300">
+                          <span className="truncate font-semibold text-[#E6B84F]">
+                            {subTag}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  </motion.article>
+                );
+              };
+
+              const renderRadarListCard = (rad: RadarItem, idx: number) => {
+                const ottCls = rad.ott ? ottBadgeClass(rad.ott) : 'border-[#D4AF37]/40 bg-[#1b160c] text-[#F4D584]';
+                return (
+                  <motion.article
+                    key={rad.id}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: Math.min(idx * 0.03, 0.25), ease: [0.22, 1, 0.36, 1] }}
+                    onClick={() => openRadarInDrawer(rad)}
+                    className="group relative flex cursor-pointer gap-3.5 overflow-hidden rounded-2xl border border-[#D4AF37]/25 bg-gradient-to-br from-[#14110b]/90 via-[#0e0d0a]/95 to-[#09090b]/95 p-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.5)] transition duration-300 hover:border-[#D4AF37]/55"
+                  >
+                    <div className="aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-obsidian shadow-md sm:w-24">
+                      <SmartPosterImg
+                        src={rad.poster}
+                        title={rad.title}
+                        subtitle="Date TBA"
+                        compact
+                        className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.04]"
+                      />
+                    </div>
+                    <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#F5E6B8]">
+                            {rad.label || (rad.kind === 'season' ? 'Renewed • Date TBA' : 'Confirmed • Date TBA')}
+                          </span>
+                          {rad.ott && (
+                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${ottCls}`}>
+                              {rad.ott}
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="mt-1.5 font-display text-base font-bold leading-snug text-white group-hover:text-[#FAF0D0]">
+                          {rad.title}
+                        </h4>
+                        <p className="mt-0.5 text-xs text-[#D4AF37]/85">
+                          From Watched Vault: <strong className="font-semibold text-[#FAF0D0]">{rad.parentTitle}</strong>
+                        </p>
+                        {rad.note && (
+                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-400">
+                            {rad.note}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-[#E6B84F]">
+                        <span>Tap for details &amp; live date check</span>
+                        <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      </div>
+                    </div>
+                  </motion.article>
+                );
+              };
+
+              return (
+                <div className="pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowRadar((v) => !v)}
+                    aria-expanded={showRadar}
+                    className={`group relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-2xl border px-4 py-3.5 text-left transition-all duration-300 active:scale-[0.995] ${
+                      showRadar
+                        ? 'border-[#D4AF37]/50 bg-gradient-to-r from-[#1a150b]/95 via-[#120f09]/95 to-[#08080a]/95 shadow-[0_18px_44px_rgba(0,0,0,0.65),0_0_24px_rgba(212,175,55,0.12)]'
+                        : 'border-[#D4AF37]/30 bg-gradient-to-r from-[#14110b]/95 via-[#0e0d09]/95 to-[#08080a]/95 shadow-[0_12px_30px_rgba(0,0,0,0.5)] hover:border-[#D4AF37]/50'
+                    }`}
+                  >
+                    <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#F4D584]/55 to-transparent" />
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/40 bg-gradient-to-b from-[#211b0f] to-[#0f0d08] shadow-[inset_0_1px_0_rgba(247,232,188,0.22)]">
+                        <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
+                          <defs>
+                            <linearGradient id="cineradarGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                              <stop offset="0%" stopColor="#FAF0D0" />
+                              <stop offset="55%" stopColor="#D4AF37" />
+                              <stop offset="100%" stopColor="#9A7220" />
+                            </linearGradient>
+                          </defs>
+                          <circle cx="12" cy="12" r="9" fill="none" stroke="url(#cineradarGold)" strokeWidth="1.2" strokeOpacity="0.45" />
+                          <circle cx="12" cy="12" r="5.5" fill="none" stroke="url(#cineradarGold)" strokeWidth="1.1" strokeDasharray="2.5 2.5" strokeOpacity="0.75" />
+                          <line x1="12" y1="12" x2="17.8" y2="6.2" stroke="url(#cineradarGold)" strokeWidth="1.4" strokeLinecap="round" />
+                          <circle cx="12" cy="12" r="1.7" fill="url(#cineradarGold)" />
+                        </svg>
+                        <span className="live-pulse absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#E6B84F] ring-2 ring-[#0d0c09]" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-display text-sm font-bold tracking-wide text-[#FAF0D0] sm:text-base">
+                            Cineradar
+                          </h3>
+                          <span className="rounded-full border border-[#D4AF37]/35 bg-[#1b160c] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#F4D584] tabular-nums">
+                            Confirmed • Date TBA ({cineradar.length})
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-[11px] text-zinc-400 tabular-nums">
+                          {radarMovies.length} Sequels • {radarSeries.length} Returning Series • Auto-checked every Friday
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#D4AF37]/40 bg-[#1e180d] px-3 py-1 text-[11px] font-bold text-[#F5E6B8] transition group-hover:border-[#D4AF37]/65 group-hover:text-[#FAF0D0]">
+                      {showRadar ? 'Hide' : 'Show'}
+                      <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-300 ${showRadar ? 'rotate-180' : ''}`} />
+                    </span>
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {showRadar && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                        className="overflow-hidden"
+                      >
+                        <div className="mt-4 space-y-6 pt-0.5">
+                          {radarMovies.length > 0 && (
+                            <div>
+                              <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
+                                <h3 className="font-display text-lg font-bold tracking-wide text-gold">Movies</h3>
+                                <span className="text-xs font-medium text-zinc-400 tabular-nums">{radarMovies.length} titles</span>
+                              </div>
+                              <div
+                                className={
+                                  viewMode === 'grid'
+                                    ? 'grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4'
+                                    : 'grid grid-cols-1 gap-4'
+                                }
+                              >
+                                {radarMovies.map((rad, idx) =>
+                                  viewMode === 'grid' ? renderRadarPosterTile(rad, idx) : renderRadarListCard(rad, idx)
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {radarSeries.length > 0 && (
+                            <div>
+                              <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
+                                <h3 className="font-display text-lg font-bold tracking-wide text-gold">Web Series</h3>
+                                <span className="text-xs font-medium text-zinc-400 tabular-nums">{radarSeries.length} titles</span>
+                              </div>
+                              <div
+                                className={
+                                  viewMode === 'grid'
+                                    ? 'grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-4'
+                                    : 'grid grid-cols-1 gap-4'
+                                }
+                              >
+                                {radarSeries.map((rad, idx) =>
+                                  viewMode === 'grid' ? renderRadarPosterTile(rad, idx) : renderRadarListCard(rad, idx)
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })()}
           </motion.section>
         )}
 
@@ -4159,9 +4307,16 @@ export default function CineMateApp() {
         isFavourite={detailItem ? isFavouriteTitle(detailItem.title) : false}
         isFavouriteTitle={isFavouriteTitle}
         vaultMode={statusFilter === 'Watched'}
+        radarItem={detailRadarItem}
+        radarBusy={Boolean(detailRadarItem && radarBusyId === detailRadarItem.id)}
+        onCheckRadarDate={handleCheckRadarDate}
+        onDismissRadar={handleDismissRadar}
         onRateSinglePart={handleRateSinglePart}
         onToggleFavourite={handleToggleFavouriteFromVault}
-        onClose={() => setDetailItem(null)}
+        onClose={() => {
+          setDetailItem(null);
+          setDetailRadarItem(null);
+        }}
         onOpenTrailer={(t) => {
           setDetailItem(null);
           setTrailerState(t);

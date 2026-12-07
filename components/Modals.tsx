@@ -80,7 +80,7 @@ function CelestialOrreryIcon({ className = 'h-4 w-4 shrink-0' }: { className?: s
     </svg>
   );
 }
-import type { ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
+import type { ProfileMemory, RadarItem, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
 import { computeExplainableMatch } from '@/lib/guestShowcase';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
@@ -205,6 +205,10 @@ export function DetailDrawer({
   isFavourite,
   isFavouriteTitle,
   vaultMode = false,
+  radarItem = null,
+  radarBusy = false,
+  onCheckRadarDate,
+  onDismissRadar,
   onClose,
   onOpenTrailer,
   onMarkWatched,
@@ -218,6 +222,10 @@ export function DetailDrawer({
   isFavourite?: boolean;
   isFavouriteTitle?: (title: string) => boolean;
   vaultMode?: boolean;
+  radarItem?: RadarItem | null;
+  radarBusy?: boolean;
+  onCheckRadarDate?: (r: RadarItem) => void;
+  onDismissRadar?: (r: RadarItem) => void;
   onClose: () => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string; skipAutoFetch?: boolean }) => void;
   onMarkWatched?: (item: WatchlistItem) => void;
@@ -756,6 +764,23 @@ export function DetailDrawer({
 
                   {/* Editorial Content Body */}
                   <div className="space-y-5 p-5 sm:p-6">
+                    {radarItem && (
+                      <div className="rounded-2xl border border-[#D4AF37]/30 bg-gradient-to-r from-[#17130b]/95 via-[#100e09]/95 to-[#09090b]/95 p-3.5 shadow-[inset_0_1px_0_rgba(247,232,188,0.14)]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/12 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#F5E6B8]">
+                            {radarItem.label || (radarItem.kind === 'season' ? 'Renewed • Date TBA' : 'Confirmed • Date TBA')}
+                          </span>
+                          {radarItem.ott && (
+                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${ottBadgeClass(radarItem.ott)}`}>
+                              Expected: {radarItem.ott}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-2 text-xs text-zinc-300">
+                          From Watched Vault: <strong className="font-semibold text-[#FAF0D0]">{radarItem.parentTitle}</strong>
+                        </p>
+                      </div>
+                    )}
                     {isPartLoading ? (
                       <div className="space-y-2.5 py-1" aria-label="Loading synopsis">
                         <div className="h-3.5 w-full animate-pulse rounded-full bg-white/[0.07]" />
@@ -872,6 +897,48 @@ export function DetailDrawer({
                             );
                           })}
                         </div>
+                      </div>
+                    ) : radarItem ? (
+                      <div className="space-y-2.5 border-t border-[#D4AF37]/20 pt-4">
+                        <div className="flex flex-wrap gap-2.5">
+                          {onCheckRadarDate && (
+                            <button
+                              type="button"
+                              disabled={radarBusy}
+                              onClick={() => onCheckRadarDate(radarItem)}
+                              className="btn-gold-luxury inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl px-5 py-2 text-xs font-bold tracking-wide shadow-[0_8px_24px_rgba(212,175,55,0.22)] transition active:scale-[0.98] disabled:opacity-60"
+                            >
+                              <RefreshCw className={`h-3.5 w-3.5 ${radarBusy ? 'animate-spin' : ''}`} />
+                              {radarBusy ? 'Checking Live Search…' : 'Check Date (Live Search)'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenTrailer({
+                                title: item.title,
+                                year: slideYear,
+                                type: item.type,
+                                key: live?.trailerKey || item.trailerKey
+                              })
+                            }
+                            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-gold/35 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-[0.98]"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" /> Trailer
+                          </button>
+                        </div>
+                        {onDismissRadar && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDismissRadar(radarItem);
+                              onClose();
+                            }}
+                            className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-200 transition hover:border-rose-400/55 hover:bg-rose-500/20 active:scale-[0.98]"
+                          >
+                            <X className="h-3.5 w-3.5" /> Remove from Cineradar
+                          </button>
+                        )}
                       </div>
                     ) : (
                       /* INDIVIDUAL SEASON / PART SLIDE OR STANDALONE CARD: Full 2-Tier Editorial Action Footer */
