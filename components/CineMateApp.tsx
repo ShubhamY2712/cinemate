@@ -1194,7 +1194,13 @@ export default function CineMateApp() {
   const handleApproveRec = (
     rec: RecommendedItem,
     section: 'active' | 'future',
-    seasonOpts?: { selectedSeasons?: number[]; totalSeasons?: number }
+    seasonOpts?: {
+      selectedSeasons?: number[];
+      totalSeasons?: number;
+      parentItem?: RecommendedItem;
+      partLabel?: string;
+      partTitle?: string;
+    }
   ) => {
     requireUnlock(async (pin) => {
       const res = await apiPost(
@@ -1204,7 +1210,10 @@ export default function CineMateApp() {
           item: rec,
           section,
           selectedSeasons: seasonOpts?.selectedSeasons,
-          totalSeasons: seasonOpts?.totalSeasons
+          totalSeasons: seasonOpts?.totalSeasons,
+          parentItem: seasonOpts?.parentItem,
+          partLabel: seasonOpts?.partLabel,
+          partTitle: seasonOpts?.partTitle
         },
         pin
       );
@@ -1240,19 +1249,31 @@ export default function CineMateApp() {
     });
   };
 
-  const handleRemoveFromWatchlistFromChat = (item: WatchlistItem) => {
+  const handleRemoveFromWatchlistFromChat = (
+    item: WatchlistItem,
+    partOpts?: { partLabel?: string; partTitle?: string }
+  ) => {
     const destLabel = item.section === 'future' ? 'Cinelounge' : 'Cinephile';
+    const displayName = partOpts?.partTitle || item.title;
     if (guestPreview) {
       setWatchlist((prev) => prev.filter((x) => x.id !== item.id));
-      showToast(`Removed "${item.title}" from ${destLabel} (Preview).`);
+      showToast(`Removed "${displayName}" from ${destLabel} (Preview).`);
       return;
     }
     requireUnlock(async (pin) => {
-      const res = await apiPost({ action: 'removeFromWatchlist', id: item.id }, pin);
+      const res = await apiPost(
+        {
+          action: 'removeFromWatchlist',
+          id: item.id,
+          partLabel: partOpts?.partLabel,
+          partTitle: partOpts?.partTitle
+        },
+        pin
+      );
       if (res?.ok && Array.isArray(res.watchlist)) {
         setWatchlist(res.watchlist);
         persistCache(res.watchlist, recommended);
-        showToast(`Removed "${item.title}" from ${destLabel}.`);
+        showToast(`Removed "${displayName}" from ${destLabel}.`);
       }
     });
   };

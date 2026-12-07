@@ -501,6 +501,91 @@ export async function POST(req: NextRequest) {
       // Strictly on approval: standardize and promote any genuinely new Genre or Mood into Taste Profile
       const { cleanedGenres, cleanedMoods } = promoteAndNormalizeTasteTags(state, rec.genres, rec.mood);
 
+      const singlePartLabel = String(body.partLabel || '').trim();
+      const singlePartTitle = String(body.partTitle || '').trim();
+      const parentRec = body.parentItem && typeof body.parentItem === 'object' ? body.parentItem : null;
+      const isSinglePartAdd = Boolean((singlePartLabel || singlePartTitle) && parentRec);
+
+      if (isSinglePartAdd) {
+        const parentTitleClean = String(parentRec.title || rec.title || '').trim();
+        const nowIsoSingle = new Date().toISOString();
+        const targetSection = body.section === 'future' ? 'future' : 'active';
+        const newPartObj = {
+          label: singlePartLabel || 'Part',
+          title: singlePartTitle || String(rec.title || '').trim(),
+          year: String(rec.year || ''),
+          runtime: String(rec.runtime || ''),
+          ott: String(rec.ott || parentRec.ott || ''),
+          poster: String(rec.poster || ''),
+          backdrop: String(rec.backdrop || ''),
+          note: String(rec.summary || rec.hook || ''),
+          status: 'To Watch'
+        };
+        const normP = parentTitleClean.replace(/\s*\(\d{4}(?:[–-]\d{4})?\)\s*$/, '').trim().toLowerCase();
+        const existingParent = state.watchlist.find(
+          (x: any) =>
+            String(x.id) === String(parentRec.id) ||
+            String(x.title || '').replace(/\s*\(\d{4}(?:[–-]\d{4})?\)\s*$/, '').trim().toLowerCase() === normP
+        );
+        if (existingParent) {
+          const prevParts: any[] = Array.isArray(existingParent.parts) ? [...existingParent.parts] : [];
+          const matchIdx = prevParts.findIndex(
+            (pt: any) =>
+              (newPartObj.title && String(pt?.title || '').trim().toLowerCase() === newPartObj.title.toLowerCase()) ||
+              (newPartObj.label && String(pt?.label || '').trim().toLowerCase() === newPartObj.label.toLowerCase())
+          );
+          if (matchIdx >= 0) {
+            prevParts[matchIdx] = { ...prevParts[matchIdx], ...newPartObj, status: 'To Watch' };
+          } else {
+            prevParts.push(newPartObj);
+          }
+          existingParent.parts = prevParts;
+          const wParts = prevParts.filter((p: any) => String(p?.status || '').toLowerCase() === 'watched');
+          const uParts = prevParts.filter((p: any) => String(p?.status || '').toLowerCase() !== 'watched');
+          existingParent.section = targetSection;
+          existingParent.status = wParts.length > 0 && uParts.length > 0 ? 'Half-Watched' : 'To Watch';
+          existingParent.progressNote =
+            wParts.length > 0 && uParts.length > 0
+              ? `Watched ${wParts.map((p: any) => p.label).join(', ')} • Up Next: ${uParts.map((p: any) => p.label).join(', ')}`
+              : '';
+          existingParent.updatedAt = nowIsoSingle;
+        } else {
+          state.watchlist.push({
+            id: parentRec.id || rec.id,
+            type: parentRec.type || rec.type || 'movie',
+            section: targetSection,
+            title: parentTitleClean,
+            year: parentRec.year || rec.year || '',
+            ott: parentRec.ott || rec.ott || '',
+            ottTag: parentRec.ottTag || rec.ottTag || 'Included',
+            runtime: parentRec.runtime || rec.runtime || '',
+            genres: cleanedGenres,
+            language: parentRec.language || rec.language || 'English',
+            mood: cleanedMoods,
+            hook: parentRec.summary || parentRec.hook || rec.summary || '',
+            poster: parentRec.poster || rec.poster || '',
+            backdrop: parentRec.backdrop || rec.backdrop || '',
+            trailerKey: parentRec.trailerKey || rec.trailerKey || '',
+            url: parentRec.url || rec.url || '',
+            status: 'To Watch',
+            progressNote: '',
+            dropReason: '',
+            parts: [newPartObj],
+            releaseDate: rec.releaseDate || parentRec.releaseDate || '',
+            theatricalDate: rec.theatricalDate || parentRec.theatricalDate || '',
+            expectedLabel: rec.expectedLabel || parentRec.expectedLabel || '',
+            addedAt: nowIsoSingle
+          });
+        }
+        await saveState(redis, state);
+        return NextResponse.json({
+          ok: true,
+          watchlist: state.watchlist,
+          recommended: state.recommended,
+          profileMemory: state.profileMemory
+        });
+      }
+
       const totalSeasons = Number(body.totalSeasons || 0);
       const selectedSeasons: number[] = Array.isArray(body.selectedSeasons)
         ? body.selectedSeasons.map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n) && n >= 1)
@@ -597,18 +682,49 @@ export async function POST(req: NextRequest) {
       const idx = state.watchlist.findIndex((x: any) => String(x.id) === String(body.id));
       if (idx >= 0) {
         const target = state.watchlist[idx];
-        const hasWatchedParts =
-          Array.isArray(target?.parts) &&
-          target.parts.some((pt: any) => String(pt?.status || '').toLowerCase() === 'watched');
-        if (target?.status === 'Half-Watched' && hasWatchedParts) {
-          const kept = target.parts.filter((pt: any) => String(pt?.status || '').toLowerCase() === 'watched');
-          target.parts = kept.length >= 2 ? kept : [];
-          target.status = 'Watched';
-          target.progressNote = '';
-          target.releaseDate = '';
-          target.updatedAt = new Date().toISOString();
+        const rmLabel = String(body.partLabel || '').trim().toLowerCase();
+        const rmTitle = String(body.partTitle || '').trim().toLowerCase();
+        if ((rmLabel || rmTitle) && Array.isArray(target?.parts) && target.parts.length > 0) {
+          const remaining = target.parts.filter((pt: any) => {
+            const ptLbl = String(pt?.label || '').trim().toLowerCase();
+            const ptTit = String(pt?.title || '').trim().toLowerCase();
+            const isMatch = (rmTitle && ptTit === rmTitle) || (rmLabel && ptLbl === rmLabel);
+            if (isMatch && String(pt?.status || '').toLowerCase() !== 'watched') return false;
+            return true;
+          });
+          if (remaining.length === 0) {
+            state.watchlist.splice(idx, 1);
+          } else {
+            target.parts = remaining;
+            const wParts = remaining.filter((p: any) => String(p?.status || '').toLowerCase() === 'watched');
+            const uParts = remaining.filter((p: any) => String(p?.status || '').toLowerCase() !== 'watched');
+            if (uParts.length === 0 && wParts.length > 0) {
+              target.status = 'Watched';
+              target.progressNote = '';
+              target.releaseDate = '';
+            } else if (wParts.length > 0 && uParts.length > 0) {
+              target.status = 'Half-Watched';
+              target.progressNote = `Watched ${wParts.map((p: any) => p.label).join(', ')} • Up Next: ${uParts.map((p: any) => p.label).join(', ')}`;
+            } else {
+              target.status = 'To Watch';
+              target.progressNote = '';
+            }
+            target.updatedAt = new Date().toISOString();
+          }
         } else {
-          state.watchlist.splice(idx, 1);
+          const hasWatchedParts =
+            Array.isArray(target?.parts) &&
+            target.parts.some((pt: any) => String(pt?.status || '').toLowerCase() === 'watched');
+          if (target?.status === 'Half-Watched' && hasWatchedParts) {
+            const kept = target.parts.filter((pt: any) => String(pt?.status || '').toLowerCase() === 'watched');
+            target.parts = kept;
+            target.status = 'Watched';
+            target.progressNote = '';
+            target.releaseDate = '';
+            target.updatedAt = new Date().toISOString();
+          } else {
+            state.watchlist.splice(idx, 1);
+          }
         }
         await saveState(redis, state);
       }
@@ -796,24 +912,57 @@ export async function POST(req: NextRequest) {
 
       if (hasSinglePart) {
         const existingParts = Array.isArray(existingForMerge?.parts) ? existingForMerge.parts : [];
-        nextParts = rec.parts.map((pt: any, idx: number) => {
-          const prev = existingParts[idx] || {};
+        const targetPt = rec.parts[singlePartIdx] || {};
+        const targetLabel = String(targetPt?.label || `Part ${singlePartIdx + 1}`).trim();
+        const targetTitle = String(targetPt?.title || `${cleanTitle} ${singlePartIdx + 1}`).trim();
+
+        const findPrev = (pt: any, idx: number) => {
+          const lbl = String(pt?.label || `Part ${idx + 1}`).trim().toLowerCase();
+          const tit = String(pt?.title || '').trim().toLowerCase();
+          return existingParts.find(
+            (ep: any) =>
+              (tit && String(ep?.title || '').trim().toLowerCase() === tit) ||
+              (lbl && String(ep?.label || '').trim().toLowerCase() === lbl)
+          );
+        };
+
+        nextParts = [];
+        rec.parts.forEach((pt: any, idx: number) => {
+          const prev = findPrev(pt, idx);
           const isTarget = idx === singlePartIdx;
-          return {
+          if (!isTarget && !prev) return; // Never auto-add untouched parts to Watchlist
+          nextParts.push({
             label: String(pt?.label || prev?.label || `Part ${idx + 1}`),
             title: String(pt?.title || prev?.title || `${cleanTitle} ${idx + 1}`),
             year: String(pt?.year || prev?.year || ''),
             runtime: String(pt?.runtime || prev?.runtime || ''),
             ott: String(pt?.ott || prev?.ott || ''),
+            poster: String(pt?.poster || prev?.poster || ''),
+            backdrop: String(pt?.backdrop || prev?.backdrop || ''),
             note: String(pt?.note || prev?.note || ''),
-            status: isTarget ? 'Watched' : String(prev?.status || 'To Watch'),
+            status: isTarget ? 'Watched' : String(prev?.status || 'Watched'),
             ...(isTarget
               ? { rating }
               : prev?.rating !== undefined
               ? { rating: prev.rating }
               : {})
-          };
+          });
         });
+
+        // Also preserve any previously saved parts not present in rec.parts
+        for (const ep of existingParts) {
+          const epLbl = String(ep?.label || '').trim().toLowerCase();
+          const epTit = String(ep?.title || '').trim().toLowerCase();
+          const already = nextParts.some(
+            (np: any) =>
+              (epTit && String(np.title || '').trim().toLowerCase() === epTit) ||
+              (epLbl && String(np.label || '').trim().toLowerCase() === epLbl)
+          );
+          if (!already && (epLbl !== targetLabel.toLowerCase() || epTit !== targetTitle.toLowerCase())) {
+            nextParts.push(ep);
+          }
+        }
+
         const watchedLabels = nextParts.filter((p) => p.status === 'Watched').map((p) => p.label);
         const remainingLabels = nextParts.filter((p) => p.status !== 'Watched').map((p) => p.label);
         isPartial = remainingLabels.length > 0;

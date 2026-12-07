@@ -109,9 +109,15 @@ export default function CuratorChat({
   onAddRec: (
     rec: RecommendedItem,
     section: 'active' | 'future',
-    seasonOpts?: { selectedSeasons?: number[]; totalSeasons?: number }
+    seasonOpts?: {
+      selectedSeasons?: number[];
+      totalSeasons?: number;
+      parentItem?: RecommendedItem;
+      partLabel?: string;
+      partTitle?: string;
+    }
   ) => void;
-  onRemoveFromWatchlist: (item: WatchlistItem) => void;
+  onRemoveFromWatchlist: (item: WatchlistItem, partOpts?: { partLabel?: string; partTitle?: string }) => void;
   onMarkWatched: (
     rec: RecommendedItem,
     rating: number,
@@ -187,10 +193,15 @@ export default function CuratorChat({
     }
   };
 
-  const handleOpenAddPicker = async (cardKey: string, r: RecommendedItem, existingSaved?: WatchlistItem | null) => {
+  const handleOpenAddPicker = async (
+    cardKey: string,
+    r: RecommendedItem,
+    existingSaved?: WatchlistItem | null,
+    partOpts?: { partLabel?: string; partTitle?: string }
+  ) => {
     if (existingSaved) {
       setAddPickerKey(null);
-      onRemoveFromWatchlist(existingSaved);
+      onRemoveFromWatchlist(existingSaved, partOpts);
       return;
     }
     if (addPickerKey === cardKey) {
@@ -766,11 +777,11 @@ export default function CuratorChat({
                         : null;
                       const matchedPartObj =
                         activePart && Array.isArray(matchedParentWl?.parts)
-                          ? matchedParentWl.parts[activePartIdx] ||
-                            matchedParentWl.parts.find(
+                          ? matchedParentWl.parts.find(
                               (p) =>
-                                String(p.title || '').trim().toLowerCase() === normSlideTitle ||
-                                String(p.label || '').trim().toLowerCase() === String(activePart.label || '').trim().toLowerCase()
+                                (normSlideTitle && String(p.title || '').trim().toLowerCase() === normSlideTitle) ||
+                                (activePart.label &&
+                                  String(p.label || '').trim().toLowerCase() === String(activePart.label || '').trim().toLowerCase())
                             )
                           : null;
                       const isWatched = activePart
@@ -779,10 +790,15 @@ export default function CuratorChat({
                       const activeRating = activePart
                         ? Number(matchedPartObj?.rating ?? matchedSlideWl?.rating ?? 0)
                         : Number(matchedParentWl?.rating ?? 0);
-                      const savedWlItem = (activePart ? matchedParentWl || matchedSlideWl : matchedParentWl) || null;
+                      const savedWlItem = activePart
+                        ? (matchedPartObj ? matchedParentWl : matchedSlideWl) || null
+                        : matchedParentWl || null;
                       const inCinephile = activePart
-                        ? Boolean(savedWlItem && !isWatched)
-                        : Boolean(savedWlItem && savedWlItem.status !== 'Watched');
+                        ? Boolean(
+                            (matchedPartObj && matchedPartObj.status !== 'Watched') ||
+                            (matchedSlideWl && matchedSlideWl.status !== 'Watched')
+                          )
+                        : Boolean(matchedParentWl && matchedParentWl.status !== 'Watched');
                       const inCinelounge = Boolean(inCinephile && savedWlItem?.section === 'future');
                       const isFavourite = (profileMemory?.watchedAndLoved || []).some(
                         (f) => String(f || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === normSlideTitle
@@ -850,7 +866,7 @@ export default function CuratorChat({
                               <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#D4AF37]/20 bg-black/55 p-2 backdrop-blur-md">
                                 <button
                                   type="button"
-                                  onClick={() => handleOpenAddPicker(cardKey, slideRec, inCinephile ? savedWlItem : null)}
+                                  onClick={() => handleOpenAddPicker(cardKey, slideRec, inCinephile ? savedWlItem : null, activePart ? { partLabel: activePart.label, partTitle: slideTitle } : undefined)}
                                   title={
                                     inCinelounge
                                       ? 'Remove from Cinelounge'
@@ -1006,7 +1022,7 @@ export default function CuratorChat({
                               <div className="grid grid-cols-4 gap-2 rounded-2xl border border-[#D4AF37]/20 bg-black/55 p-2 backdrop-blur-md sm:hidden">
                                 <button
                                   type="button"
-                                  onClick={() => handleOpenAddPicker(cardKey, slideRec, inCinephile ? savedWlItem : null)}
+                                  onClick={() => handleOpenAddPicker(cardKey, slideRec, inCinephile ? savedWlItem : null, activePart ? { partLabel: activePart.label, partTitle: slideTitle } : undefined)}
                                   title={
                                     inCinelounge
                                       ? 'Remove from Cinelounge'
@@ -1172,10 +1188,14 @@ export default function CuratorChat({
                               {/* On-Tap Watchlist Destination Picker (Exact Cinepicks Buttons: Add to Cinephile + Cinelounge) */}
                               <AnimatePresence>
                                 {addPickerKey === cardKey && (() => {
-                                  const totalS = r.type === 'series' ? seasonCountMap[cardKey] || 1 : 1;
-                                  const isMultiSeason = r.type === 'series' && totalS >= 2;
+                                  const totalS = !activePart && r.type === 'series' ? seasonCountMap[cardKey] || 1 : 1;
+                                  const isMultiSeason = !activePart && r.type === 'series' && totalS >= 2;
                                   const allSelected = isMultiSeason && selectedSeasons.length === totalS;
-                                  const seasonOpts = isMultiSeason ? { selectedSeasons, totalSeasons: totalS } : undefined;
+                                  const seasonOpts = activePart
+                                    ? { parentItem: r, partLabel: activePart.label, partTitle: slideTitle }
+                                    : isMultiSeason
+                                    ? { selectedSeasons, totalSeasons: totalS }
+                                    : undefined;
                                   return (
                                     <motion.div
                                       initial={{ opacity: 0, y: -4, scale: 0.98 }}
