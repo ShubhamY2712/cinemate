@@ -3836,6 +3836,7 @@ export default function CineMateApp() {
                   role: 'assistant',
                   text: data.reply,
                   recommendations: data.recommendations || [],
+                  followUps: Array.isArray(data.followUps) ? data.followUps : [],
                   profileSaved: Boolean(data.profileSaved),
                   vaultSaved: Boolean(data.vaultSaved),
                   appliedActions: Array.isArray(data.appliedActions) ? data.appliedActions : []

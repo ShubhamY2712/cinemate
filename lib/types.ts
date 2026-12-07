@@ -71,10 +71,16 @@ export interface RecommendedItem {
   createdAt?: string;
 }
 
+export interface ChatFollowUp {
+  label: string;
+  prompt: string;
+}
+
 export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   recommendations?: RecommendedItem[];
+  followUps?: ChatFollowUp[];
   profileSaved?: boolean;
   vaultSaved?: boolean;
   appliedActions?: string[];

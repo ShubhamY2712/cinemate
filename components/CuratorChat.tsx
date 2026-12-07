@@ -1213,25 +1213,45 @@ export default function CuratorChat({
             )
           )}
 
-          {/* 1-Tap Contextual Follow-Up Chips after latest reply */}
-          {!sending && chatHistory.length > 0 && chatHistory[chatHistory.length - 1]?.role === 'assistant' && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {[
-                ['Check Hindi dub', 'Check if Hindi dubbed audio is confirmed in India for the title(s) above.'],
-                ['Show watch order', 'Give me the exact watch order and connected sequels/spin-offs for the title(s) above.'],
-                ['Something darker', 'Recommend 2 darker, sharper thriller alternatives streaming in India right now.']
-              ].map(([chipLabel, chipPrompt]) => (
-                <button
-                  key={chipLabel}
-                  type="button"
-                  onClick={() => void sendChat(chipPrompt, [])}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/25 bg-[#12100a]/85 px-3 py-1 text-[11px] font-medium text-[#E8D59E] transition hover:border-[#D4AF37]/60 hover:bg-[#1b170d] hover:text-[#FAF0D0]"
-                >
-                  <Sparkles className="h-2.5 w-2.5 text-[#D4AF37]" /> {chipLabel}
-                </button>
-              ))}
-            </div>
-          )}
+          {/* 1-Tap Dynamic Contextual Follow-Up Chips after latest reply */}
+          {!sending && chatHistory.length > 0 && chatHistory[chatHistory.length - 1]?.role === 'assistant' && (() => {
+            const lastAssistant = chatHistory[chatHistory.length - 1];
+            const isErrorReply = /^(?:⚠️|Error|Could not|Chat error)/i.test(String(lastAssistant?.text || '').trim());
+            if (isErrorReply) return null;
+            const aiChips = Array.isArray(lastAssistant?.followUps)
+              ? lastAssistant.followUps.filter((c) => c?.label && c?.prompt).slice(0, 3)
+              : [];
+            // Smart contextual fallback only for older persisted replies that predate dynamic followUps
+            const recs = Array.isArray(lastAssistant?.recommendations) ? lastAssistant.recommendations : [];
+            const firstRec = recs[0];
+            const fallbackChips = firstRec
+              ? [
+                  ...(firstRec.type === 'series'
+                    ? [{ label: 'Binge time & pacing', prompt: `How many total hours is ${firstRec.title} and how fast does it hook you?` }]
+                    : [{ label: 'Similar under 2h', prompt: `Give me 2 crisp movies under 2 hours with a similar vibe to ${firstRec.title} on India OTT.` }]),
+                  ...(!/hindi/i.test(String(firstRec.language || ''))
+                    ? [{ label: 'Hindi dub status?', prompt: `Check if Hindi dubbed audio is officially available in India for ${firstRec.title}.` }]
+                    : [{ label: 'More Hindi picks', prompt: `Recommend 2 more sharp Hindi picks with a similar tone to ${firstRec.title}.` }]),
+                  { label: 'Watch order & lore', prompt: `Is ${firstRec.title} connected to any sequels, prequels, or shared universe? Give me the exact watch order.` }
+                ].slice(0, 3)
+              : [];
+            const chips = aiChips.length > 0 ? aiChips : fallbackChips;
+            if (!chips.length) return null;
+            return (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {chips.map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => void sendChat(chip.prompt, [])}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/25 bg-[#12100a]/85 px-3 py-1 text-[11px] font-medium text-[#E8D59E] transition hover:border-[#D4AF37]/60 hover:bg-[#1b170d] hover:text-[#FAF0D0] active:scale-[0.98]"
+                  >
+                    <Sparkles className="h-2.5 w-2.5 shrink-0 text-[#D4AF37]" /> {chip.label}
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
 
           {/* Live Streaming Turn Preview */}
           {sending && streamingUserText && (

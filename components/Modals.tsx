@@ -1292,41 +1292,102 @@ export function DetailDrawer({
                         </div>
                       )}
 
-                      {universeGraph && (
-                        <div className="rounded-2xl border border-[#D4AF37]/25 bg-gradient-to-b from-[#13110c]/95 to-[#0a0c11]/95 p-3.5 text-xs shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-2 font-bold text-[#F7E8BC]">
-                              <CelestialOrreryIcon className="h-4 w-4 shrink-0" />
-                              <span>{universeGraph.universeName || 'Connected Universe'}</span>
-                            </span>
+                      {universeGraph && (() => {
+                        const sortedNodes = [...(universeGraph.nodes || [])].sort(
+                          (a: any, b: any) => (Number(a?.order) || 999) - (Number(b?.order) || 999)
+                        );
+                        const normCur = (s: string) =>
+                          String(s || '')
+                            .replace(/\s*\(\d{4}.*?\)\s*$/, '')
+                            .replace(/[^a-z0-9]/gi, '')
+                            .toLowerCase();
+                        const activeKeys = new Set([normCur(item.title), normCur(slideTitle)].filter(Boolean));
+                        const modeLabel = universeGraph.orderMode && universeGraph.orderMode !== 'Standalone'
+                          ? `How to Watch · ${universeGraph.orderMode}`
+                          : sortedNodes.length > 1
+                          ? 'How to Watch Order'
+                          : 'Standalone';
+                        return (
+                          <div className="rounded-2xl border border-[#D4AF37]/25 bg-gradient-to-b from-[#13110c]/95 to-[#0a0c11]/95 p-3.5 text-xs shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-2 font-bold text-[#F7E8BC]">
+                                <CelestialOrreryIcon className="h-4 w-4 shrink-0" />
+                                <span>{universeGraph.universeName || 'Connected Universe'}</span>
+                              </span>
+                              <span className="rounded-full border border-[#D4AF37]/30 bg-[#1a160c] px-2.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#E8D59E]">
+                                {modeLabel}
+                              </span>
+                            </div>
+                            {universeGraph.watchOrderTip && (
+                              <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{universeGraph.watchOrderTip}</p>
+                            )}
+                            <div className="no-scrollbar mt-3 flex items-stretch gap-1.5 overflow-x-auto pb-1">
+                              {sortedNodes.map((n: any, i: number) => {
+                                const stepNum = n.order || i + 1;
+                                const isCurrent = activeKeys.has(normCur(n.title));
+                                const stepTag = String(n.stepLabel || (i === 0 ? 'Start Here' : '')).trim();
+                                const isOptional = /optional/i.test(stepTag);
+                                const isUpcoming = /upcoming/i.test(stepTag);
+                                return (
+                                  <div key={i} className="flex shrink-0 items-center gap-1.5">
+                                    <div
+                                      className={`flex h-full min-w-[180px] max-w-[208px] flex-col rounded-xl border p-2.5 transition ${
+                                        isCurrent
+                                          ? 'border-[#D4AF37]/65 bg-gradient-to-b from-[#1f1a0f] to-[#100e09] shadow-[0_0_16px_rgba(212,175,55,0.16)]'
+                                          : 'border-white/10 bg-white/[0.03]'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between gap-1.5">
+                                        <span className="rounded-md bg-gold/15 px-1.5 py-0.5 text-[10px] font-bold text-gold">
+                                          #{stepNum} · {n.relation}
+                                        </span>
+                                        <span className="text-[10px] tabular-nums text-zinc-500">{n.year}</span>
+                                      </div>
+                                      <p className="mt-1.5 font-semibold text-white line-clamp-1">{n.title}</p>
+                                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                                        {isCurrent && (
+                                          <span className="rounded-full border border-[#D4AF37]/50 bg-[#D4AF37]/15 px-2 py-0.5 text-[9.5px] font-bold text-[#F7E8BC]">
+                                            You&apos;re Here
+                                          </span>
+                                        )}
+                                        {!isCurrent && i === 0 && sortedNodes.length > 1 && (
+                                          <span className="rounded-full border border-emerald-400/35 bg-emerald-500/12 px-2 py-0.5 text-[9.5px] font-semibold text-emerald-300">
+                                            Start Here
+                                          </span>
+                                        )}
+                                        {isOptional && (
+                                          <span className="rounded-full border border-zinc-500/35 bg-zinc-500/10 px-2 py-0.5 text-[9.5px] font-medium text-zinc-300">
+                                            Optional
+                                          </span>
+                                        )}
+                                        {isUpcoming && (
+                                          <span className="rounded-full border border-amber-400/35 bg-amber-500/12 px-2 py-0.5 text-[9.5px] font-semibold text-amber-300">
+                                            Upcoming
+                                          </span>
+                                        )}
+                                        {n.ott && (
+                                          <span className="inline-block rounded-full border border-white/10 bg-black/40 px-2 py-0.5 text-[10px] text-zinc-300">
+                                            {n.ott}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {n.note && <p className="mt-1.5 text-[10.5px] leading-snug text-zinc-400">{n.note}</p>}
+                                    </div>
+                                    {i < sortedNodes.length - 1 && (
+                                      <span
+                                        aria-hidden="true"
+                                        className="shrink-0 select-none text-xs font-semibold text-[#D4AF37]/65"
+                                      >
+                                        →
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
-                          {universeGraph.watchOrderTip && (
-                            <p className="mt-1 text-[11px] text-zinc-400">{universeGraph.watchOrderTip}</p>
-                          )}
-                          <div className="no-scrollbar mt-3 flex gap-2.5 overflow-x-auto pb-1">
-                            {(universeGraph.nodes || []).map((n: any, i: number) => (
-                              <div
-                                key={i}
-                                className="min-w-[175px] max-w-[200px] shrink-0 rounded-xl border border-white/10 bg-white/[0.03] p-2.5"
-                              >
-                                <div className="flex items-center justify-between gap-1.5">
-                                  <span className="rounded-md bg-gold/15 px-1.5 py-0.5 text-[10px] font-bold text-gold">
-                                    #{n.order || i + 1} · {n.relation}
-                                  </span>
-                                  <span className="text-[10px] text-zinc-500">{n.year}</span>
-                                </div>
-                                <p className="mt-1.5 font-semibold text-white line-clamp-1">{n.title}</p>
-                                {n.ott && (
-                                  <span className="mt-1 inline-block rounded-full border border-white/10 bg-black/40 px-2 py-0.5 text-[10px] text-zinc-300">
-                                    {n.ott}
-                                  </span>
-                                )}
-                                {n.note && <p className="mt-1.5 text-[10.5px] leading-snug text-zinc-400">{n.note}</p>}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                        );
+                      })()}
                   </div>
                 </motion.div>
             </div>

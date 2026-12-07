@@ -174,6 +174,7 @@ async function processRawGeminiOutput({
 }) {
   let reply = rawText;
   let recommendations: any[] = [];
+  let followUps: { label: string; prompt: string }[] = [];
   let profileSaved = false;
   let parsedActions: any[] = [];
 
@@ -189,6 +190,15 @@ async function processRawGeminiOutput({
         : [];
       if (Array.isArray(parsed?.actions)) {
         parsedActions = parsed.actions;
+      }
+      if (Array.isArray(parsed?.followUps)) {
+        followUps = parsed.followUps
+          .map((f: any) => ({
+            label: String(f?.label || '').trim().slice(0, 34),
+            prompt: String(f?.prompt || '').trim().slice(0, 220)
+          }))
+          .filter((f: any) => f.label && f.prompt)
+          .slice(0, 3);
       }
       if (recList.length) {
         recommendations = await Promise.all(
@@ -336,6 +346,7 @@ async function processRawGeminiOutput({
       role: 'assistant',
       text: reply,
       recommendations,
+      followUps,
       profileSaved,
       vaultSaved,
       appliedActions,
@@ -348,6 +359,7 @@ async function processRawGeminiOutput({
     ok: true,
     reply,
     recommendations,
+    followUps,
     profileSaved,
     vaultSaved,
     appliedActions,
@@ -449,9 +461,12 @@ export async function POST(req: NextRequest) {
       'SINGLE SMART SWIPEABLE CARD RULE (MULTI-PART MOVIES & MULTI-SEASON SERIES):',
       'Whenever a movie has 2+ released/upcoming parts or sequels (e.g., Dhurandhar & Dhurandhar: The Revenge, Drishyam, KGF, Stree) OR a web series has 2+ seasons (e.g., The Family Man, Panchayat, Mirzapur), DO NOT return separate cards. Return ONE single smart swipeable card with clean franchise/series "title", "year" range (e.g., "2025–2026"), "runtime" ("2 Movies" or "3 Seasons"), combined "ott", and a complete "parts" array listing EVERY part or season with its exact official title: [{"label":"Part 1"|"Season 1","title":"Exact Official Title","year":"YYYY","runtime":"2h 15m"|"8 Episodes","ott":"Netflix","note":"2-3 sentence spoiler-free summary of this exact part/season","status":"To Watch"}, ...].',
       '',
-      'TRAILING JSON BLOCK (include at the VERY END whenever presenting, recommending, or demoing ANY movie/series card, executing actions, OR updating profile, else omit):',
+      'CONTEXTUAL 1-TAP FOLLOW-UP CHIPS (ALWAYS INCLUDE):',
+      'In EVERY reply, include a "followUps" array of exactly 3 hyper-relevant next-step chips tailored specifically to what the user just asked and what you just answered (never generic boilerplate). Each chip has a crisp 2–4 word "label" (e.g., "Hindi dub status?", "Recap before Part 2", "Under 2 hours pick", "Season 2 update?", "Chronological order") and a clear natural "prompt" that executes that follow-up when tapped.',
+      '',
+      'TRAILING JSON BLOCK (ALWAYS include at the VERY END of every reply for recommendations, actions, profileUpdate, and contextual followUps — leave recommendations/actions empty arrays if not applicable):',
       '```json',
-      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"Rich 3-5 sentence spoiler-free storyline & setup (world, characters, conflict, stakes, tone)","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming"|"Theatre → OTT","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false,"parts":[{"label":"Part 1","title":"","year":"","runtime":"","ott":"","note":"","status":"To Watch"}]}],"actions":[],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
+      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"Rich 3-5 sentence spoiler-free storyline & setup (world, characters, conflict, stakes, tone)","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming"|"Theatre → OTT","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false,"parts":[{"label":"Part 1","title":"","year":"","runtime":"","ott":"","note":"","status":"To Watch"}]}],"followUps":[{"label":"2-4 word label","prompt":"Specific contextual follow-up prompt"}],"actions":[],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
       '```'
     ].join('\n');
 

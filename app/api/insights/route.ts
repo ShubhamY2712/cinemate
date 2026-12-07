@@ -653,7 +653,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'universeGraph') {
-      const cacheKey = `cinemate:insight:universe:${slug}`;
+      const cacheKey = `cinemate:insight:universe:v2:${slug}`;
       if (!body.force) {
         const cached = await redis.get(cacheKey);
         if (cached) {
@@ -662,14 +662,20 @@ export async function POST(req: NextRequest) {
         }
       }
       const prompt = [
-        `Map the connected cinematic/TV universe, prequels, sequels, spin-offs, or anthology installments for "${title}" (${year || 'N/A'}) [${type === 'series' ? 'Web Series' : 'Movie'}] with India OTT platforms.`,
-        'Include verified connections (e.g., The Family Man ↔ Farzi ↔ Citadel: Honey Bunny, Scam 1992 → Scam 2003 → Scam 2010, etc.) using EXACT official full titles with subtitles verified via Google Search (e.g., Dhurandhar: The Revenge, never Dhurandhar 2). If standalone, return nodes with just this title and note standalone.',
+        `Map the connected cinematic/TV universe, prequels, sequels, spin-offs, or anthology installments for "${title}" (${year || 'N/A'}) [${type === 'series' ? 'Web Series' : 'Movie'}] with India OTT platforms, STRICTLY arranged in the best "HOW TO WATCH" order for a viewer.`,
+        'CRITICAL ORDERING RULES:',
+        '1. Sort "nodes" strictly in the recommended viewing sequence (order: 1, 2, 3, ...) from first watch to last watch — NEVER random or alphabetical.',
+        '2. Choose the genuinely best "orderMode" for this universe: "Release Order" (best for spoiler-free twists/post-credits like LCU, YRF Spy Universe, Raj & DK Spyverse, MCU), "Chronological Order" (best when story timeline order is superior), or "Recommended Watch Order" (hybrid essential order).',
+        '3. Use EXACT official full titles with subtitles verified via live Google Search (e.g., Dhurandhar: The Revenge, never Dhurandhar 2).',
+        '4. Set "stepLabel" on each node: "Start Here" for #1, "Watch Next" for core sequels/entries, "Optional Spin-Off" for skippable side stories, or "Upcoming" for unreleased entries.',
+        '5. If truly standalone with no connected titles, return a 1-node array with this title, universeName "Standalone", orderMode "Standalone", and a crisp watchOrderTip.',
         'Return ONLY a valid JSON object with keys:',
         '{',
         '  "universeName": "Name of Universe / Franchise or Standalone",',
-        '  "watchOrderTip": "1 crisp sentence on recommended watch order",',
+        '  "orderMode": "Release Order" | "Chronological Order" | "Recommended Watch Order" | "Standalone",',
+        '  "watchOrderTip": "1 crisp sentence explaining WHY this exact watch order works best",',
         '  "nodes": [',
-        '    {"order": 1, "title": "", "year": "", "type": "movie"|"series", "relation": "Original"|"Sequel"|"Spin-Off"|"Shared Universe"|"Anthology", "ott": "Prime Video / Netflix / etc.", "note": "1 short line on connection"}',
+        '    {"order": 1, "stepLabel": "Start Here"|"Watch Next"|"Optional Spin-Off"|"Upcoming", "title": "", "year": "", "type": "movie"|"series", "relation": "Original"|"Prequel"|"Sequel"|"Spin-Off"|"Shared Universe"|"Anthology", "ott": "Prime Video / Netflix / etc.", "note": "1 short line on how it connects in the watch order"}',
         '  ]',
         '}'
       ].join('\n');
@@ -684,6 +690,17 @@ export async function POST(req: NextRequest) {
       const universe = parseJsonObject(raw);
       if (!universe || !Array.isArray(universe.nodes)) {
         return NextResponse.json({ ok: false, error: 'Could not map Connected Universe.' }, { status: 500 });
+      }
+      // Guarantee strict numeric "How to Watch" ordering
+      universe.nodes = [...universe.nodes]
+        .sort((a: any, b: any) => (Number(a?.order) || 999) - (Number(b?.order) || 999))
+        .map((n: any, idx: number) => ({
+          ...n,
+          order: idx + 1,
+          stepLabel: n?.stepLabel || (idx === 0 ? 'Start Here' : 'Watch Next')
+        }));
+      if (!universe.orderMode) {
+        universe.orderMode = universe.nodes.length <= 1 ? 'Standalone' : 'Recommended Watch Order';
       }
       await redis.set(cacheKey, JSON.stringify(universe), { ex: 30 * 86400 });
       return NextResponse.json({ ok: true, cached: false, universe });
