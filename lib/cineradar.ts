@@ -91,6 +91,7 @@ export function routeUpcomingChapter(
     ott?: string;
     releaseDate?: string; // India OTT date YYYY-MM-DD
     theatricalDate?: string; // Theatrical date YYYY-MM-DD
+    expectedYear?: string; // Year-only announcement e.g. "2027"
     isTheatrical?: boolean;
     note?: string;
     poster?: string;
@@ -187,11 +188,13 @@ export function routeUpcomingChapter(
     return 'autoCinephile';
   }
 
-  // CASE B: Theatre date announced OR India OTT date > 45 days away -> New Chapters
-  if (isTheatricalOnly && theatreDate) {
+  const theatreDiff = theatreDate ? daysUntilDate(theatreDate) : null;
+
+  // CASE B1: Theatrical date within <= 60 days (or already in theatres awaiting OTT) -> Next Chapters
+  if (isTheatricalOnly && theatreDate && theatreDiff !== null && theatreDiff <= 60) {
     removeFromRadar();
     const dateFmt = formatShortDate(theatreDate) || theatreDate;
-    const label = `In Theatres • ${dateFmt}`;
+    const label = theatreDiff < 0 ? 'In Theatres • Awaiting OTT' : `In Theatres • ${dateFmt}`;
     if (parentItem) {
       parentItem.nextSeasonAlert = label;
       parentItem.nextChapter = {
@@ -204,17 +207,18 @@ export function routeUpcomingChapter(
         isLive: false,
         poster: chapter.poster || '',
         backdrop: chapter.backdrop || '',
-        ott: chapter.ott || 'In Theatres'
+        ott: 'In Theatres'
       };
     }
     return 'nextChapters';
   }
 
-  if (ottDate && ottDiff !== null && ottDiff > 45) {
+  // CASE B2: Confirmed India OTT date 46..60 days away -> Next Chapters
+  if (ottDate && ottDiff !== null && ottDiff > 45 && ottDiff <= 60) {
     removeFromRadar();
     const dateFmt = formatShortDate(ottDate) || ottDate;
     const cleanOtt = (chapter.ott && !/theatre|theater|theatrical|tba|upcoming/i.test(chapter.ott) ? chapter.ott : '') || (chapter.kind === 'season' ? parentItem?.ott || 'OTT' : 'OTT TBA');
-    const label = `${cleanOtt} • ${dateFmt} (in ${ottDiff}d)`;
+    const label = `${cleanOtt} • ${dateFmt}`;
     if (parentItem) {
       parentItem.nextSeasonAlert = label;
       parentItem.nextChapter = {
@@ -233,18 +237,38 @@ export function routeUpcomingChapter(
     return 'nextChapters';
   }
 
-  // CASE C: Confirmed / Announced WITHOUT a date yet -> Cineradar (Date TBA)
+  // CASE C: Date TBA, Year-Only, OR confirmed Theatrical/OTT date > 60 days away -> Cineradar
   if (parentItem && parentItem.nextChapter && !parentItem.nextChapter.releaseDate && !parentItem.nextChapter.theatricalDate) {
     delete parentItem.nextChapter;
     delete parentItem.nextSeasonAlert;
   }
   const existingRadar = state.cineradar.find((r: RadarItem) => normTitle(r.title) === chKey);
-  const label = chapter.label || (chapter.kind === 'season' ? 'Renewed • Date TBA' : 'Confirmed • Date TBA');
+  const cleanRadarOtt =
+    chapter.ott && !/tba|check ott|theatre|theater|theatrical|upcoming/i.test(chapter.ott)
+      ? chapter.ott
+      : chapter.kind === 'season'
+      ? parentItem?.ott || ''
+      : '';
+  const expYear = String(chapter.expectedYear || '').match(/\b(20\d{2})\b/)?.[1] || (ottDate ? ottDate.slice(0, 4) : theatreDate ? theatreDate.slice(0, 4) : '');
+  const computedLabel =
+    isTheatricalOnly && theatreDate
+      ? `In Theatres • ${formatShortDate(theatreDate) || theatreDate}`
+      : ottDate
+      ? `${cleanRadarOtt || 'OTT'} • ${formatShortDate(ottDate) || ottDate}`
+      : expYear
+      ? `Expected ${expYear}`
+      : chapter.label || (chapter.kind === 'season' ? 'Renewed • Date TBA' : 'Confirmed • Date TBA');
+
   if (existingRadar) {
-    if (chapter.ott && !existingRadar.ott) existingRadar.ott = chapter.ott;
+    if (cleanRadarOtt) existingRadar.ott = cleanRadarOtt;
+    if (ottDate) existingRadar.releaseDate = ottDate;
+    if (theatreDate) existingRadar.theatricalDate = theatreDate;
+    if (expYear) existingRadar.expectedYear = expYear;
+    existingRadar.isTheatrical = isTheatricalOnly;
+    existingRadar.label = computedLabel;
     if (chapter.poster && !existingRadar.poster) existingRadar.poster = chapter.poster;
     if (chapter.backdrop && !existingRadar.backdrop) existingRadar.backdrop = chapter.backdrop;
-    if (chapter.note && !existingRadar.note) existingRadar.note = chapter.note;
+    if (chapter.note) existingRadar.note = chapter.note;
     existingRadar.lastCheckedAt = nowIso;
   } else {
     state.cineradar.push({
@@ -254,8 +278,12 @@ export function routeUpcomingChapter(
       parentId: parentItem?.id || '',
       kind: chapter.kind,
       type: chapter.kind === 'sequel' ? 'movie' : parentItem?.type || 'series',
-      label,
-      ott: chapter.ott && !/tba|check ott|theatre|theater|theatrical|upcoming/i.test(chapter.ott) ? chapter.ott : (chapter.kind === 'season' ? parentItem?.ott || '' : ''),
+      label: computedLabel,
+      ott: cleanRadarOtt,
+      releaseDate: ottDate || '',
+      theatricalDate: theatreDate || '',
+      expectedYear: expYear || '',
+      isTheatrical: isTheatricalOnly,
       poster: chapter.poster || '',
       backdrop: chapter.backdrop || '',
       note: chapter.note || `Confirmed next chapter following ${parentTitle || chTitle}.`,

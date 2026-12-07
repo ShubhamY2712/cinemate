@@ -44,6 +44,7 @@ export interface WatchlistItem {
   addedAt?: string;
   watchedAt?: string;
   updatedAt?: string;
+  lastChapterScanAt?: string;
 }
 
 export interface RecommendedItem {
@@ -82,6 +83,10 @@ export interface RadarItem {
   type: 'movie' | 'series';
   label: string;
   ott?: string;
+  releaseDate?: string;
+  theatricalDate?: string;
+  expectedYear?: string;
+  isTheatrical?: boolean;
   poster?: string;
   backdrop?: string;
   note?: string;

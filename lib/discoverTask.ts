@@ -105,7 +105,33 @@ export async function scanNextChaptersForWatched(state: any) {
     }
   }
 
-  // Step 1: Clean up any upcoming/TBA parts stored inside Watched Vault cards & route them
+  // Step 0: Fast Date-Math Auto-Promotion for Cineradar items whose stored date crossed <= 60d (or <= 45d OTT)
+  for (const r of [...state.cineradar]) {
+    if (r.releaseDate || r.theatricalDate) {
+      const pLow = String(r.parentTitle || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+      const parentItem = watched.find(
+        (w) => w.id === r.parentId || String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === pLow
+      );
+      const ottD = r.releaseDate ? daysUntilDate(r.releaseDate) : null;
+      const thD = r.theatricalDate ? daysUntilDate(r.theatricalDate) : null;
+      if ((ottD !== null && ottD <= 60) || (thD !== null && thD <= 60)) {
+        routeUpcomingChapter(state, parentItem, {
+          title: r.title,
+          kind: r.kind || 'sequel',
+          ott: r.ott || '',
+          releaseDate: r.releaseDate || '',
+          theatricalDate: r.theatricalDate || '',
+          expectedYear: r.expectedYear || '',
+          isTheatrical: Boolean(r.theatricalDate && !r.releaseDate),
+          note: r.note || '',
+          poster: r.poster || '',
+          backdrop: r.backdrop || ''
+        });
+      }
+    }
+  }
+
+    // Step 1: Clean up any upcoming/TBA parts stored inside Watched Vault cards & route them
   for (const w of watched) {
     // Step 2: Only auto-promote confirmed OTT series/movies (never legacy theatrical sequels)
     if (w.nextChapter && !w.nextChapter.isTheatrical && w.nextChapter.releaseDate && w.nextChapter.kind !== 'sequel') {
@@ -277,31 +303,49 @@ export async function scanNextChaptersForWatched(state: any) {
       return watched.find((w) => String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === low);
     };
 
-    const radarItems = (state.cineradar || []).slice(0, 15);
+    const formatWatchedUpTo = (p: any) => {
+      if (!p || !Array.isArray(p.parts) || p.parts.length === 0) return '';
+      const watchedParts = p.parts.filter((pt: any) => String(pt?.status || '').toLowerCase() === 'watched');
+      const last = watchedParts[watchedParts.length - 1] || p.parts[p.parts.length - 1];
+      return last ? ` | watchedUpTo="${last.label || ''}: ${last.title || ''} (${last.year || ''})"` : '';
+    };
+
+    const radarItems = (state.cineradar || []).slice(0, 20);
     const radarParentSet = new Set(radarItems.map((r: any) => String(r.parentTitle || '').trim().toLowerCase()));
+    const theatricalNextChapters = watched.filter((w) => w.nextChapter && w.nextChapter.isTheatrical && !w.nextChapter.releaseDate);
     const draftValues = Array.from(tmdbDrafts.values()).filter(
       (d) => !radarParentSet.has(String(d.parentItem?.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase())
     );
+    // Rotating cursor: always pick the 12 oldest-checked Watched Vault items so every watched title gets covered
     const missingWatched = watched
       .filter((w) => !w.nextChapter && !tmdbDrafts.has(w.id) && !radarParentSet.has(String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase()))
-      .slice(0, 8);
+      .sort((a, b) => String(a.lastChapterScanAt || '').localeCompare(String(b.lastChapterScanAt || '')))
+      .slice(0, 12);
 
-    if (radarItems.length > 0 || draftValues.length > 0 || missingWatched.length > 0) {
+    const nowScanIso = new Date().toISOString();
+    for (const mw of missingWatched) mw.lastChapterScanAt = nowScanIso;
+
+    if (radarItems.length > 0 || theatricalNextChapters.length > 0 || draftValues.length > 0 || missingWatched.length > 0) {
       const radarLines = radarItems.map((r: any) => {
         const p = findParent(r.parentTitle);
-        return `- [AUDIT_CINERADAR] currentEntry="${r.title}" | parent="${r.parentTitle}" | year="${p?.year || 'N/A'}" | ott="${p?.ott || r.ott || 'N/A'}" | lang="${p?.language || 'N/A'}" | premise="${String(p?.hook || '').slice(0, 90)}"`;
+        return `- [AUDIT_CINERADAR] currentEntry="${r.title}" | parent="${r.parentTitle}" | year="${p?.year || 'N/A'}" | ott="${p?.ott || r.ott || 'N/A'}" | lang="${p?.language || 'N/A'}"${formatWatchedUpTo(p)} | premise="${String(p?.hook || '').slice(0, 90)}"`;
+      });
+      const nextChapterOttLines = theatricalNextChapters.map((w: any) => {
+        const ch = w.nextChapter;
+        return `- [CHECK_NEXT_CHAPTER_OTT] sequelTitle="${ch.title}" | theatricalDate="${ch.theatricalDate || ''}" | parent="${w.title}" | lang="${w.language || 'N/A'}" (Check if India OTT platform & streaming release date are announced for this sequel!)`;
       });
       const draftLines = draftValues.map((d) => {
         const p = d.parentItem;
-        return `- [VERIFY_TMDB_DRAFT] draft="${d.candidateTitle}" (${d.tmdbStatus}) | parent="${p.title}" | year="${p.year || 'N/A'}" | ott="${p.ott || 'N/A'}" | lang="${p.language || 'N/A'}" | premise="${String(p.hook || '').slice(0, 90)}"`;
+        return `- [VERIFY_TMDB_DRAFT] draft="${d.candidateTitle}" (${d.tmdbStatus}) | parent="${p.title}" | year="${p.year || 'N/A'}" | ott="${p.ott || 'N/A'}" | lang="${p.language || 'N/A'}"${formatWatchedUpTo(p)} | premise="${String(p.hook || '').slice(0, 90)}"`;
       });
       const watchedLines = missingWatched.map(
-        (w: any) => `- [CHECK_WATCHED] parent="${w.title}" | year="${w.year || 'N/A'}" | type="${w.type}" | ott="${w.ott || 'N/A'}" | lang="${w.language || 'N/A'}" | premise="${String(w.hook || '').slice(0, 90)}"`
+        (w: any) => `- [CHECK_WATCHED] parent="${w.title}" | year="${w.year || 'N/A'}" | type="${w.type}" | ott="${w.ott || 'N/A'}" | lang="${w.language || 'N/A'}"${formatWatchedUpTo(w)} | premise="${String(w.hook || '').slice(0, 90)}"`
       );
 
       const searchPrompt = [
-        `Today is ${todayIst} (India). Use live Google Search to STRICTLY verify upcoming sequels or next seasons ONLY for the EXACT parent series/movies listed below from the user's Watched Vault:`,
+        `Today is ${todayIst} (India). Use live Google Search to STRICTLY verify upcoming sequels, next seasons, and theatrical->India OTT dates ONLY for the EXACT items listed below:`,
         ...radarLines,
+        ...nextChapterOttLines,
         ...draftLines,
         ...watchedLines,
         '',
@@ -313,7 +357,7 @@ export async function scanNextChaptersForWatched(state: any) {
         '4. Distinguish Indian theatrical release date ("theatricalDate") vs confirmed India OTT streaming release date ("ottDate"). Never guess a date — leave "" if TBA.',
         '5. Use exact official full titles with subtitles.',
         'Return ONLY a valid JSON array covering every audited/verified item:',
-        '[{"parentTitle":"","verified":true|false,"officialTitle":"","kind":"sequel"|"season","theatricalDate":"YYYY-MM-DD or empty","ottDate":"YYYY-MM-DD or empty","ottPlatform":"Netflix/Prime Video/JioHotstar/etc. or empty","note":"1 short verified line"}]'
+        '[{"parentTitle":"","verified":true|false,"officialTitle":"","kind":"sequel"|"season","theatricalDate":"YYYY-MM-DD or empty","ottDate":"YYYY-MM-DD or empty","expectedYear":"YYYY or empty","ottPlatform":"Netflix/Prime Video/JioHotstar/etc. or empty","note":"1 short verified line"}]'
       ].join('\n');
 
       const raw = await callGemini({
@@ -367,6 +411,7 @@ export async function scanNextChaptersForWatched(state: any) {
           ott: String(f.ottPlatform || radarMatch?.ott || draft?.ott || parentItem?.ott || '').trim(),
           releaseDate: String(f.ottDate || '').trim(),
           theatricalDate: String(f.theatricalDate || '').trim(),
+          expectedYear: String(f.expectedYear || '').trim(),
           isTheatrical: Boolean(f.theatricalDate && !f.ottDate),
           note: String(f.note || '').trim(),
           poster: radarMatch?.poster || draft?.poster || '',
@@ -726,6 +771,8 @@ export async function runDiscoveryTask(redis: any) {
   const state = await loadState(redis);
   const existingTitles = new Set([
     ...(state.watchlist || []).map((x: any) => String(x.title || '').toLowerCase().trim()),
+    ...(state.watchlist || []).map((x: any) => String(x.nextChapter?.title || '').toLowerCase().trim()).filter(Boolean),
+    ...(state.cineradar || []).map((x: any) => String(x.title || '').toLowerCase().trim()).filter(Boolean),
     ...(state.recommended || []).map((x: any) => String(x.title || '').toLowerCase().trim()),
     ...(state.dismissed || []).map((x: any) => String(x.title || '').toLowerCase().trim())
   ]);
@@ -764,6 +811,13 @@ export async function runDiscoveryTask(redis: any) {
   let added = 0;
   let discoverError = '';
   const newlyAddedTitles: string[] = [];
+
+  // Start Watched Vault / Cineradar / Next Chapters / Watchlist sync in PARALLEL with fresh Cinepicks to stay well inside 60s Vercel timeout
+  const sideScansPromise = Promise.all([
+    syncWatchlistReleaseDates(state),
+    scanNextChaptersForWatched(state),
+    runOttShiftRadar(state, redis)
+  ]);
 
   try {
     const rawText = await callGemini({ parts: [{ text: prompt }], temperature: 0.5, jsonMode: true, model: 'gemini-4-neon', useSearch: true, thinkingBudget: 1024 });
@@ -829,12 +883,8 @@ export async function runDiscoveryTask(redis: any) {
     newlyAddedTitles.push(...bonus.titles);
   } catch {}
 
-  // Scan live TMDB for Next Chapters + verify premiere/OTT dates across watchlist
-  const [newlyAnnouncedOtt] = await Promise.all([
-    syncWatchlistReleaseDates(state),
-    scanNextChaptersForWatched(state),
-    runOttShiftRadar(state, redis)
-  ]);
+  // Await parallel Watched Vault / Cineradar / Next Chapters / Watchlist scans
+  const [newlyAnnouncedOtt] = await sideScansPromise;
 
   // PUSH 1: New Cinepicks Curated (Rich artwork + Review Picks button)
   if (added > 0) {

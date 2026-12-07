@@ -1278,15 +1278,16 @@ export default function CineMateApp() {
         w.title.replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() ===
           String(rad.parentTitle || '').trim().toLowerCase()
     );
+    const radYear = rad.expectedYear || (rad.releaseDate || rad.theatricalDate || '').slice(0, 4) || 'TBA';
     const synthetic: WatchlistItem = {
       id: rad.id,
       type: rad.type || (rad.kind === 'season' ? 'series' : 'movie'),
       section: 'active',
       title: rad.title,
-      year: 'TBA',
-      ott: rad.ott || parent?.ott || 'TBA',
+      year: radYear,
+      ott: rad.ott || '',
       ottTag: 'Announced',
-      runtime: rad.kind === 'season' ? 'Upcoming Season' : 'Upcoming Sequel',
+      runtime: '',
       genres: parent?.genres || [],
       language: parent?.language || 'Hindi',
       mood: parent?.mood || [],
@@ -2843,22 +2844,25 @@ export default function CineMateApp() {
               </div>
             )}
 
-            {/* ==================== CINERADAR (OBSIDIAN-VELVET LUXURY COLLAPSIBLE + GALLERY/LIST) ==================== */}
+            {/* ==================== CINERADAR (VELVET BURGUNDY LUXURY COLLAPSIBLE + GALLERY/LIST) ==================== */}
             {statusFilter !== 'Watched' && cineradar.length > 0 && (() => {
               const radarMovies = cineradar.filter((r) => r.type === 'movie' || r.kind === 'sequel');
               const radarSeries = cineradar.filter((r) => r.type !== 'movie' && r.kind !== 'sequel');
 
               const renderRadarPosterTile = (rad: RadarItem, idx: number) => {
-                const ottTxt = rad.ott || 'Confirmed';
-                const ottCls = rad.ott ? ottBadgeClass(rad.ott) : 'border-[#D4AF37]/45 bg-[#1b160c]/90 text-[#F4D584]';
-                const subTag = rad.kind === 'season' ? 'Renewed • Date TBA' : 'Sequel • Date TBA';
+                const ottTxt = rad.ott || 'OTT TBA';
+                const ottCls = rad.ott
+                  ? ottBadgeClass(rad.ott)
+                  : 'border-rose-300/35 bg-[#240d15]/92 text-[#fde8ef]';
+                const rightBadge = rad.expectedYear || (rad.releaseDate || rad.theatricalDate || '').slice(0, 4) || 'TBA';
+                const subTag = rad.label || (rad.kind === 'season' ? 'Renewed • Date TBA' : 'Sequel • Date TBA');
                 return (
                   <motion.article
                     key={rad.id}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.24, delay: Math.min(idx * 0.02, 0.2), ease: [0.22, 1, 0.36, 1] }}
-                    className="poster-sheen group relative overflow-hidden rounded-2xl border border-[#D4AF37]/25 bg-[#0E111B] shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition duration-300 hover:-translate-y-1 hover:border-[#D4AF37]/60 hover:shadow-[0_22px_50px_rgba(0,0,0,0.75),0_0_26px_rgba(212,175,55,0.18)]"
+                    className="poster-sheen group relative overflow-hidden rounded-2xl border border-rose-400/25 bg-[#12080d] shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition duration-300 hover:-translate-y-1 hover:border-rose-300/55 hover:shadow-[0_22px_50px_rgba(0,0,0,0.75),0_0_26px_rgba(244,63,94,0.16)]"
                   >
                     <button
                       type="button"
@@ -2868,20 +2872,20 @@ export default function CineMateApp() {
                       <SmartPosterImg
                         src={rad.poster}
                         title={rad.title}
-                        year="TBA"
-                        subtitle={rad.kind === 'season' ? 'Upcoming Season' : 'Confirmed Sequel'}
+                        year={rightBadge}
+                        subtitle={rad.kind === 'season' ? 'Returning Season' : 'Upcoming Sequel'}
                         loading="lazy"
                         className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.04]"
                       />
                       <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 via-black/30 to-transparent" />
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#070910] via-[#070910]/80 to-transparent" />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#090608] via-[#090608]/80 to-transparent" />
 
                       <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-1.5">
                         <span className={`max-w-[66%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${ottCls}`}>
                           {ottTxt}
                         </span>
-                        <span className="shrink-0 rounded-full border border-[#D4AF37]/50 bg-[#14110b]/90 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#F4D584]">
-                          TBA
+                        <span className="shrink-0 rounded-full border border-rose-400/45 bg-[#240d15]/92 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#fde8ef]">
+                          {rightBadge}
                         </span>
                       </div>
 
@@ -2890,7 +2894,7 @@ export default function CineMateApp() {
                           {rad.title}
                         </h3>
                         <div className="mt-1 flex items-center justify-between gap-1.5 text-[11px] text-zinc-300">
-                          <span className="truncate font-semibold text-[#E6B84F]">
+                          <span className="truncate font-semibold text-rose-200">
                             {subTag}
                           </span>
                         </div>
@@ -2901,7 +2905,9 @@ export default function CineMateApp() {
               };
 
               const renderRadarListCard = (rad: RadarItem, idx: number) => {
-                const ottCls = rad.ott ? ottBadgeClass(rad.ott) : 'border-[#D4AF37]/40 bg-[#1b160c] text-[#F4D584]';
+                const ottCls = rad.ott
+                  ? ottBadgeClass(rad.ott)
+                  : 'border-rose-300/35 bg-[#240d15] text-[#fde8ef]';
                 const checking = radarBusyId === rad.id;
                 const parent = watchlist.find(
                   (w) =>
@@ -2917,17 +2923,17 @@ export default function CineMateApp() {
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.28, delay: Math.min(idx * 0.03, 0.25), ease: [0.22, 1, 0.36, 1] }}
-                    className="group relative flex gap-3.5 overflow-hidden rounded-2xl border border-[#D4AF37]/25 bg-gradient-to-br from-[#14110b]/90 via-[#0e0d0a]/95 to-[#09090b]/95 p-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.5)] transition duration-300 hover:border-[#D4AF37]/55"
+                    className="group relative flex gap-3.5 overflow-hidden rounded-2xl border border-rose-400/25 bg-gradient-to-br from-[#200c13]/92 via-[#13080c]/95 to-[#09080c]/95 p-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.5)] transition duration-300 hover:border-rose-300/50"
                   >
                     <button
                       type="button"
                       onClick={() => openRadarInDrawer(rad)}
-                      className="aspect-[2/3] w-20 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-obsidian shadow-md sm:w-24"
+                      className="aspect-[2/3] w-20 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-rose-400/30 bg-obsidian shadow-md sm:w-24"
                     >
                       <SmartPosterImg
                         src={rad.poster || parent?.poster}
                         title={rad.title}
-                        subtitle="Date TBA"
+                        subtitle={rad.expectedYear || 'Date TBA'}
                         compact
                         className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.04]"
                       />
@@ -2935,20 +2941,18 @@ export default function CineMateApp() {
                     <div className="flex min-w-0 flex-1 flex-col gap-2">
                       <button type="button" onClick={() => openRadarInDrawer(rad)} className="text-left">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#F5E6B8]">
+                          <span className="rounded-full border border-rose-400/40 bg-rose-500/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#fde8ef]">
                             {rad.label || (rad.kind === 'season' ? 'Renewed • Date TBA' : 'Confirmed • Date TBA')}
                           </span>
-                          {rad.ott && (
-                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${ottCls}`}>
-                              {rad.ott}
-                            </span>
-                          )}
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${ottCls}`}>
+                            {rad.ott || 'OTT TBA'}
+                          </span>
                         </div>
-                        <h4 className="mt-1.5 font-display text-base font-bold leading-snug text-white group-hover:text-[#FAF0D0]">
+                        <h4 className="mt-1.5 font-display text-base font-bold leading-snug text-white group-hover:text-[#fde8ef]">
                           {rad.title}
                         </h4>
-                        <p className="mt-0.5 text-xs text-[#D4AF37]/85">
-                          From Watched Vault: <strong className="font-semibold text-[#FAF0D0]">{rad.parentTitle}</strong>
+                        <p className="mt-0.5 text-xs text-rose-200/80">
+                          {rad.kind === 'season' ? 'Returning Season' : 'Upcoming Sequel'}: <strong className="font-semibold text-[#fde8ef]">{rad.parentTitle}</strong>
                         </p>
                         {rad.note && (
                           <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-400">
@@ -2959,7 +2963,7 @@ export default function CineMateApp() {
                       {(parentGenres.length > 0 || parentMoods.length > 0) && (
                         <div className="flex flex-wrap gap-1.5">
                           {parentGenres.map((g) => (
-                            <span key={g} className="rounded-full border border-[#D4AF37]/20 bg-[#D4AF37]/5 px-2 py-0.5 text-[10px] font-medium text-[#E8C56E]">
+                            <span key={g} className="rounded-full border border-gold/25 bg-gold/5 px-2 py-0.5 text-[10px] font-medium text-[#E8C56E]">
                               {g}
                             </span>
                           ))}
@@ -2975,9 +2979,9 @@ export default function CineMateApp() {
                           type="button"
                           disabled={checking}
                           onClick={() => handleCheckRadarDate(rad)}
-                          className="inline-flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-gradient-to-b from-[#1e190f] to-[#0e0c08] px-3 py-1.5 text-[11px] font-semibold text-[#F5E6B8] transition hover:border-[#D4AF37]/70 hover:text-[#FAF0D0] disabled:opacity-55"
+                          className="inline-flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-400/40 bg-gradient-to-b from-[#2f101a] to-[#1a090f] px-3 py-1.5 text-[11px] font-semibold text-[#fde8ef] shadow-[inset_0_1px_0_rgba(251,191,208,0.16)] transition hover:border-rose-300/65 hover:text-white disabled:opacity-55"
                         >
-                          <RefreshCw className={`h-3 w-3 text-[#D4AF37] ${checking ? 'animate-spin' : ''}`} />
+                          <RefreshCw className={`h-3 w-3 text-rose-300 ${checking ? 'animate-spin' : ''}`} />
                           {checking ? 'Checking Live Search…' : 'Check Date'}
                         </button>
                         <button
@@ -2985,7 +2989,7 @@ export default function CineMateApp() {
                           onClick={() => handleDismissRadar(rad)}
                           aria-label={`Remove ${rad.title}`}
                           title="Remove from Cineradar"
-                          className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-[11px] font-semibold text-rose-200 transition hover:border-rose-400/55 hover:bg-rose-500/20"
+                          className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1 rounded-xl border border-rose-400/35 bg-rose-500/12 px-3 py-1.5 text-[11px] font-semibold text-rose-200 transition hover:border-rose-300/60 hover:bg-rose-500/20"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -3003,43 +3007,43 @@ export default function CineMateApp() {
                     aria-expanded={showRadar}
                     className={`group relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-2xl border px-4 py-3.5 text-left transition-all duration-300 active:scale-[0.995] ${
                       showRadar
-                        ? 'border-[#D4AF37]/50 bg-gradient-to-r from-[#1a150b]/95 via-[#120f09]/95 to-[#08080a]/95 shadow-[0_18px_44px_rgba(0,0,0,0.65),0_0_24px_rgba(212,175,55,0.12)]'
-                        : 'border-[#D4AF37]/30 bg-gradient-to-r from-[#14110b]/95 via-[#0e0d09]/95 to-[#08080a]/95 shadow-[0_12px_30px_rgba(0,0,0,0.5)] hover:border-[#D4AF37]/50'
+                        ? 'border-rose-400/50 bg-gradient-to-r from-[#290f18]/95 via-[#180a10]/95 to-[#09080c]/95 shadow-[0_18px_44px_rgba(0,0,0,0.65),0_0_24px_rgba(244,63,94,0.14)]'
+                        : 'border-rose-400/30 bg-gradient-to-r from-[#220c14]/92 via-[#14080d]/92 to-[#09080c]/92 shadow-[0_12px_30px_rgba(0,0,0,0.5)] hover:border-rose-400/50'
                     }`}
                   >
-                    <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#F4D584]/55 to-transparent" />
+                    <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-rose-300/50 to-transparent" />
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/40 bg-gradient-to-b from-[#211b0f] to-[#0f0d08] shadow-[inset_0_1px_0_rgba(247,232,188,0.22)]">
+                      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-400/40 bg-gradient-to-b from-[#3A1420] to-[#1C0A10] shadow-[inset_0_1px_0_rgba(251,191,208,0.22)]">
                         <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
                           <defs>
-                            <linearGradient id="cineradarGold" x1="0%" y1="0%" x2="100%" y2="100%">
-                              <stop offset="0%" stopColor="#FAF0D0" />
-                              <stop offset="55%" stopColor="#D4AF37" />
-                              <stop offset="100%" stopColor="#9A7220" />
+                            <linearGradient id="cineradarVelvet" x1="0%" y1="0%" x2="100%" y2="100%">
+                              <stop offset="0%" stopColor="#FDE8EF" />
+                              <stop offset="55%" stopColor="#F48FB1" />
+                              <stop offset="100%" stopColor="#B83B64" />
                             </linearGradient>
                           </defs>
-                          <circle cx="12" cy="12" r="9" fill="none" stroke="url(#cineradarGold)" strokeWidth="1.2" strokeOpacity="0.45" />
-                          <circle cx="12" cy="12" r="5.5" fill="none" stroke="url(#cineradarGold)" strokeWidth="1.1" strokeDasharray="2.5 2.5" strokeOpacity="0.75" />
-                          <line x1="12" y1="12" x2="17.8" y2="6.2" stroke="url(#cineradarGold)" strokeWidth="1.4" strokeLinecap="round" />
-                          <circle cx="12" cy="12" r="1.7" fill="url(#cineradarGold)" />
+                          <circle cx="12" cy="12" r="9" fill="none" stroke="url(#cineradarVelvet)" strokeWidth="1.2" strokeOpacity="0.5" />
+                          <circle cx="12" cy="12" r="5.5" fill="none" stroke="url(#cineradarVelvet)" strokeWidth="1.1" strokeDasharray="2.5 2.5" strokeOpacity="0.8" />
+                          <line x1="12" y1="12" x2="17.8" y2="6.2" stroke="url(#cineradarVelvet)" strokeWidth="1.4" strokeLinecap="round" />
+                          <circle cx="12" cy="12" r="1.7" fill="url(#cineradarVelvet)" />
                         </svg>
-                        <span className="live-pulse absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#E6B84F] ring-2 ring-[#0d0c09]" />
+                        <span className="live-pulse absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-rose-400 ring-2 ring-[#14080d]" />
                       </span>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-display text-sm font-bold tracking-wide text-[#FAF0D0] sm:text-base">
+                          <h3 className="font-display text-sm font-bold tracking-wide text-[#fde8ef] sm:text-base">
                             Cineradar
                           </h3>
-                          <span className="rounded-full border border-[#D4AF37]/35 bg-[#1b160c] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#F4D584] tabular-nums">
-                            Confirmed • Date TBA ({cineradar.length})
+                          <span className="rounded-full border border-rose-400/35 bg-rose-500/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-rose-200 tabular-nums">
+                            {cineradar.length} {cineradar.length === 1 ? 'Title' : 'Titles'}
                           </span>
                         </div>
                         <p className="mt-0.5 truncate text-[11px] text-zinc-400 tabular-nums">
-                          {radarMovies.length} Sequels • {radarSeries.length} Returning Series • Auto-checked every Friday
+                          {radarMovies.length} Sequels • {radarSeries.length} Returning Series • Date TBA / &gt;60d
                         </p>
                       </div>
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#D4AF37]/40 bg-[#1e180d] px-3 py-1 text-[11px] font-bold text-[#F5E6B8] transition group-hover:border-[#D4AF37]/65 group-hover:text-[#FAF0D0]">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rose-400/40 bg-rose-500/12 px-3 py-1 text-[11px] font-bold text-rose-100 transition group-hover:border-rose-300/65 group-hover:bg-rose-500/20">
                       {showRadar ? 'Hide' : 'Show'}
                       <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-300 ${showRadar ? 'rotate-180' : ''}`} />
                     </span>
@@ -4119,9 +4123,11 @@ export default function CineMateApp() {
                               {displayTitle}
                             </h4>
 
-                            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-gold/90">
-                              {displayNote}
-                            </p>
+                            {displayNote && displayNote.trim().toLowerCase() !== chapterStatusTag.trim().toLowerCase() && (
+                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-gold/90">
+                                {displayNote}
+                              </p>
+                            )}
 
                             {(() => {
                               const ncGenres = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false).slice(0, 3);
