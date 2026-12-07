@@ -4013,22 +4013,20 @@ export default function CineMateApp() {
                     const ed = ch?.releaseDate ? formatEditorialDate(ch.releaseDate) : null;
                     const displayTitle = ch?.title || item.title;
                     const displayNote = ch?.label || item.nextSeasonAlert || '';
+                    const targetChapterDate = ch?.releaseDate || ch?.theatricalDate || '';
                     const chapterMonthYear =
-                      ch?.releaseDate && !isNaN(new Date(ch.releaseDate).getTime())
-                        ? new Date(ch.releaseDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                      targetChapterDate && !isNaN(new Date(targetChapterDate).getTime())
+                        ? new Date(targetChapterDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                         : '';
+                    const hasOttDate = Boolean(ch?.releaseDate && !ch?.isTheatrical);
+                    const chapterOttName = ch?.ott && !/theatre|theater|theatrical|tba/i.test(ch.ott) ? ch.ott : '';
                     const chapterStatusTag = isLive
                       ? ''
-                      : isSequel
-                      ? chapterMonthYear
-                        ? `In Theatres • ${chapterMonthYear}`
-                        : 'Announced'
-                      : ch?.releaseDate
-                      ? chapterMonthYear
-                        ? `Expected ${chapterMonthYear}`
-                        : 'Announced'
-                      : 'Announced';
-                    const isAnnouncedStatus = chapterStatusTag === 'Announced';
+                      : hasOttDate && chapterMonthYear
+                      ? `${chapterOttName || 'OTT'} • ${chapterMonthYear}`
+                      : chapterMonthYear
+                      ? `In Theatres • ${chapterMonthYear}`
+                      : '';
                     const alreadyTracked = watchlist.some(
                       (w) =>
                         w.status !== 'Watched' &&
@@ -4093,28 +4091,19 @@ export default function CineMateApp() {
                                       {isSequel ? 'Upcoming Sequel' : 'New Season'}
                                     </span>
                                   </>
-                                ) : isAnnouncedStatus ? (
-                                  <>
-                                    <span className="inline-flex items-center rounded-full border border-emerald-400/40 bg-[#0d261e]/90 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#a7e3cb]">
-                                      Announced
-                                    </span>
-                                    <span className="rounded-full border border-gold/35 bg-gold/[0.12] px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#ebd594]">
-                                      {isSequel ? 'Upcoming Sequel' : 'New Season'}
-                                    </span>
-                                  </>
                                 ) : (
                                   <>
-                                    <span
-                                      className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-wide ${
-                                        isSequel
-                                          ? 'border-emerald-400/35 bg-[#0d261e]/90 text-[#a7e3cb]'
-                                          : 'border-gold/35 bg-gold/[0.12] text-[#ebd594]'
-                                      }`}
-                                    >
-                                      {isSequel ? 'Upcoming Sequel' : 'New Season'}
+                                    <span className="inline-flex items-center rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-emerald-300">
+                                      {isSequel ? 'Upcoming Sequel' : 'Returning Season'}
                                     </span>
                                     {chapterStatusTag && (
-                                      <span className="inline-flex items-center rounded-full border border-gold/45 bg-[#090B12]/82 px-2.5 py-0.5 text-[10px] font-bold text-[#ebd594] backdrop-blur-md">
+                                      <span
+                                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold backdrop-blur-md ${
+                                          hasOttDate && chapterOttName
+                                            ? ottBadgeClass(chapterOttName)
+                                            : 'border-gold/45 bg-[#090B12]/82 text-[#ebd594]'
+                                        }`}
+                                      >
                                         {chapterStatusTag}
                                       </span>
                                     )}

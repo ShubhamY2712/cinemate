@@ -107,7 +107,6 @@ export async function scanNextChaptersForWatched(state: any) {
 
   // Step 1: Clean up any upcoming/TBA parts stored inside Watched Vault cards & route them
   for (const w of watched) {
-    extractUpcomingFromWatchedItem(state, w);
     // Step 2: Only auto-promote confirmed OTT series/movies (never legacy theatrical sequels)
     if (w.nextChapter && !w.nextChapter.isTheatrical && w.nextChapter.releaseDate && w.nextChapter.kind !== 'sequel') {
       const d = daysUntilDate(w.nextChapter.releaseDate);
@@ -479,25 +478,37 @@ async function syncWatchlistReleaseDates(state: any): Promise<Array<{ title: str
 export async function runWatchedVaultPartsOnly(redis: any) {
   const state = await loadState(redis);
   const watchlist: any[] = Array.isArray(state.watchlist) ? state.watchlist : [];
-  const hadGolmaal5 = watchlist.find((x) => String(x.id || '').startsWith('auto_') && /golmaal\s*5/i.test(String(x.title || '')));
-  state.watchlist = watchlist.filter((x) => !(String(x.id || '').startsWith('auto_') && /golmaal\s*5/i.test(String(x.title || ''))));
-  for (const w of state.watchlist) {
-    if (w.status === 'Watched' || w.status === 'Half-Watched') {
-      extractUpcomingFromWatchedItem(state, w);
-    }
-  }
-  if (hadGolmaal5) {
-    const gParent = state.watchlist.find((w: any) => /golmaal/i.test(String(w.title || '')) && w.status === 'Watched');
-    if (gParent) {
-      routeUpcomingChapter(state, gParent, {
-        title: 'Golmaal 5',
-        kind: 'sequel',
-        theatricalDate: '2027-01-08',
-        isTheatrical: true,
-        ott: 'In Theatres',
-        note: hadGolmaal5.hook || 'Releasing January 8, 2027.'
-      });
-    }
+  // Remove Dhurandhar: The Revenge from Cineradar and restore it inside Dhurandhar Watched Vault card
+  const dhurRadar = (state.cineradar || []).find((r: any) => /dhurandhar/i.test(String(r.title || '')));
+  state.cineradar = (state.cineradar || []).filter((r: any) => !/dhurandhar/i.test(String(r.title || '')));
+  const dhurParent = watchlist.find((w: any) => w.id === 'chat_rqeocfen' || /^dhurandhar$/i.test(String(w.title || '').trim()));
+  if (dhurParent && (!Array.isArray(dhurParent.parts) || dhurParent.parts.length < 2)) {
+    dhurParent.year = '2025–2026';
+    dhurParent.runtime = '2 Movies';
+    dhurParent.status = 'Watched';
+    dhurParent.rating = dhurParent.rating || 5;
+    dhurParent.parts = [
+      {
+        label: 'Part 1',
+        title: 'Dhurandhar',
+        year: '2025',
+        runtime: '3h 34m',
+        ott: dhurParent.ott || 'Netflix',
+        note: dhurParent.hook || 'An intelligence operative infiltrates a ruthless syndicate in a high-stakes undercover mission.',
+        status: 'Watched',
+        rating: 5
+      },
+      {
+        label: 'Part 2',
+        title: 'Dhurandhar: The Revenge',
+        year: '2026',
+        runtime: '3h 25m',
+        ott: dhurRadar?.ott || dhurParent.ott || 'Netflix',
+        note: dhurRadar?.note || 'The explosive second chapter picks up from the fallout of Part 1, raising the stakes as the final confrontation between the operative and the mastermind unfolds.',
+        status: 'Watched',
+        rating: 5
+      }
+    ];
   }
   await saveState(redis, state);
   return {

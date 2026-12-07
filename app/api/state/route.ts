@@ -8,7 +8,7 @@ import {
   fetchTmdbPartDetails,
   callGemini
 } from '@/lib/curator.js';
-import { extractUpcomingFromWatchedItem, routeUpcomingChapter } from '@/lib/cineradar';
+import { routeUpcomingChapter } from '@/lib/cineradar';
 import { runDiscoveryTask, scanNextChaptersForWatched } from '@/lib/discoverTask';
 import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, normalizeGenresForDisplay, normalizeMoodsForDisplay } from '@/lib/formatChat';
 
@@ -821,13 +821,7 @@ export async function POST(req: NextRequest) {
           parts: nextParts
         });
       }
-      // Flow 1: Strip any upcoming/announced/TBA parts out of Watched Vault and route to Cineradar / New Chapters / Auto-Cinephile
-      const savedTarget = state.watchlist.find(
-        (x: any) => String(x.title || '').trim().toLowerCase() === cleanTitle.toLowerCase()
-      ) || franchiseMatch;
-      if (savedTarget) {
-        extractUpcomingFromWatchedItem(state, savedTarget);
-      }
+
       await saveState(redis, state);
       return NextResponse.json({
         ok: true,
