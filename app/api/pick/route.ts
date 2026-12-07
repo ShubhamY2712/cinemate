@@ -226,7 +226,7 @@ export async function POST(req: NextRequest) {
       candidateLines,
       '',
       'Task: Act as CineMate, a sharp private cinema concierge. Pick the SINGLE best title from the candidate list above for right now.',
-      'Return ONLY valid JSON: { "id": "<exact candidate id>", "whyTonight": "<1 crisp, warm, spoiler-free sentence max 18 words explaining why this fits their taste and setting>", "pacingLabel": "<e.g. 2h 10m Movie or ~45m/ep Easy Binge>" }'
+      'Return ONLY valid JSON: { "id": "<exact candidate id>", "whyTonight": "<1 vivid, title-specific, spoiler-free sentence max 22 words naming what makes THIS title special for tonight’s setting and tying it to a specific Watched Vault favourite — zero generic phrases like fits your taste or ready to stream>", "pacingLabel": "<e.g. 2h 10m Movie or ~45m/ep Easy Binge>" }'
     ].join('\n');
 
     let chosenItem = fallbackBest.item;

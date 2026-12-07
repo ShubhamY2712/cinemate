@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
+import { computeVaultTasteDna } from '@/lib/tasteDna';
 import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw, Volume2 } from 'lucide-react';
 
 function ChronoRewindIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string }) {
@@ -199,6 +200,7 @@ export function TrailerModal({
 export function DetailDrawer({
   item,
   profileMemory,
+  dnaPct,
   isFavourite,
   isFavouriteTitle,
   vaultMode = false,
@@ -211,6 +213,7 @@ export function DetailDrawer({
 }: {
   item: WatchlistItem | null;
   profileMemory?: ProfileMemory;
+  dnaPct?: number;
   isFavourite?: boolean;
   isFavouriteTitle?: (title: string) => boolean;
   vaultMode?: boolean;
@@ -723,6 +726,11 @@ export function DetailDrawer({
                               ★ {slideUserRating.toFixed(1)}
                             </span>
                           )}
+                          {!vaultMode && dnaPct && dnaPct > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/40 bg-[#14110a]/85 px-2.5 py-0.5 text-[10.5px] font-bold tabular-nums text-[#F5E6B8] backdrop-blur-sm">
+                              {dnaPct}% Taste DNA
+                            </span>
+                          )}
                         </div>
                         <h3 className="mt-1.5 font-display text-xl font-bold leading-tight tracking-tight text-white drop-shadow-md sm:text-2xl">
                           {slideTitle}{' '}
@@ -982,106 +990,135 @@ export function DetailDrawer({
                           </button>
                         </div>
 
-                        {/* Phase 2 Quick Intelligence Strip: Previously On Recap & Connected Universe */}
-                        <div className="flex flex-wrap gap-2">
-                          {(item.type === 'series' || isSwipeable) && (
+                        {/* Curator Dossier: Flush Luxury Architectural Strip (Previously On & Universe Order) */}
+                        <div className="pt-1.5">
+                          <div className="mb-2 flex items-center gap-2">
+                            <span className="h-px flex-1 bg-gradient-to-r from-[#D4AF37]/30 to-transparent" />
+                            <span className="text-[9.5px] font-bold uppercase tracking-[0.26em] text-[#D4AF37]/75">
+                              Curator Dossier
+                            </span>
+                            <span className="h-px flex-1 bg-gradient-to-l from-[#D4AF37]/30 to-transparent" />
+                          </div>
+                          <div className={`grid gap-2.5 ${(item.type === 'series' || isSwipeable) ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                            {(item.type === 'series' || isSwipeable) && (
+                              <button
+                                type="button"
+                                disabled={recapBusy}
+                                onClick={async () => {
+                                  if (seasonRecap) {
+                                    setRecapMap((prev) => {
+                                      const next = { ...prev };
+                                      delete next[activePartKey];
+                                      return next;
+                                    });
+                                    return;
+                                  }
+                                  setRecapBusy(true);
+                                  try {
+                                    const res = await fetch('/api/insights', {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({
+                                        action: 'seasonRecap',
+                                        title: item.title,
+                                        year: item.year || '',
+                                        type: item.type,
+                                        seasonLabel: activePart ? activePart.label : (item.runtime || 'prior seasons')
+                                      })
+                                    });
+                                    const d = await res.json();
+                                    if (d?.ok && d.recap) {
+                                      setVerdictErr('');
+                                      setRecapMap((prev) => ({ ...prev, [activePartKey]: d.recap }));
+                                    } else {
+                                      setVerdictErr(d?.error || 'Could not generate Season Recap right now.');
+                                    }
+                                  } catch {
+                                    setVerdictErr('Network error generating Season Recap.');
+                                  } finally {
+                                    setRecapBusy(false);
+                                  }
+                                }}
+                                className={`group relative flex min-h-[48px] w-full items-center justify-between gap-2.5 overflow-hidden rounded-2xl border bg-gradient-to-b from-[#17140d] via-[#100e09] to-[#080706] px-3 py-2.5 text-left transition active:scale-[0.99] disabled:opacity-50 ${
+                                  seasonRecap
+                                    ? 'border-[#D4AF37]/70 shadow-[0_0_24px_rgba(212,175,55,0.2)]'
+                                    : 'border-[#D4AF37]/30 shadow-[inset_0_1px_0_rgba(247,232,188,0.1)] hover:border-[#D4AF37]/60 hover:shadow-[0_0_20px_rgba(212,175,55,0.14)]'
+                                }`}
+                              >
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/[0.08] shadow-[inset_0_1px_0_rgba(247,232,188,0.14)]">
+                                    <ChronoRewindIcon className="h-4 w-4 transition-transform duration-300 group-hover:-rotate-12" />
+                                  </span>
+                                  <span className="truncate text-xs font-semibold tracking-[0.02em] text-[#F5E6B8]">
+                                    {recapBusy ? 'Recapping…' : seasonRecap ? 'Hide Recap' : 'Previously On…'}
+                                  </span>
+                                </div>
+                                {seasonRecap ? (
+                                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6B84F] shadow-[0_0_8px_rgba(230,184,79,0.95)]" />
+                                ) : (
+                                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]/60 transition group-hover:translate-x-0.5 group-hover:text-[#F5E6B8]" />
+                                )}
+                              </button>
+                            )}
+
                             <button
                               type="button"
-                              disabled={recapBusy}
+                              disabled={universeBusy}
                               onClick={async () => {
-                                if (seasonRecap) {
-                                  setRecapMap((prev) => {
+                                if (universeGraph) {
+                                  setUniverseMap((prev) => {
                                     const next = { ...prev };
-                                    delete next[activePartKey];
+                                    delete next[item.id];
                                     return next;
                                   });
                                   return;
                                 }
-                                setRecapBusy(true);
+                                setUniverseBusy(true);
                                 try {
                                   const res = await fetch('/api/insights', {
                                     method: 'POST',
                                     headers: { 'Content-Type': 'application/json' },
                                     body: JSON.stringify({
-                                      action: 'seasonRecap',
+                                      action: 'universeGraph',
                                       title: item.title,
                                       year: item.year || '',
-                                      type: item.type,
-                                      seasonLabel: activePart ? activePart.label : (item.runtime || 'prior seasons')
+                                      type: item.type
                                     })
                                   });
                                   const d = await res.json();
-                                  if (d?.ok && d.recap) {
+                                  if (d?.ok && d.universe) {
                                     setVerdictErr('');
-                                    setRecapMap((prev) => ({ ...prev, [activePartKey]: d.recap }));
+                                    setUniverseMap((prev) => ({ ...prev, [item.id]: d.universe }));
                                   } else {
-                                    setVerdictErr(d?.error || 'Could not generate Season Recap right now.');
+                                    setVerdictErr(d?.error || 'Could not map Connected Universe right now.');
                                   }
                                 } catch {
-                                  setVerdictErr('Network error generating Season Recap.');
+                                  setVerdictErr('Network error mapping Connected Universe.');
                                 } finally {
-                                  setRecapBusy(false);
+                                  setUniverseBusy(false);
                                 }
                               }}
-                              className={`group inline-flex items-center gap-2 rounded-xl border bg-gradient-to-b from-[#17140d] via-[#110f0a] to-[#0a0907] px-3.5 py-2 text-[11.5px] font-semibold tracking-[0.02em] transition disabled:opacity-50 ${
-                                seasonRecap
-                                  ? 'border-[#D4AF37]/65 text-[#F7E8BC] shadow-[0_0_18px_rgba(212,175,55,0.18)]'
-                                  : 'border-[#D4AF37]/30 text-[#EAE0C8] shadow-[inset_0_1px_0_rgba(247,232,188,0.08)] hover:border-[#D4AF37]/60 hover:text-[#F7E8BC] hover:shadow-[0_0_16px_rgba(212,175,55,0.14)]'
+                              className={`group relative flex min-h-[48px] w-full items-center justify-between gap-2.5 overflow-hidden rounded-2xl border bg-gradient-to-b from-[#17140d] via-[#100e09] to-[#080706] px-3 py-2.5 text-left transition active:scale-[0.99] disabled:opacity-50 ${
+                                universeGraph
+                                  ? 'border-[#D4AF37]/70 shadow-[0_0_24px_rgba(212,175,55,0.2)]'
+                                  : 'border-[#D4AF37]/30 shadow-[inset_0_1px_0_rgba(247,232,188,0.1)] hover:border-[#D4AF37]/60 hover:shadow-[0_0_20px_rgba(212,175,55,0.14)]'
                               }`}
                             >
-                              <ChronoRewindIcon className="h-4 w-4 shrink-0 transition-transform duration-300 group-hover:-rotate-12" />
-                              <span>{recapBusy ? 'Recapping…' : seasonRecap ? 'Hide Recap' : 'Previously On…'}</span>
-                              {seasonRecap && <span className="h-1.5 w-1.5 rounded-full bg-[#E6B84F] shadow-[0_0_8px_rgba(230,184,79,0.9)]" />}
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/[0.08] shadow-[inset_0_1px_0_rgba(247,232,188,0.14)]">
+                                  <CelestialOrreryIcon className="h-4 w-4 transition-transform duration-500 group-hover:rotate-12" />
+                                </span>
+                                <span className="truncate text-xs font-semibold tracking-[0.02em] text-[#F5E6B8]">
+                                  {universeBusy ? 'Mapping…' : universeGraph ? 'Hide Universe' : 'Universe Order'}
+                                </span>
+                              </div>
+                              {universeGraph ? (
+                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6B84F] shadow-[0_0_8px_rgba(230,184,79,0.95)]" />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]/60 transition group-hover:translate-x-0.5 group-hover:text-[#F5E6B8]" />
+                              )}
                             </button>
-                          )}
-
-                          <button
-                            type="button"
-                            disabled={universeBusy}
-                            onClick={async () => {
-                              if (universeGraph) {
-                                setUniverseMap((prev) => {
-                                  const next = { ...prev };
-                                  delete next[item.id];
-                                  return next;
-                                });
-                                return;
-                              }
-                              setUniverseBusy(true);
-                              try {
-                                const res = await fetch('/api/insights', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({
-                                    action: 'universeGraph',
-                                    title: item.title,
-                                    year: item.year || '',
-                                    type: item.type
-                                  })
-                                });
-                                const d = await res.json();
-                                if (d?.ok && d.universe) {
-                                  setVerdictErr('');
-                                  setUniverseMap((prev) => ({ ...prev, [item.id]: d.universe }));
-                                } else {
-                                  setVerdictErr(d?.error || 'Could not map Connected Universe right now.');
-                                }
-                              } catch {
-                                setVerdictErr('Network error mapping Connected Universe.');
-                              } finally {
-                                setUniverseBusy(false);
-                              }
-                            }}
-                            className={`group inline-flex items-center gap-2 rounded-xl border bg-gradient-to-b from-[#17140d] via-[#110f0a] to-[#0a0907] px-3.5 py-2 text-[11.5px] font-semibold tracking-[0.02em] transition disabled:opacity-50 ${
-                              universeGraph
-                                ? 'border-[#D4AF37]/65 text-[#F7E8BC] shadow-[0_0_18px_rgba(212,175,55,0.18)]'
-                                : 'border-[#D4AF37]/30 text-[#EAE0C8] shadow-[inset_0_1px_0_rgba(247,232,188,0.08)] hover:border-[#D4AF37]/60 hover:text-[#F7E8BC] hover:shadow-[0_0_16px_rgba(212,175,55,0.14)]'
-                            }`}
-                          >
-                            <CelestialOrreryIcon className="h-4 w-4 shrink-0 transition-transform duration-500 group-hover:rotate-12" />
-                            <span>{universeBusy ? 'Mapping…' : universeGraph ? 'Hide Universe' : 'Universe Order'}</span>
-                            {universeGraph && <span className="h-1.5 w-1.5 rounded-full bg-[#E6B84F] shadow-[0_0_8px_rgba(230,184,79,0.9)]" />}
-                          </button>
+                          </div>
                         </div>
 
                         {/* Compact Inline Single-Season / Single-Part Star Rating Strip */}
@@ -2953,11 +2990,13 @@ export function PostWatchModal({
 export function WrappedModal({
   open,
   vault,
+  profileMemory,
   onClose,
   showToast
 }: {
   open: boolean;
   vault: WatchlistItem[];
+  profileMemory?: ProfileMemory;
   onClose: () => void;
   showToast: (msg: string) => void;
 }) {
@@ -2965,88 +3004,65 @@ export function WrappedModal({
   const [sharing, setSharing] = useState(false);
   const [aiPosterUrl, setAiPosterUrl] = useState<string>('');
   const [aiPosterBusy, setAiPosterBusy] = useState(false);
+  const [aiPersona, setAiPersona] = useState<{ personaTitle: string; personaTagline: string; signatureNote?: string } | null>(null);
 
   useEffect(() => {
     if (open) setSlide(0);
   }, [open]);
 
-  const summary = useMemo<WrappedSummary>(() => {
-    const parseMins = (rt?: string, fallback = 125) => {
-      const hm = String(rt || '').match(/(\d+)\s*h\s*(\d+)?\s*m?/i);
-      return hm ? Number(hm[1]) * 60 + Number(hm[2] || 0) : fallback;
+  const dna = useMemo(() => computeVaultTasteDna(vault, profileMemory), [vault, profileMemory]);
+
+  useEffect(() => {
+    if (!open || !vault.length) return;
+    let cancelled = false;
+    fetch('/api/insights', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'wrappedPersona',
+        crownJewel: dna.crownJewel?.title || '',
+        topTitles: dna.topLovedTitles,
+        topGenres: dna.topGenres,
+        avgRating: dna.avg
+      })
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.ok && d.persona?.personaTitle) {
+          setAiPersona(d.persona);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
     };
-    let movieCount = 0;
-    let seriesCount = 0;
-    let estMins = 0;
-    const gMap: Record<string, number> = {};
-    const oMap: Record<string, number> = {};
+  }, [open, dna.crownJewel?.title, dna.avg, dna.topGenres.join('|')]);
 
-    vault.forEach((x) => {
-      const watchedParts = Array.isArray(x.parts) ? x.parts.filter((p) => p.status === 'Watched') : [];
-      if (x.type === 'series') {
-        seriesCount += 1;
-        const seasonMult = watchedParts.length > 0 ? watchedParts.length : 1;
-        estMins += seasonMult * 240;
-      } else if (watchedParts.length >= 2) {
-        movieCount += watchedParts.length;
-        watchedParts.forEach((p) => {
-          estMins += parseMins(p.runtime, 120);
-        });
-      } else {
-        movieCount += 1;
-        estMins += parseMins(x.runtime, 125);
-      }
-
-      (x.genres || []).forEach((g) => {
-        if (g && g !== 'Watched & Loved') gMap[g] = (gMap[g] || 0) + 1;
-      });
-
-      if (watchedParts.length > 0 && watchedParts.some((p) => p.ott)) {
-        watchedParts.forEach((p) => {
-          splitOttList(p.ott || x.ott).forEach((plat) => {
-            if (plat && plat !== 'Check OTT') oMap[plat] = (oMap[plat] || 0) + 1;
-          });
-        });
-      } else if (x.ott && x.ott !== 'Check OTT') {
-        splitOttList(x.ott).forEach((plat) => {
-          if (plat && plat !== 'Check OTT') oMap[plat] = (oMap[plat] || 0) + 1;
-        });
-      }
-    });
-    const estHours = Math.max(1, Math.round(estMins / 60));
-    const rated = vault.filter((x) => Number(x.rating) > 0);
-    const avgRating = rated.length
-      ? (rated.reduce((a, b) => a + Number(b.rating), 0) / rated.length).toFixed(1)
-      : '5.0';
-    const topGenres = Object.entries(gMap).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0]);
-    const topOtt = Object.entries(oMap).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Multi-OTT';
-    const crownJewel =
-      [...vault].sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0))[0] || null;
-
-    const gLow = topGenres.join(' ').toLowerCase();
-    let personaTitle = 'The Midnight Connoisseur';
-    let personaTagline = 'Sharp taste, zero filler—you pick stories with real craft and emotional weight.';
+  const summary = useMemo<WrappedSummary>(() => {
+    const gLow = dna.topGenres.join(' ').toLowerCase();
+    let fallbackTitle = 'The Obsidian Auteur';
+    let fallbackTagline = 'Selective, sharp, and allergic to filler—your archive favours high-craft storytelling.';
     if (gLow.includes('thriller') || gLow.includes('crime') || gLow.includes('mystery')) {
-      personaTitle = 'The Nocturnal Twist Hunter';
-      personaTagline = 'Drawn to razor-sharp mysteries, layered tension, and unforgettable final reveals.';
+      fallbackTitle = 'The Velvet Tactician';
+      fallbackTagline = 'Drawn to layered suspense, razor-sharp screenplays, and unforgettable third-act payoffs.';
     } else if (gLow.includes('romance') || gLow.includes('comedy') || gLow.includes('drama')) {
-      personaTitle = 'The Heart & Craft Collector';
-      personaTagline = 'You gravitate toward warm storytelling, memorable characters, and timeless feel-good cinema.';
+      fallbackTitle = 'The Prestige Storyteller';
+      fallbackTagline = 'You gravitate toward lived-in characters, emotional resonance, and timeless craft.';
     }
 
     return {
-      totalTitles: movieCount + seriesCount,
-      moviesCount: movieCount,
-      seriesCount: seriesCount,
-      estHours,
-      avgRating,
-      topOtt,
-      topGenres,
-      personaTitle,
-      personaTagline,
-      crownJewel
+      totalTitles: dna.totalTitles,
+      moviesCount: dna.mov,
+      seriesCount: dna.ser,
+      estHours: dna.estHours,
+      avgRating: dna.avg === '—' ? '5.0' : dna.avg,
+      topOtt: dna.topOtt || 'Multi-OTT',
+      topGenres: dna.topGenres,
+      personaTitle: aiPersona?.personaTitle || fallbackTitle,
+      personaTagline: aiPersona?.personaTagline || fallbackTagline,
+      crownJewel: dna.crownJewel
     };
-  }, [vault]);
+  }, [dna, aiPersona]);
 
   const totalSlides = 4;
 
@@ -3058,34 +3074,39 @@ export function WrappedModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3 backdrop-blur-lg"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="relative flex min-h-[560px] w-full max-w-md flex-col justify-between overflow-hidden rounded-3xl border border-gold/30 bg-[#0A0C13] p-6 shadow-[0_32px_90px_rgba(0,0,0,0.95)]"
+            className="relative flex min-h-[600px] w-full max-w-md flex-col justify-between overflow-hidden rounded-[28px] border border-[#D4AF37]/40 bg-[#06070B] p-6 shadow-[0_36px_110px_rgba(0,0,0,0.98)] ring-1 ring-inset ring-[#D4AF37]/15"
           >
-            {/* Atmospheric Crown Jewel Wash + British Racing Emerald / Gold Ambient Depth */}
+            {/* Inner Architectural Gold Hairline Frame */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-2.5 rounded-[20px] border border-[#D4AF37]/15"
+            />
+            {/* Atmospheric Crown Jewel Velvet Wash */}
             {summary.crownJewel?.poster && (
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.14]">
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.16]">
                 <img
                   referrerPolicy="no-referrer"
                   src={summary.crownJewel.poster}
                   alt=""
-                  className="h-full w-full scale-110 object-cover blur-3xl saturate-150"
+                  className="h-full w-full scale-110 object-cover blur-3xl saturate-125"
                 />
-                <div className="absolute inset-0 bg-gradient-to-b from-[#081510]/85 via-[#0A0C13]/88 to-[#0A0C13]/96" />
+                <div className="absolute inset-0 bg-gradient-to-b from-[#07130f]/82 via-[#06070B]/90 to-[#06070B]/98" />
               </div>
             )}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(circle_at_50%_0%,rgba(230,184,79,0.16),transparent_72%)]"
+              className="pointer-events-none absolute inset-x-0 top-0 h-52 bg-[radial-gradient(circle_at_50%_0%,rgba(212,175,55,0.2),transparent_70%)]"
             />
 
-            {/* Top Progress Bars + A3 CM Crest */}
+            {/* Top Progress Bars + Private Club Crest */}
             <div className="relative z-10">
               <div className="flex items-center gap-1.5">
                 {Array.from({ length: totalSlides }).map((_, idx) => (
@@ -3094,13 +3115,13 @@ export function WrappedModal({
                     type="button"
                     onClick={() => setSlide(idx)}
                     aria-label={`Slide ${idx + 1}`}
-                    className="h-1 flex-1 overflow-hidden rounded-full bg-white/15"
+                    className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/12"
                   >
                     <motion.div
                       initial={false}
                       animate={{ width: idx <= slide ? '100%' : '0%' }}
                       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                      className="h-full rounded-full bg-gold"
+                      className="h-full rounded-full bg-gradient-to-r from-[#F7E8BC] via-[#D4AF37] to-[#9E7B23]"
                     />
                   </button>
                 ))}
@@ -3108,7 +3129,7 @@ export function WrappedModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Close Wrapped"
-                  className="ml-2 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-black/45 text-zinc-300 transition hover:border-gold/50 hover:text-gold"
+                  className="ml-2 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/25 bg-black/55 text-zinc-300 transition hover:border-[#D4AF37]/60 hover:text-[#F7E8BC]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -3117,15 +3138,15 @@ export function WrappedModal({
                 <img
                   src="/icon-192.png?v=a3"
                   alt="CineMate"
-                  className="h-5 w-5 rounded-md border border-gold/40 object-cover"
+                  className="h-5 w-5 rounded-md border border-[#D4AF37]/45 object-cover"
                 />
-                <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-gold">
-                  CineMate Wrapped • {slide + 1} / {totalSlides}
+                <p className="text-[9.5px] font-bold uppercase tracking-[0.28em] text-[#D4AF37]">
+                  Private Archive • {slide + 1} / {totalSlides}
                 </p>
               </div>
             </div>
 
-            {/* Slide Content with Smooth Cinematic Transitions */}
+            {/* Slide Content */}
             <AnimatePresence mode="wait">
               <motion.div
                 key={slide}
@@ -3137,114 +3158,138 @@ export function WrappedModal({
               >
                 {slide === 0 && (
                   <>
-                    <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gold">
-                      Watched Vault
+                    <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#D4AF37]/85">
+                      Edition 2026 • Watched Vault
                     </span>
-                    <h3 className="mt-3 font-display text-3xl font-bold tracking-tight text-white">
-                      Your Cinema Footprint
+                    <h3 className="mt-2.5 font-display text-3xl font-bold tracking-tight text-[#FAF6EC]">
+                      Your Cinema Ledger
                     </h3>
                     <div className="mt-6 grid w-full grid-cols-2 gap-3">
                       {[
-                        { label: 'Completed', value: String(summary.totalTitles), cls: 'font-display text-3xl text-white' },
-                        { label: 'Est. Watch Time', value: `${summary.estHours}h`, cls: 'font-display text-3xl text-gold' },
-                        { label: 'Mix', value: `${summary.moviesCount}M • ${summary.seriesCount}S`, cls: 'font-display text-2xl text-zinc-100' },
-                        { label: 'Avg Rating', value: `★ ${summary.avgRating}`, cls: 'font-display text-2xl text-emerald-300' }
+                        { label: 'Titles Archived', value: String(summary.totalTitles), cls: 'text-[#FAF6EC]' },
+                        { label: 'Hours Immersed', value: `${summary.estHours}h`, cls: 'bg-gradient-to-b from-[#F7E8BC] to-[#C89F2F] bg-clip-text text-transparent' },
+                        { label: 'Format Split', value: `${summary.moviesCount}M · ${summary.seriesCount}S`, cls: 'text-zinc-200 text-2xl' },
+                        { label: 'Archive Score', value: `★ ${summary.avgRating}`, cls: 'text-emerald-300 text-2xl' }
                       ].map((st, idx) => (
                         <motion.div
                           key={st.label}
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ duration: 0.26, delay: idx * 0.06 }}
-                          className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur-sm"
+                          className="rounded-2xl border border-[#D4AF37]/20 bg-gradient-to-b from-[#13110c]/90 to-[#090a0f]/90 p-4 shadow-[inset_0_1px_0_rgba(247,232,188,0.08)]"
                         >
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">{st.label}</p>
-                          <p className={`mt-1.5 font-bold tabular-nums ${st.cls}`}>{st.value}</p>
+                          <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-zinc-400">{st.label}</p>
+                          <p className={`mt-1.5 font-display text-3xl font-bold tabular-nums ${st.cls}`}>{st.value}</p>
                         </motion.div>
                       ))}
                     </div>
+                    {dna.fiveStarCount > 0 && (
+                      <p className="mt-4 text-[11px] font-medium tracking-wide text-[#D4AF37]/85">
+                        {dna.fiveStarCount} top-rated masterpieces (4.5★+) in your personal vault
+                      </p>
+                    )}
                   </>
                 )}
 
                 {slide === 1 && (
                   <>
-                    <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gold">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#D4AF37]">
                       ★ Crown Jewel
                     </span>
                     {summary.crownJewel ? (
                       <>
                         <motion.div
-                          initial={{ opacity: 0, scale: 0.92 }}
+                          initial={{ opacity: 0, scale: 0.94 }}
                           animate={{ opacity: 1, scale: 1 }}
                           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                          className="poster-sheen relative mt-4 aspect-[2/3] w-40 overflow-hidden rounded-2xl border border-gold/55 shadow-[0_20px_50px_rgba(0,0,0,0.8)]"
+                          className="relative mt-5"
                         >
-                          <img
-                            referrerPolicy="no-referrer"
-                            src={summary.crownJewel.poster || FALLBACK_POSTER}
-                            alt={summary.crownJewel.title}
-                            className="h-full w-full object-cover object-top"
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -inset-3 rounded-3xl bg-[radial-gradient(circle,rgba(212,175,55,0.28),transparent_70%)] blur-xl"
                           />
+                          <div className="relative h-56 w-38 overflow-hidden rounded-2xl border border-[#D4AF37]/55 bg-obsidian shadow-[0_24px_60px_rgba(0,0,0,0.85)] ring-1 ring-inset ring-[#F7E8BC]/20">
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={summary.crownJewel.poster || FALLBACK_POSTER}
+                              alt={summary.crownJewel.title}
+                              className="h-full w-full object-cover object-top"
+                            />
+                          </div>
                         </motion.div>
-                        <h3 className="mt-4 font-display text-2xl font-bold text-white">
-                          {summary.crownJewel.title}{' '}
-                          {summary.crownJewel.year && (
-                            <span className="font-sans text-base font-semibold text-gold">({summary.crownJewel.year})</span>
-                          )}
+                        <h3 className="mt-5 font-display text-2xl font-bold tracking-tight text-[#FAF6EC]">
+                          {summary.crownJewel.title}
                         </h3>
-                        <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-                          <span className="rounded-full border border-gold/40 bg-gold/15 px-3 py-0.5 text-xs font-bold text-gold tabular-nums">
-                            ★ {summary.crownJewel.rating || 5} / 5
+                        <div className="mt-2 inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/35 bg-[#15120b]/90 px-3.5 py-1 text-[11px] font-semibold text-[#F5E6B8]">
+                          <span>{summary.crownJewel.year || 'Archive Pick'}</span>
+                          <span className="text-[#D4AF37]/50">•</span>
+                          <span className="text-[#D4AF37]">
+                            ★ {Number(summary.crownJewel.rating || 5).toFixed(1)}
                           </span>
                           {summary.crownJewel.ott && (
-                            <span className={`rounded-full border px-3 py-0.5 text-xs font-semibold ${ottBadgeClass(summary.crownJewel.ott)}`}>
-                              {summary.crownJewel.ott}
-                            </span>
+                            <>
+                              <span className="text-[#D4AF37]/50">•</span>
+                              <span className="text-zinc-300">{summary.crownJewel.ott}</span>
+                            </>
                           )}
                         </div>
                       </>
                     ) : (
-                      <p className="mt-4 text-sm text-zinc-400">Mark titles as Watched to reveal your Crown Jewel.</p>
+                      <p className="mt-4 text-sm text-zinc-400">Rate titles in your Watched Vault to crown your #1 pick.</p>
                     )}
                   </>
                 )}
 
                 {slide === 2 && (
                   <>
-                    <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-gold">
-                      Taste Signature
+                    <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#D4AF37]">
+                      Weighted Taste DNA
                     </span>
-                    <p className="mt-4 text-xs uppercase tracking-widest text-zinc-400">Your #1 OTT Home</p>
-                    <div className="mt-2.5">
-                      <span className={`inline-flex rounded-full border px-5 py-1.5 font-display text-2xl font-bold ${ottBadgeClass(summary.topOtt)}`}>
-                        {summary.topOtt}
-                      </span>
-                    </div>
-                    <p className="mt-6 text-xs uppercase tracking-widest text-zinc-400">Signature Genres</p>
-                    <div className="mt-3 flex flex-wrap justify-center gap-2">
-                      {(summary.topGenres.length ? summary.topGenres : ['Curated Cinema']).map((g, idx) => (
-                        <motion.span
-                          key={g}
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.25, delay: idx * 0.06 }}
-                          className="rounded-full border border-gold/35 bg-gold/10 px-4 py-1.5 text-xs font-semibold text-amber-100"
-                        >
-                          {g}
-                        </motion.span>
-                      ))}
+                    <h3 className="mt-2.5 font-display text-3xl font-bold tracking-tight text-[#FAF6EC]">
+                      {summary.topOtt}
+                    </h3>
+                    <p className="mt-1.5 text-xs tracking-wide text-zinc-400">
+                      Your #1 home theatre{dna.topOttPct > 0 ? ` · ${dna.topOttPct}% of archive plays` : ''}
+                    </p>
+                    <div className="mt-6 w-full space-y-2.5">
+                      <p className="text-[9.5px] font-bold uppercase tracking-[0.24em] text-[#D4AF37]/75">
+                        Signature Genres
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {summary.topGenres.map((g, idx) => (
+                          <motion.span
+                            key={g}
+                            initial={{ opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.25, delay: idx * 0.07 }}
+                            className="rounded-xl border border-[#D4AF37]/35 bg-gradient-to-b from-[#17140d] to-[#0b0a08] px-4 py-2 text-xs font-semibold tracking-wide text-[#F5E6B8] shadow-[inset_0_1px_0_rgba(247,232,188,0.1)]"
+                          >
+                            {idx === 0 ? 'I. ' : idx === 1 ? 'II. ' : 'III. '}
+                            {g}
+                          </motion.span>
+                        ))}
+                      </div>
                     </div>
                   </>
                 )}
 
                 {slide === 3 && (
                   <>
-                    <span className="rounded-full border border-gold/40 bg-gold/12 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-gold">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#D4AF37]">
                       Cinema Persona
                     </span>
-                    <h3 className="mt-4 font-display text-3xl font-bold tracking-tight text-white">
+                    <h3 className="mt-3 bg-gradient-to-b from-[#FAF6EC] via-[#F5E6B8] to-[#C89F2F] bg-clip-text font-display text-3xl font-bold tracking-tight text-transparent">
                       {summary.personaTitle}
                     </h3>
-                    <p className="mt-3 max-w-xs text-sm leading-relaxed text-zinc-300">{summary.personaTagline}</p>
+                    <p className="mt-3 max-w-xs text-[13px] leading-relaxed text-zinc-300">
+                      {summary.personaTagline}
+                    </p>
+                    {aiPersona?.signatureNote && (
+                      <p className="mt-2.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#D4AF37]/80">
+                        {aiPersona.signatureNote}
+                      </p>
+                    )}
+
                     <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
                       <button
                         type="button"
@@ -3273,8 +3318,8 @@ export function WrappedModal({
                               body: JSON.stringify({
                                 action: 'wrappedPoster',
                                 personaTitle: summary.personaTitle,
-                                topGenres: (summary.topGenres || []).map((g: any) => (typeof g === 'string' ? g : g.label)),
-                                topTitles: vault.filter((v) => Number(v.rating || 0) >= 4.5).slice(0, 4).map((v) => v.title).concat(summary.crownJewel?.title ? [summary.crownJewel.title] : []).slice(0, 4)
+                                topGenres: dna.topGenres,
+                                topTitles: dna.topLovedTitles.slice(0, 4)
                               })
                             });
                             const d = await res.json();
@@ -3292,16 +3337,19 @@ export function WrappedModal({
                         }}
                         className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D4AF37]/45 bg-gradient-to-b from-[#17140d] to-[#0a0907] px-4 py-2.5 text-xs font-bold text-[#F7E8BC] shadow-[0_0_18px_rgba(212,175,55,0.16)] transition hover:border-[#D4AF37]/75 disabled:opacity-50"
                       >
-                        <Sparkles className="h-4 w-4 text-[#D4AF37]" /> {aiPosterBusy ? 'Crafting Poster…' : aiPosterUrl ? 'Regenerate Poster' : 'AI Editorial Poster'}
+                        <Sparkles className="h-4 w-4 text-[#D4AF37]" />{' '}
+                        {aiPosterBusy ? 'Crafting Poster…' : aiPosterUrl ? 'Regenerate Poster' : 'AI Editorial Poster'}
                       </button>
                     </div>
                     {aiPosterUrl && (
                       <div className="mt-4 flex flex-col items-center gap-2">
-                        <img
-                          src={aiPosterUrl}
-                          alt="CineMate Editorial Wrapped Poster"
-                          className="max-h-52 rounded-2xl border border-[#D4AF37]/45 object-contain shadow-[0_14px_34px_rgba(0,0,0,0.65)]"
-                        />
+                        <div className="rounded-2xl border border-[#D4AF37]/45 bg-black/50 p-1.5 shadow-[0_18px_44px_rgba(0,0,0,0.75)]">
+                          <img
+                            src={aiPosterUrl}
+                            alt="CineMate Editorial Wrapped Poster"
+                            className="max-h-48 rounded-xl object-contain"
+                          />
+                        </div>
                         <a
                           href={aiPosterUrl}
                           download="cinemate-editorial-wrapped.png"
@@ -3317,19 +3365,19 @@ export function WrappedModal({
             </AnimatePresence>
 
             {/* Bottom Controls */}
-            <div className="relative z-10 flex items-center justify-between pt-2">
+            <div className="relative z-10 flex items-center justify-between border-t border-[#D4AF37]/15 pt-3">
               <button
                 type="button"
                 disabled={slide === 0}
                 onClick={() => setSlide((s) => Math.max(0, s - 1))}
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-gold/35 disabled:opacity-30"
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-semibold text-zinc-300 transition hover:border-[#D4AF37]/40 hover:text-[#F5E6B8] disabled:opacity-30"
               >
                 <ChevronLeft className="h-4 w-4" /> Prev
               </button>
               <button
                 type="button"
                 onClick={() => (slide < totalSlides - 1 ? setSlide((s) => s + 1) : onClose())}
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-gold/40 bg-gold/15 px-4 py-2 text-xs font-bold text-gold transition hover:bg-gold/25"
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#D4AF37]/45 bg-[#D4AF37]/15 px-4 py-2 text-xs font-bold text-[#F5E6B8] transition hover:bg-[#D4AF37]/25"
               >
                 {slide < totalSlides - 1 ? (
                   <>

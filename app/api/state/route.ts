@@ -43,10 +43,12 @@ export async function GET(req: NextRequest) {
     const { mutated } = await syncWatchlistAndHealPosters(state);
     if (mutated) await saveState(redis, state);
 
-    // Auto-resume a missed Cinepicks discovery once Gemini 4 Hydrogen quota resets (15-min cooldown between checks)
+    // Auto-resume a missed Friday 9:00 PM IST Cinepicks + New Chapters run (only inside Friday 9 PM–midnight IST window)
     if (state.pendingDiscoveryRetry) {
+      const nowIst = new Date(Date.now() + 5.5 * 3600 * 1000);
+      const isFridayNightIst = nowIst.getUTCDay() === 5 && nowIst.getUTCHours() >= 21;
       const lastTry = state.pendingDiscoveryLastAttemptAt ? new Date(state.pendingDiscoveryLastAttemptAt).getTime() : 0;
-      if (!lastTry || Date.now() - lastTry >= 15 * 60 * 1000) {
+      if (isFridayNightIst && (!lastTry || Date.now() - lastTry >= 15 * 60 * 1000)) {
         try {
           await runDiscoveryTask(redis);
           const refreshed = await loadState(redis);

@@ -356,6 +356,53 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, cached: false, ...payload });
     }
 
+
+    // CineMate Wrapped: AI-Crafted Luxury Cinema Persona (cached 7d)
+    if (action === 'wrappedPersona') {
+      const redis = getRedis();
+      const topTitles = Array.isArray(body.topTitles) ? body.topTitles.slice(0, 5) : [];
+      const topGenres = Array.isArray(body.topGenres) ? body.topGenres.slice(0, 3) : [];
+      const crownJewel = String(body.crownJewel || '').trim();
+      const avgRating = String(body.avgRating || '').trim();
+      const cacheKey = `cinemate:wrapped:persona:v1:${slugify([crownJewel, ...topGenres, ...topTitles.slice(0, 2)].join('-')) || 'default'}`;
+
+      if (!body.force) {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+          const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+          if (parsed?.personaTitle) return NextResponse.json({ ok: true, cached: true, persona: parsed });
+        }
+      }
+
+      const prompt = [
+        'Craft an evocative, bespoke Private Cinema Club persona for a discerning viewer’s CineMate Wrapped.',
+        `Crown Jewel (#1 Favourite): ${crownJewel || 'N/A'}`,
+        `Top Loved Titles: ${topTitles.join(', ') || 'N/A'}`,
+        `Signature Genres: ${topGenres.join(', ') || 'N/A'}`,
+        `Average Rating: ${avgRating || 'N/A'}`,
+        'Return ONLY valid JSON:',
+        '{',
+        '  "personaTitle": "2-4 word editorial luxury archetype (e.g. The Velvet Tactician, The Midnight Dramaturge, The Noir Connoisseur — never cheesy)",',
+        '  "personaTagline": "1 crisp, deeply specific sentence (max 22 words) referencing their real taste pattern and Crown Jewel craft — zero generic clichés.",',
+        '  "signatureNote": "1 ultra-short editorial stamp (max 10 words)"',
+        '}'
+      ].join('\n');
+
+      const raw = await callGemini({
+        parts: [{ text: prompt }],
+        temperature: 0.55,
+        jsonMode: true,
+        model: 'gemini-4-neon',
+        thinkingBudget: 512
+      });
+      const persona = parseJsonObject(raw);
+      if (!persona?.personaTitle) {
+        return NextResponse.json({ ok: false, error: 'Could not craft Wrapped Persona.' }, { status: 500 });
+      }
+      await redis.set(cacheKey, JSON.stringify(persona), { ex: 7 * 86400 });
+      return NextResponse.json({ ok: true, cached: false, persona });
+    }
+
     // Phase 3: Bespoke Editorial Wrapped Poster (Nano Banana 2)
     if (action === 'wrappedPoster') {
       const redis = getRedis();
@@ -492,7 +539,7 @@ export async function POST(req: NextRequest) {
     const slug = slugify(`${title}-${year}`);
 
     if (action === 'deepVerdict') {
-      const cacheKey = `cinemate:insight:verdict:${slug}`;
+      const cacheKey = `cinemate:insight:verdict:v2:${slug}`;
       if (!body.force) {
         const cached = await redis.get(cacheKey);
         if (cached) {
@@ -509,16 +556,21 @@ export async function POST(req: NextRequest) {
         body.genres?.length ? `Genres: ${body.genres.join(', ')}` : '',
         body.hook ? `Synopsis: ${body.hook}` : '',
         '',
-        'Task: Give a brutally honest, deeply personalized, SPOILER-FREE "Worth Your Time?" verdict for this exact user.',
+        'Task: Act as an elite film critic who knows this exact viewer’s Watched Vault. Give a brutally honest, hyper-specific, SPOILER-FREE "Worth Your Time?" verdict for THIS exact title.',
+        'STRICT QUALITY RULES:',
+        '- NEVER write generic filler ("gripping watch", "worth your time", "matches your taste", "great performances", "must-watch", "edge of your seat").',
+        '- Name specific craft elements of THIS title (exact storytelling style, tone, pacing rhythm, screenplay/direction strength, or Hindi dub/audio note).',
+        '- Directly connect it to 1–2 concrete 4.5★–5.0★ titles from their Watched Vault (explaining how it compares or contrasts).',
+        '- Be honest about real flaws in watchOut (slow first 20 mins, weak finale, uneven second half, heavy gore, etc.)—do not rubber-stamp everything.',
         'Return ONLY a valid JSON object with keys:',
         '{',
-        '  "matchScore": 55-99 integer based on their Watched Vault ratings & dealbreakers,',
+        '  "matchScore": 55-99 integer honestly calibrated to their Watched Vault & dealbreakers,',
         '  "matchLabel": "Core Taste Match" | "Strong Fit" | "Solid Weekend Pick" | "Mood-Dependent" | "Risky Pick",',
         '  "hookSpeed": "Instant Hook" | "Builds Fast (15-20m)" | "Slow Burn",',
         '  "endingPayoff": "Satisfying Payoff" | "Jaw-Dropping Twist" | "Emotional & Lingering" | "Open-Ended" | "Divisive Ending",',
         '  "bestWatchMode": "Short practical tip e.g. Late-Night Solo • Hindi Dubbed or Weekend Binge • Original + Subs",',
-        '  "whyItFits": "2 sharp, personalized sentences connecting this title to their Watched Vault & taste profile without spoilers.",',
-        '  "watchOut": "1 honest caveat (pacing, tone, language, or minor weakness) or \'No major dealbreakers for your profile.\'"',
+        '  "whyItFits": "2 razor-sharp, title-specific sentences citing real craft/tone elements and a concrete Watched Vault comparison without spoilers.",',
+        '  "watchOut": "1 candid, specific caveat about this exact title (pacing dip, tonal shift, subplot drag, etc.) or a genuine reason it holds up cleanly."',
         '}'
       ]
         .filter(Boolean)

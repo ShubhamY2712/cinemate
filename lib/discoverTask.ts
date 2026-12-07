@@ -507,7 +507,8 @@ export async function runDiscoveryTask(redis: any) {
     '3) Underrated Sleeper / Letterboxd Hidden Gem (confirmed streaming in India with English/Hindi/Marathi or confirmed Hindi Dub)',
     'Return ONLY a valid JSON array of 3 objects with keys:',
     'type ("movie"|"series"), title, year, summary (rich 3-5 sentence spoiler-free storyline & setup covering world, main characters, central conflict, stakes, and tone so the reader clearly understands what the title is about—do not cap at 2 lines), genres (array of strings),',
-    'mood (array of 1-2 genuine matching moods, preferring user approved moods like Light & Feel-Good, Romantic / Heartwarming, Mind-Bending / Smart, Dark & Gritty, Emotional / Tearjerker, Laugh-Out-Loud Comedy, Cozy / Comfort Watch, Epic / High-Scale, Slow-Burn / Atmospheric, Fast-Paced / Bingeable, Nostalgic — never use Solo or Date Night or Holiday), language, ott, ottTag ("Included"|"Rent"), runtime, finalBossReason,',
+    'mood (array of 1-2 genuine matching moods, preferring user approved moods like Light & Feel-Good, Romantic / Heartwarming, Mind-Bending / Smart, Dark & Gritty, Emotional / Tearjerker, Laugh-Out-Loud Comedy, Cozy / Comfort Watch, Epic / High-Scale, Slow-Burn / Atmospheric, Fast-Paced / Bingeable, Nostalgic — never use Solo or Date Night or Holiday), language, ott, ottTag ("Included"|"Rent"), runtime,',
+    'finalBossReason (2 sharp, concrete sentences specific to THIS exact title: cite its distinctive craft/tone/screenplay hook or Hindi dub quality AND tie it directly to a specific 4.5★–5.0★ favourite from the user Watched Vault. NEVER write generic fluff like "gripping watch", "worth your time", "matches your taste", or "must-watch"),',
     'badge ("Trending"|"New Release"|"Upcoming"|"Theatre → OTT"|"Hidden Gem"), url (official OTT link), releaseDate (YYYY-MM-DD if upcoming/recent, else "").'
   ].join('\n');
 

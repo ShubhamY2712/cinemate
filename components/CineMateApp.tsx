@@ -40,6 +40,7 @@ import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from 
 import { AVATAR_DATA_URI, FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
 import { formatStars, getReleaseAlertInfo, isStaleForBell, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass, formatLanguagePill, splitOttList } from '@/lib/formatChat';
 import { generateAndShareCard } from '@/lib/shareCard';
+import { computeVaultTasteDna } from '@/lib/tasteDna';
 import CuratorChat from './CuratorChat';
 import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
 import { GUEST_DEMO_CINEPICKS } from '@/lib/guestShowcase';
@@ -961,33 +962,11 @@ export default function CineMateApp() {
     );
   };
 
-  // Taste DNA for Watched Vault
-  const vaultDna = useMemo(() => {
-    const mov = watchedVaultPool.filter((x) => x.type !== 'series').length;
-    const ser = watchedVaultPool.filter((x) => x.type === 'series').length;
-    const rated = watchedVaultPool.filter((x) => Number(x.rating) > 0);
-    const avg = rated.length ? (rated.reduce((a, b) => a + Number(b.rating), 0) / rated.length).toFixed(1) : '—';
-    const fiveStarCount = rated.filter((x) => Number(x.rating) >= 4.5).length;
-    const gCounts: Record<string, number> = {};
-    const oCounts: Record<string, number> = {};
-    watchedVaultPool.forEach((w) => {
-      normalizeGenresForDisplay(w.genres, profileMemory?.extraGenres || [], false).forEach((g) => {
-        gCounts[g] = (gCounts[g] || 0) + 1;
-      });
-      if (w.ott && w.ott !== 'Check OTT') oCounts[w.ott] = (oCounts[w.ott] || 0) + 1;
-    });
-    const topGenres = Object.entries(gCounts).sort((a, b) => b[1] - a[1]).slice(0, 3).map((e) => e[0]);
-    const topOtt = Object.entries(oCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
-    const crownJewel =
-      [...watchedVaultPool].sort(
-        (a, b) =>
-          (Number(b.rating) || 0) - (Number(a.rating) || 0) ||
-          (isFavouriteTitle(b.title) ? 1 : 0) - (isFavouriteTitle(a.title) ? 1 : 0) ||
-          String(b.watchedAt || '').localeCompare(String(a.watchedAt || '')) ||
-          (b.poster ? 1 : 0) - (a.poster ? 1 : 0)
-      )[0] || null;
-    return { mov, ser, avg, fiveStarCount, topGenres, topOtt, crownJewel };
-  }, [watchedVaultPool, profileMemory]);
+  // Taste DNA for Watched Vault (shared weighted Signature Genre & Crown Jewel engine)
+  const vaultDna = useMemo(
+    () => computeVaultTasteDna(watchedVaultPool, profileMemory),
+    [watchedVaultPool, profileMemory]
+  );
 
   const handleToggleFavouriteFromVault = (target: { title: string; year?: string }) => {
     requireUnlock(async (pin) => {
@@ -1451,16 +1430,11 @@ export default function CineMateApp() {
           <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 via-black/30 to-transparent" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#070910] via-[#070910]/80 to-transparent" />
 
-          {(vibePct || dnaPct || item.ottShiftAlert) && (
+          {(vibePct || item.ottShiftAlert) && (
             <div className="pointer-events-none absolute left-2 top-9 z-10 flex flex-col items-start gap-1">
               {vibePct && (
                 <span className="rounded-full border border-gold/55 bg-black/80 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md">
                   ✨ {vibePct}% Vibe
-                </span>
-              )}
-              {!vibePct && dnaPct && !isWatched && (
-                <span className="rounded-full border border-emerald-400/45 bg-black/80 px-2 py-0.5 text-[10px] font-bold text-emerald-300 backdrop-blur-md">
-                  {dnaPct}% DNA
                 </span>
               )}
               {item.ottShiftAlert && (
@@ -3932,6 +3906,7 @@ export default function CineMateApp() {
       <DetailDrawer
         item={detailItem}
         profileMemory={profileMemory}
+        dnaPct={detailItem ? dnaMatchMap[detailItem.id] : undefined}
         isFavourite={detailItem ? isFavouriteTitle(detailItem.title) : false}
         isFavouriteTitle={isFavouriteTitle}
         vaultMode={statusFilter === 'Watched'}
@@ -3969,7 +3944,7 @@ export default function CineMateApp() {
         onOpenDetails={(it) => setDetailItem(it)}
       />
       <PostWatchModal item={postWatchItem} onClose={() => setPostWatchItem(null)} />
-      <WrappedModal open={wrappedOpen} vault={watchedVaultPool} onClose={() => setWrappedOpen(false)} showToast={showToast} />
+      <WrappedModal open={wrappedOpen} vault={watchedVaultPool} profileMemory={profileMemory} onClose={() => setWrappedOpen(false)} showToast={showToast} />
       <PinModal open={pinModalOpen} onClose={() => setPinModalOpen(false)} onVerify={handleVerifyPin} />
       <SettingsModal
         open={settingsOpen}
