@@ -2611,6 +2611,7 @@ export const CORE_GENRES = [
   'Biopic & Sports',
   'Family',
   'Indian Army & Historical War',
+  'Book Adaptation',
   'Comedy Thriller'
 ];
 

@@ -205,7 +205,8 @@ export const APPROVED_CORE_GENRES = [
   'Historical & Period',
   'Biopic & Sports',
   'Family',
-  'Indian Army & Historical War'
+  'Indian Army & Historical War',
+  'Book Adaptation'
 ];
 
 export const APPROVED_CORE_MOODS = [
@@ -271,6 +272,13 @@ const GENRE_ALIAS_MAP: Record<string, string[]> = {
   'biography': ['Biopic & Sports'],
   'sports': ['Biopic & Sports'],
   'war': ['Indian Army & Historical War'],
+  'book adapted': ['Book Adaptation'],
+  'book adaption': ['Book Adaptation'],
+  'novel adaptation': ['Book Adaptation'],
+  'based on a book': ['Book Adaptation'],
+  'literary adaptation': ['Book Adaptation'],
+  'book to screen': ['Book Adaptation'],
+  'book-to-screen': ['Book Adaptation'],
   'spy': ['Thriller & Mystery'],
   'espionage': ['Thriller & Mystery'],
   'spy / espionage': ['Thriller & Mystery']
