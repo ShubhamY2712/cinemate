@@ -3661,7 +3661,8 @@ export default function CineMateApp() {
                   text: data.reply,
                   recommendations: data.recommendations || [],
                   profileSaved: Boolean(data.profileSaved),
-                  vaultSaved: Boolean(data.vaultSaved)
+                  vaultSaved: Boolean(data.vaultSaved),
+                  appliedActions: Array.isArray(data.appliedActions) ? data.appliedActions : []
                 }
               ]);
               if (data.profileMemory) setProfileMemory(data.profileMemory);

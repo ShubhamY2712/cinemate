@@ -418,10 +418,11 @@ export async function runDiscoveryTask(redis: any) {
     '',
     catalogBlock,
     '',
-    'Task: Pick 3 standout titles for India matching this profile (preferring the live verified TMDB India catalog above where relevant, plus 1 underrated hidden gem):',
-    '1) Trending on Instagram Reels/Reddit/India Top 10',
-    '2) Recent New Release, Upcoming OTT Release, or Major Theatrical → India OTT Release (use badge "Theatre → OTT" + expected releaseDate)',
-    '3) Underrated Hidden Gem',
+    'LIVE TREND & GEM SCOUT (Use Google Search grounding to verify real-time Dec 2026–2027 India OTT drops, Hindi dubs, and buzz):',
+    'Task: Pick 3 standout titles for India matching this profile (cross-checking live TMDB India catalog above + live Search for Reddit r/IndianOTTbestof, r/television, Letterboxd buzz, and Instagram Reels):',
+    '1) Trending on Instagram Reels / r/IndianOTTbestof / India Top 10 (verified active on one of the 8 Indian OTTs)',
+    '2) Recent New Release, Upcoming OTT Release, or Major Theatrical → India OTT Release (use badge "Theatre → OTT" + verified expected releaseDate)',
+    '3) Underrated Sleeper / Letterboxd Hidden Gem (confirmed streaming in India with English/Hindi/Marathi or confirmed Hindi Dub)',
     'Return ONLY a valid JSON array of 3 objects with keys:',
     'type ("movie"|"series"), title, year, summary (rich 3-5 sentence spoiler-free storyline & setup covering world, main characters, central conflict, stakes, and tone so the reader clearly understands what the title is about—do not cap at 2 lines), genres (array of strings),',
     'mood (array of 1-2 genuine matching moods, preferring user approved moods like Light & Feel-Good, Romantic / Heartwarming, Mind-Bending / Smart, Dark & Gritty, Emotional / Tearjerker, Laugh-Out-Loud Comedy, Cozy / Comfort Watch, Epic / High-Scale, Slow-Burn / Atmospheric, Fast-Paced / Bingeable, Nostalgic — never use Solo or Date Night or Holiday), language, ott, ottTag ("Included"|"Rent"), runtime, finalBossReason,',
@@ -433,7 +434,7 @@ export async function runDiscoveryTask(redis: any) {
   const newlyAddedTitles: string[] = [];
 
   try {
-    const rawText = await callGemini({ parts: [{ text: prompt }], temperature: 0.5, jsonMode: true });
+    const rawText = await callGemini({ parts: [{ text: prompt }], temperature: 0.5, jsonMode: true, model: 'gemini-4-neon', useSearch: true, thinkingBudget: 1024 });
     let picks: any[] = [];
     try {
       const direct = JSON.parse(rawText);

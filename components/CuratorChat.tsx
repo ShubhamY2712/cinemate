@@ -127,6 +127,8 @@ export default function CuratorChat({
   const [seasonLoadingKey, setSeasonLoadingKey] = useState<string | null>(null);
   const [selectedSeasons, setSelectedSeasons] = useState<number[]>([]);
   const [mediaList, setMediaList] = useState<PendingMedia[]>([]);
+  const [streamingUserText, setStreamingUserText] = useState('');
+  const [streamingReply, setStreamingReply] = useState('');
 
   const parseSeasonCountLocal = (r: RecommendedItem): number => {
     if (r.type !== 'series') return 1;
@@ -207,7 +209,7 @@ export default function CuratorChat({
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [chatHistory, sending]);
+  }, [chatHistory, sending, streamingReply]);
 
   useEffect(() => {
     if (pendingPrompt) {
@@ -227,7 +229,7 @@ export default function CuratorChat({
       }
       if (sharedIncoming.files && sharedIncoming.files.length > 0) {
         const next: PendingMedia[] = [];
-        for (const f of sharedIncoming.files.slice(0, 5)) {
+        for (const f of sharedIncoming.files.slice(0, 10)) {
           if (!f.type.startsWith('image/') && f.size > 4 * 1024 * 1024) {
             showToast(`Skipped ${f.name} (video must be under 4 MB).`);
             continue;
@@ -237,7 +239,7 @@ export default function CuratorChat({
           } catch {}
         }
         if (!cancelled && next.length) {
-          setMediaList((prev) => [...prev, ...next].slice(0, 5));
+          setMediaList((prev) => [...prev, ...next].slice(0, 10));
         }
       }
       if (!cancelled) {
@@ -252,7 +254,7 @@ export default function CuratorChat({
   }, [sharedIncoming]);
 
   const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []).slice(0, 5);
+    const files = Array.from(e.target.files || []).slice(0, 10);
     if (!files.length) return;
     const next: PendingMedia[] = [];
     for (const f of files) {
@@ -286,6 +288,8 @@ export default function CuratorChat({
     setMediaList([]);
     if (fileRef.current) fileRef.current.value = '';
     setSending(true);
+    setStreamingUserText(label);
+    setStreamingReply('');
 
     try {
       const res = await fetch('/api/chat', {
@@ -297,25 +301,77 @@ export default function CuratorChat({
         body: JSON.stringify({
           message: msg,
           history: chatHistory.slice(-10).map((m) => ({ role: m.role, text: m.text })),
-          mediaList: files
+          mediaList: files,
+          stream: true
         })
       });
-      const rawText = await res.text();
-      let data: any = null;
-      try {
-        data = rawText ? JSON.parse(rawText) : null;
-      } catch {
-        data = null;
+
+      const ctype = res.headers.get('content-type') || '';
+      if (!res.ok || !ctype.includes('text/event-stream') || !res.body) {
+        const rawText = await res.text();
+        let data: any = null;
+        try {
+          data = rawText ? JSON.parse(rawText) : null;
+        } catch {
+          data = null;
+        }
+        if (!res.ok || !data?.ok) {
+          const fallback =
+            res.status === 504 || /timeout|an error occurred/i.test(rawText)
+              ? 'Curator took too long on live search — please tap Send once more.'
+              : `Chat error (${res.status}). Please try again.`;
+          throw new Error(data?.error || fallback);
+        }
+        setStreamingUserText('');
+        setStreamingReply('');
+        onChatSuccess(data, label);
+        return;
       }
-      if (!res.ok || !data?.ok) {
-        const fallback =
-          res.status === 504 || /timeout|an error occurred/i.test(rawText)
-            ? 'Curator took too long on live search — please tap Send once more.'
-            : `Chat error (${res.status}). Please try again.`;
-        throw new Error(data?.error || fallback);
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      let donePayload: any = null;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const events = buf.split('\n\n');
+        buf = events.pop() || '';
+        for (const ev of events) {
+          const lines = ev.split('\n');
+          let evName = 'message';
+          let dataLine = '';
+          for (const ln of lines) {
+            if (ln.startsWith('event:')) evName = ln.slice(6).trim();
+            else if (ln.startsWith('data:')) dataLine += ln.slice(5).trim();
+          }
+          if (!dataLine) continue;
+          try {
+            const payload = JSON.parse(dataLine);
+            if (evName === 'token' && payload.text) {
+              setStreamingReply((prev) => prev + payload.text);
+            } else if (evName === 'done') {
+              donePayload = payload;
+            } else if (evName === 'error') {
+              throw new Error(payload?.error || 'Chat streaming error');
+            }
+          } catch (innerErr: any) {
+            if (evName === 'error') throw innerErr;
+          }
+        }
       }
-      onChatSuccess(data, label);
+
+      if (!donePayload?.ok) {
+        throw new Error(donePayload?.error || 'Stream ended before response completed.');
+      }
+      setStreamingUserText('');
+      setStreamingReply('');
+      onChatSuccess(donePayload, label);
     } catch (err: any) {
+      setStreamingUserText('');
+      setStreamingReply('');
       showToast(err?.message || 'Chat failed');
     } finally {
       setSending(false);
@@ -506,6 +562,14 @@ export default function CuratorChat({
                       ★ Saved to Watched Vault
                     </span>
                   )}
+                  {(m.appliedActions || []).map((actLabel, aIdx) => (
+                    <span
+                      key={aIdx}
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300"
+                    >
+                      <Check className="h-3 w-3" /> {actLabel}
+                    </span>
+                  ))}
                 </div>
 
                 {(() => {
@@ -967,8 +1031,27 @@ export default function CuratorChat({
             )
           )}
 
+          {/* Live Streaming Turn Preview */}
+          {sending && streamingUserText && (
+            <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md border border-gold/30 bg-gradient-to-br from-gold/20 via-gold/12 to-gold/[0.06] px-4 py-3 text-sm text-white shadow-sm sm:max-w-lg">
+              <p className="whitespace-pre-wrap leading-relaxed">{streamingUserText}</p>
+            </div>
+          )}
+          {sending && streamingReply && (
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-sm text-zinc-200 sm:p-5">
+              <div className="mb-3 flex items-center gap-2 border-b border-white/[0.06] pb-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-gold">CineMate Curator</span>
+                <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+              </div>
+              <div
+                className="space-y-2.5 text-[13.5px] leading-relaxed text-zinc-200/95"
+                dangerouslySetInnerHTML={{ __html: formatChatReplyHtml(streamingReply) }}
+              />
+            </div>
+          )}
+
           {/* Animated Concierge Thinking Indicator */}
-          {sending && (
+          {sending && !streamingReply && (
             <motion.div
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
@@ -1013,7 +1096,7 @@ export default function CuratorChat({
             className="flex items-center gap-2 rounded-2xl border border-white/12 bg-obsidian/90 p-1.5 transition focus-within:border-gold/50"
           >
             <label
-              title="Upload 1–5 Reels or screenshots"
+              title="Upload 1–10 Reels or screenshots"
               className="relative flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-zinc-300 transition hover:bg-white/[0.06] hover:text-gold"
             >
               <Paperclip className="h-4.5 w-4.5" />

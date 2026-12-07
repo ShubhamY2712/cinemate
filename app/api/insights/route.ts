@@ -110,7 +110,7 @@ export async function GET(req: NextRequest) {
 
       let picks: any[] = [];
       try {
-        const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.4, jsonMode: true });
+        const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.4, jsonMode: true, model: 'gemini-4-neon', useSearch: true, thinkingBudget: 1024 });
         picks = parseJsonArray(raw).slice(0, 6);
       } catch {
         // Graceful fallback to live TMDB India theatrical releases with 6-week OTT window estimate
@@ -240,7 +240,7 @@ export async function POST(req: NextRequest) {
         .filter(Boolean)
         .join('\n');
 
-      const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.4, jsonMode: true });
+      const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.4, jsonMode: true, model: 'gemini-4-carbon', thinkingBudget: 1024 });
       const verdict = parseJsonObject(raw);
       if (!verdict) {
         return NextResponse.json({ ok: false, error: 'Could not generate Deep Verdict right now.' }, { status: 500 });
@@ -271,7 +271,7 @@ export async function POST(req: NextRequest) {
         '}'
       ].join('\n');
 
-      const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.45, jsonMode: true });
+      const raw = await callGemini({ parts: [{ text: prompt }], temperature: 0.45, jsonMode: true, model: 'gemini-4-carbon', thinkingBudget: 1024 });
       const deepDive = parseJsonObject(raw);
       if (!deepDive) {
         return NextResponse.json({ ok: false, error: 'Could not generate Post-Watch Deep Dive right now.' }, { status: 500 });

@@ -6,6 +6,7 @@ import {
   mergeProfileMemory,
   buildProfilePrompt,
   callGemini,
+  callGeminiStream,
   fetchTmdbIndiaInfo,
   lookupTmdbFromQuery,
   syncWatchlistAndHealPosters
@@ -40,6 +41,319 @@ function normalizeOttString(raw: any): string {
       return seg;
     });
   return Array.from(new Set(parts)).join(' / ');
+}
+
+function cleanTitleKey(t: any): string {
+  return String(t || '')
+    .replace(/\s*\(\d{4}(?:[–-]\d{4})?\)\s*$/, '')
+    .trim()
+    .toLowerCase();
+}
+
+async function applyChatActions(state: any, actions: any[], recommendations: any[]): Promise<string[]> {
+  if (!Array.isArray(actions) || !actions.length) return [];
+  state.watchlist = Array.isArray(state.watchlist) ? state.watchlist : [];
+  const applied: string[] = [];
+  const nowIso = new Date().toISOString();
+
+  for (const act of actions.slice(0, 8)) {
+    const kind = String(act?.type || '').toLowerCase().trim();
+    const rawTitle = String(act?.title || '').trim();
+    const key = cleanTitleKey(rawTitle);
+    if (!kind || !key) continue;
+
+    let existingIdx = state.watchlist.findIndex((w: any) => cleanTitleKey(w.title) === key);
+    const recMatch = recommendations.find((r: any) => cleanTitleKey(r.title) === key);
+
+    if (kind === 'remove_from_watchlist') {
+      if (existingIdx >= 0) {
+        const removed = state.watchlist[existingIdx];
+        state.watchlist.splice(existingIdx, 1);
+        applied.push(`Removed ${removed.title}`);
+      }
+      continue;
+    }
+
+    if (kind === 'update_ott') {
+      const nextOtt = normalizeOttString(act.ott);
+      if (existingIdx >= 0 && nextOtt) {
+        state.watchlist[existingIdx].ott = nextOtt;
+        if (act.ottTag) state.watchlist[existingIdx].ottTag = String(act.ottTag);
+        state.watchlist[existingIdx].updatedAt = nowIso;
+        applied.push(`Updated ${state.watchlist[existingIdx].title} OTT → ${nextOtt}`);
+      }
+      continue;
+    }
+
+    // Ensure item exists for add_to_watchlist / add_to_cinebell / mark_watched
+    if (existingIdx < 0) {
+      const mediaType = act.mediaType === 'series' || recMatch?.type === 'series' ? 'series' : 'movie';
+      const tmdb = recMatch ? null : await fetchTmdbIndiaInfo(rawTitle, act.year || '', mediaType);
+      const validOtt = normalizeOttString(act.ott) || recMatch?.ott || tmdb?.ott || 'Check OTT';
+      const newItem: any = {
+        id: 'chat_' + Math.random().toString(36).slice(2, 10),
+        type: mediaType,
+        section: kind === 'add_to_cinebell' || act.section === 'future' ? 'future' : 'active',
+        title: recMatch?.title || rawTitle,
+        year: String(act.year || recMatch?.year || tmdb?.year || ''),
+        ott: validOtt,
+        ottTag: String(act.ottTag || recMatch?.ottTag || tmdb?.ottTag || 'Included'),
+        runtime: String(recMatch?.runtime || tmdb?.runtime || (tmdb?.seasons ? `${tmdb.seasons}` : '')),
+        genres: Array.isArray(recMatch?.genres) ? recMatch.genres : [],
+        mood: Array.isArray(recMatch?.mood) ? recMatch.mood : [],
+        language: recMatch?.language || 'English / Hindi',
+        hook: recMatch?.summary || tmdb?.overview || '',
+        poster: recMatch?.poster || tmdb?.poster || '',
+        backdrop: recMatch?.backdrop || tmdb?.backdrop || '',
+        trailerKey: recMatch?.trailerKey || tmdb?.trailerKey || '',
+        voteAverage: recMatch?.voteAverage || tmdb?.voteAverage || '',
+        cast: recMatch?.cast || tmdb?.cast || [],
+        url: recMatch?.url || tmdb?.tmdbLink || '',
+        releaseDate: String(act.releaseDate || recMatch?.releaseDate || tmdb?.indiaDigitalDate || tmdb?.firstAirDate || ''),
+        status: kind === 'mark_watched' ? 'Watched' : 'To Watch',
+        addedAt: nowIso,
+        updatedAt: nowIso
+      };
+      if (kind === 'mark_watched') {
+        const ratingNum = act.rating ? Math.max(1, Math.min(5, Math.round(Number(act.rating) * 2) / 2)) : 4.5;
+        newItem.rating = ratingNum;
+        newItem.watchedAt = nowIso;
+        if (Array.isArray(act.watchedSeasons) && act.watchedSeasons.length) {
+          newItem.watchedSeasons = act.watchedSeasons;
+        }
+        applied.push(`Marked ${newItem.title} Watched · ${ratingNum.toFixed(1)}★`);
+      } else if (kind === 'add_to_cinebell' || act.section === 'future') {
+        applied.push(`Added ${newItem.title} to Cinebell`);
+      } else {
+        applied.push(`Added ${newItem.title} to Cinephile`);
+      }
+      state.watchlist.unshift(newItem);
+    } else {
+      const target = state.watchlist[existingIdx];
+      if (kind === 'mark_watched') {
+        const ratingNum = act.rating
+          ? Math.max(1, Math.min(5, Math.round(Number(act.rating) * 2) / 2))
+          : Number(target.rating || 4.5);
+        target.status = 'Watched';
+        target.rating = ratingNum;
+        target.watchedAt = target.watchedAt || nowIso;
+        target.updatedAt = nowIso;
+        if (Array.isArray(act.watchedSeasons) && act.watchedSeasons.length) {
+          target.watchedSeasons = act.watchedSeasons;
+        }
+        applied.push(`Marked ${target.title} Watched · ${ratingNum.toFixed(1)}★`);
+      } else if (kind === 'add_to_cinebell') {
+        target.section = 'future';
+        if (act.releaseDate) target.releaseDate = String(act.releaseDate);
+        target.updatedAt = nowIso;
+        applied.push(`Moved ${target.title} to Cinebell`);
+      } else if (kind === 'add_to_watchlist') {
+        target.section = act.section === 'future' ? 'future' : 'active';
+        if (target.status === 'Dropped') target.status = 'To Watch';
+        target.updatedAt = nowIso;
+        applied.push(`Updated ${target.title} in Cinephile`);
+      }
+    }
+  }
+
+  return applied;
+}
+
+async function processRawGeminiOutput({
+  rawText,
+  state,
+  redis,
+  message,
+  mediaList
+}: {
+  rawText: string;
+  state: any;
+  redis: any;
+  message: string;
+  mediaList: any[];
+}) {
+  let reply = rawText;
+  let recommendations: any[] = [];
+  let profileSaved = false;
+  let parsedActions: any[] = [];
+
+  const jsonBlockMatch = rawText.match(/```json\s*([\s\S]*?)```/i);
+  if (jsonBlockMatch) {
+    reply = rawText.replace(jsonBlockMatch[0], '').trim();
+    try {
+      const parsed = JSON.parse(jsonBlockMatch[1].trim());
+      const recList = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.recommendations)
+        ? parsed.recommendations
+        : [];
+      if (Array.isArray(parsed?.actions)) {
+        parsedActions = parsed.actions;
+      }
+      if (recList.length) {
+        recommendations = await Promise.all(
+          recList.map(async (p: any) => {
+            const tmdb = await fetchTmdbIndiaInfo(p.title, p.year, p.type);
+            return {
+              id: 'chat_' + Math.random().toString(36).slice(2, 10),
+              type: p.type || tmdb.mediaType || 'movie',
+              title: p.title || '',
+              year: String(p.year || tmdb.year || ''),
+              summary: p.summary || tmdb.overview || '',
+              genres: Array.isArray(p.genres) ? p.genres : [],
+              mood: Array.isArray(p.mood) ? p.mood : p.mood ? [p.mood] : [],
+              setting: p.setting || 'Solo Watch',
+              language: p.language || 'English',
+              ott: normalizeOttString(p.ott) || tmdb.ott || 'Check OTT',
+              ottTag: p.ottTag || tmdb.ottTag || 'Included',
+              runtime: p.runtime || tmdb.runtime || '',
+              finalBossReason: p.finalBossReason || '',
+              badge: p.badge || 'Chat Pick',
+              poster: tmdb.poster || '',
+              backdrop: tmdb.backdrop || '',
+              trailerKey: tmdb.trailerKey || '',
+              voteAverage: tmdb.voteAverage || '',
+              cast: tmdb.cast || [],
+              url: p.url || tmdb.tmdbLink || '',
+              releaseDate: p.releaseDate || '',
+              alreadyWatched: Boolean(p.alreadyWatched),
+              parts:
+                Array.isArray(p.parts) && p.parts.length >= 2
+                  ? p.parts.map((pt: any, idx: number) => ({
+                      label: String(pt?.label || `Part ${idx + 1}`),
+                      title: String(pt?.title || `${p.title || 'Part'} ${idx + 1}`),
+                      year: String(pt?.year || ''),
+                      runtime: String(pt?.runtime || ''),
+                      ott: normalizeOttString(pt?.ott) || '',
+                      note: String(pt?.note || ''),
+                      status: String(pt?.status || (p.alreadyWatched ? 'Watched' : 'To Watch'))
+                    }))
+                  : [],
+              createdAt: new Date().toISOString()
+            };
+          })
+        );
+      }
+      if (parsed && !Array.isArray(parsed) && parsed.profileUpdate) {
+        profileSaved = mergeProfileMemory(state, parsed.profileUpdate);
+      }
+    } catch {
+      recommendations = [];
+    }
+  }
+
+  if (!recommendations.length && reply) {
+    const titleMatches = Array.from(
+      reply.matchAll(
+        /\*\*([^*\n(]+?)(?:\s*\((\d{4})[^)]*\))?\*\*\s*(?:—|–|-)\s*(Movie|Web Series|Series|Documentary|Limited Series|Mini-Series|Anime)/gi
+      )
+    );
+    const seenTitles = new Set<string>();
+    const candidates: any[] = [];
+    for (const m of titleMatches) {
+      const t = (m[1] || '').trim();
+      const y = (m[2] || '').trim();
+      const kind = /series|anime/i.test(m[3] || '') ? 'series' : 'movie';
+      if (t && !seenTitles.has(t.toLowerCase())) {
+        seenTitles.add(t.toLowerCase());
+        candidates.push({ title: t, year: y, type: kind });
+      }
+    }
+    if (candidates.length) {
+      const lovedSet = new Set(
+        (state.profileMemory?.watchedAndLoved || []).map((x: any) =>
+          String(x).replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase()
+        )
+      );
+      recommendations = await Promise.all(
+        candidates.slice(0, 4).map(async (c) => {
+          const tmdb = await fetchTmdbIndiaInfo(c.title, c.year, c.type);
+          return {
+            id: 'chat_' + Math.random().toString(36).slice(2, 10),
+            type: c.type,
+            title: c.title,
+            year: c.year || tmdb.year || '',
+            summary: tmdb.overview || '',
+            genres: [],
+            mood: [],
+            setting: 'Watchlist Pick',
+            language: 'English / Hindi',
+            ott: tmdb.ott || 'Check OTT',
+            ottTag: tmdb.ottTag || 'Included',
+            runtime: tmdb.runtime || (tmdb.seasons ? `${tmdb.seasons}` : ''),
+            finalBossReason: '',
+            badge: 'Chat Pick',
+            poster: tmdb.poster || '',
+            backdrop: tmdb.backdrop || '',
+            trailerKey: tmdb.trailerKey || '',
+            voteAverage: tmdb.voteAverage || '',
+            cast: tmdb.cast || [],
+            url: tmdb.tmdbLink || '',
+            releaseDate: '',
+            alreadyWatched: lovedSet.has(c.title.toLowerCase()),
+            createdAt: new Date().toISOString()
+          };
+        })
+      );
+    }
+  }
+
+  let vaultSaved = false;
+  if (profileSaved || recommendations.some((r) => r.alreadyWatched)) {
+    const syncRes = await syncWatchlistAndHealPosters(state, recommendations);
+    vaultSaved = Boolean(syncRes && syncRes.vaultMutated);
+  }
+
+  const appliedActions = await applyChatActions(state, parsedActions, recommendations);
+  if (appliedActions.length) vaultSaved = true;
+
+  // Auto-sync OTT corrections from Curator Chat cards into existing Cinephile / Watched Vault items
+  if (recommendations.length && Array.isArray(state.watchlist)) {
+    const nowIso = new Date().toISOString();
+    for (const rec of recommendations) {
+      const recKey = cleanTitleKey(rec.title);
+      const validOtt = normalizeOttString(rec.ott);
+      if (!recKey || !validOtt) continue;
+      const match = state.watchlist.find((w: any) => cleanTitleKey(w.title) === recKey);
+      if (match && (match.ott !== validOtt || (rec.ottTag && match.ottTag !== rec.ottTag))) {
+        match.ott = validOtt;
+        if (rec.ottTag) match.ottTag = rec.ottTag;
+        match.updatedAt = nowIso;
+        vaultSaved = true;
+      }
+    }
+  }
+
+  const userText =
+    message +
+    (mediaList.length
+      ? `\n[Attached (${mediaList.length}): ${mediaList.map((m: any) => m.name || 'media').join(', ')}]`
+      : '');
+  state.chatHistory = [
+    ...(state.chatHistory || []),
+    { role: 'user', text: userText, createdAt: new Date().toISOString() },
+    {
+      role: 'assistant',
+      text: reply,
+      recommendations,
+      profileSaved,
+      vaultSaved,
+      appliedActions,
+      createdAt: new Date().toISOString()
+    }
+  ].slice(-60);
+  await saveState(redis, state);
+
+  return {
+    ok: true,
+    reply,
+    recommendations,
+    profileSaved,
+    vaultSaved,
+    appliedActions,
+    profileMemory: state.profileMemory,
+    watchlist: state.watchlist
+  };
 }
 
 export async function POST(req: NextRequest) {
@@ -83,14 +397,14 @@ export async function POST(req: NextRequest) {
 
     const message = String(body.message || '').trim();
     const mediaList = Array.isArray(body.mediaList)
-      ? body.mediaList.filter((m: any) => m && m.dataBase64).slice(0, 5)
+      ? body.mediaList.filter((m: any) => m && m.dataBase64).slice(0, 10)
       : body.media && body.media.dataBase64
       ? [body.media]
       : [];
 
     if (!message && !mediaList.length) {
       return NextResponse.json(
-        { ok: false, error: 'Please enter a message or upload Reel/screenshots.' },
+        { ok: false, error: 'Please enter a message or upload Reels/screenshots.' },
         { status: 400 }
       );
     }
@@ -108,27 +422,33 @@ export async function POST(req: NextRequest) {
       buildProfilePrompt(state),
       '',
       'CHAT RESPONSE FORMAT & TONE:',
-      'NEVER include disclaimers like "Because I do not have live access", "unverified", or "Where the gaps are" sections. Be direct, helpful, and concise using the verified TMDB India data provided below plus your knowledge.',
+      'Use live Google Search grounding when checking India OTT rights, Hindi dubs, 2026–2027 release dates, or trending Reels/Reddit/Letterboxd titles. NEVER include disclaimers like "Because I do not have live access" or "Where the gaps are".',
       'IMPORTANT — NO DUPLICATE MOVIE BLOCKS:',
       'Whenever you recommend, discuss, or identify specific movies or web series (and include them in the trailing JSON "recommendations" array), write ONLY a brief, warm 1-2 sentence conversational intro in your reply text. DO NOT repeat the title, storyline, genres, language, OTT, runtime, or verdict in markdown — the app renders a rich unified poster card directly from your JSON "recommendations" array.',
       'Put the rich, complete details INSIDE each JSON recommendation object instead:',
       '- "summary": Rich, engaging spoiler-free storyline & setup (3-5+ sentences introducing the world/setting, characters, central conflict, stakes, and tone — never restrict to 2 lines).',
       '- "finalBossReason": Rich, insightful CineMate Verdict (3-4+ full sentences — NEVER restrict to 1-2 short lines): explain specifically why it matches the user taste DNA and past favourites, ideal watch setting (Solo / Weekend / Family), binge hours & pacing for web series, franchise watch order if applicable, and any honest heads-up.',
-      '- "alreadyWatched": ALWAYS false unless the user explicitly says they already watched it in this message.',
+      '- "alreadyWatched": ALWAYS false unless the user explicitly says they already watched it or it is already in their Watched Vault.',
       'Only use structured markdown in your reply text when answering a general question with NO recommendation cards.',
-      'If the user uploads Reel videos or multiple screenshots, identify all movies/series shown across all frames, verify where they stream in India, and filter them against the user profile.',
+      'MULTIMODAL REEL & BATCH SCREENSHOT EXTRACTOR (UP TO 10 FILES):',
+      'If the user uploads Instagram Reel videos or 1–10 screenshots, identify EVERY distinct movie/series across all clips/frames, verify live India OTT availability + Hindi dubs, mark alreadyWatched=true for anything already in their Watched/Loved list, and group multi-part movies into ONE swipeable franchise card.',
+      '',
+      'ACTION-CAPABLE CHAT (NATURAL-LANGUAGE LIBRARY COMMANDS):',
+      'If the user explicitly asks to add a title to Cinephile/Watchlist, add to Cinebell/Premiere Calendar, mark watched with a rating, fix an OTT tag, or remove a title, include an "actions" array in the trailing JSON:',
+      '[{"type":"add_to_watchlist"|"add_to_cinebell"|"mark_watched"|"update_ott"|"remove_from_watchlist","title":"","year":"","mediaType":"movie"|"series","section":"active"|"future","rating":4.5,"ott":"","ottTag":"Included"|"Rent","watchedSeasons":[],"releaseDate":"YYYY-MM-DD"}]',
+      'NEVER add titles to profileUpdate.watchedAndLoved (Favourites) unless the user explicitly says they loved it or asks to favourite it.',
       '',
       'PROFILE & PREFERENCE LEARNING:',
       'If the user says they already watched & loved a title (or corrects the year/details of one), or says they love a genre, theme, or mood:',
-      '- Acknowledge it in your reply (never claim you cannot overwrite or update older Watched Vault entries—the backend automatically replaces older entries when you include "Title (YYYY)").',
+      '- Acknowledge it in your reply.',
       '- Include "Title (YYYY)" in "profileUpdate.watchedAndLoved" (and if the user mentions a 1 to 5 or half-star rating like 4.5, include `"Title (YYYY)": 4.5` in `profileUpdate.watchedRatings`) inside the trailing JSON block.',
       '',
       'SINGLE SMART FRANCHISE CARD RULE (MULTI-PART MOVIES):',
       'Whenever a movie has multiple released or upcoming parts/sequels (e.g., Dhurandhar & Dhurandhar 2 / Dhurandhar: The Revenge, Drishyam 1 & 2, Jumanji, KGF, Stree), DO NOT return 2 separate cards. Return ONE single smart franchise card with clean base "title" (e.g., "Dhurandhar"), "year" range (e.g., "2025–2026"), "runtime" as part count (e.g., "2 Movies"), combined or primary "ott" (e.g., "Netflix" or "Netflix / Prime Video"), and a "parts" array listing each installment: [{"label":"Part 1","title":"Full Part 1 Title","year":"YYYY","runtime":"2h 15m","ott":"Netflix","note":"2-3 sentence spoiler-free summary of Part 1","status":"To Watch"}, ...].',
       '',
-      'TRAILING JSON BLOCK (include at the VERY END whenever presenting, recommending, or demoing ANY movie/series card OR updating profile, else omit):',
+      'TRAILING JSON BLOCK (include at the VERY END whenever presenting, recommending, or demoing ANY movie/series card, executing actions, OR updating profile, else omit):',
       '```json',
-      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"Rich 3-5 sentence spoiler-free storyline & setup (world, characters, conflict, stakes, tone)","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming"|"Theatre → OTT","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false,"parts":[{"label":"Part 1","title":"","year":"","runtime":"","ott":"","note":"","status":"To Watch"}]}],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
+      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"Rich 3-5 sentence spoiler-free storyline & setup (world, characters, conflict, stakes, tone)","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming"|"Theatre → OTT","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false,"parts":[{"label":"Part 1","title":"","year":"","runtime":"","ott":"","note":"","status":"To Watch"}]}],"actions":[],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
       '```'
     ].join('\n');
 
@@ -154,185 +474,92 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const rawText = await callGemini({ parts, temperature: 0.6 });
-    let reply = rawText;
-    let recommendations: any[] = [];
-    let profileSaved = false;
-
-    const jsonBlockMatch = rawText.match(/```json\s*([\s\S]*?)```/i);
-    if (jsonBlockMatch) {
-      reply = rawText.replace(jsonBlockMatch[0], '').trim();
-      try {
-        const parsed = JSON.parse(jsonBlockMatch[1].trim());
-        const recList = Array.isArray(parsed)
-          ? parsed
-          : Array.isArray(parsed?.recommendations)
-          ? parsed.recommendations
-          : [];
-        if (recList.length) {
-          recommendations = await Promise.all(
-            recList.map(async (p: any) => {
-              const tmdb = await fetchTmdbIndiaInfo(p.title, p.year, p.type);
-              return {
-                id: 'chat_' + Math.random().toString(36).slice(2, 10),
-                type: p.type || tmdb.mediaType || 'movie',
-                title: p.title || '',
-                year: String(p.year || tmdb.year || ''),
-                summary: p.summary || tmdb.overview || '',
-                genres: Array.isArray(p.genres) ? p.genres : [],
-                mood: Array.isArray(p.mood) ? p.mood : p.mood ? [p.mood] : [],
-                setting: p.setting || 'Solo Watch',
-                language: p.language || 'English',
-                ott: normalizeOttString(p.ott) || tmdb.ott || 'Check OTT',
-                ottTag: p.ottTag || tmdb.ottTag || 'Included',
-                runtime: p.runtime || tmdb.runtime || '',
-                finalBossReason: p.finalBossReason || '',
-                badge: p.badge || 'Chat Pick',
-                poster: tmdb.poster || '',
-                backdrop: tmdb.backdrop || '',
-                trailerKey: tmdb.trailerKey || '',
-                voteAverage: tmdb.voteAverage || '',
-                cast: tmdb.cast || [],
-                url: p.url || tmdb.tmdbLink || '',
-                releaseDate: p.releaseDate || '',
-                alreadyWatched: Boolean(p.alreadyWatched),
-                parts:
-                  Array.isArray(p.parts) && p.parts.length >= 2
-                    ? p.parts.map((pt: any, idx: number) => ({
-                        label: String(pt?.label || `Part ${idx + 1}`),
-                        title: String(pt?.title || `${p.title || 'Part'} ${idx + 1}`),
-                        year: String(pt?.year || ''),
-                        runtime: String(pt?.runtime || ''),
-                        ott: normalizeOttString(pt?.ott) || '',
-                        note: String(pt?.note || ''),
-                        status: String(pt?.status || (p.alreadyWatched ? 'Watched' : 'To Watch'))
-                      }))
-                    : [],
-                createdAt: new Date().toISOString()
-              };
-            })
-          );
-        }
-        if (parsed && !Array.isArray(parsed) && parsed.profileUpdate) {
-          profileSaved = mergeProfileMemory(state, parsed.profileUpdate);
-        }
-      } catch {
-        recommendations = [];
-      }
-    }
-
-    if (!recommendations.length && reply) {
-      const titleMatches = Array.from(
-        reply.matchAll(
-          /\*\*([^*\n(]+?)(?:\s*\((\d{4})[^)]*\))?\*\*\s*(?:—|–|-)\s*(Movie|Web Series|Series|Documentary|Limited Series|Mini-Series|Anime)/gi
-        )
+    const chatModel = mediaList.length > 0 ? 'gemini-4-neon' : 'gemini-4-hydrogen';
+    const shouldUseSearch =
+      mediaList.length > 0 ||
+      /\b(ott|stream|streaming|netflix|prime|hotstar|jiohotstar|sonyliv|zee5|apple tv|mx player|xstream|hindi|dub|dubbed|release|releasing|when|date|2026|2027|trending|reel|reels|reddit|letterboxd|new|upcoming|recommend|suggest|gem|gems|similar|where to watch|watch)\b/i.test(
+        message
       );
-      const seenTitles = new Set<string>();
-      const candidates: any[] = [];
-      for (const m of titleMatches) {
-        const t = (m[1] || '').trim();
-        const y = (m[2] || '').trim();
-        const kind = /series|anime/i.test(m[3] || '') ? 'series' : 'movie';
-        if (t && !seenTitles.has(t.toLowerCase())) {
-          seenTitles.add(t.toLowerCase());
-          candidates.push({ title: t, year: y, type: kind });
+
+    if (body.stream) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const sendEvent = (event: string, data: any) => {
+            controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          };
+
+          try {
+            sendEvent('meta', { model: chatModel, useSearch: shouldUseSearch });
+            let visibleSentLen = 0;
+            let acc = '';
+            let jsonStarted = false;
+
+            const rawText = await callGeminiStream({
+              parts,
+              temperature: 0.6,
+              model: chatModel,
+              useSearch: shouldUseSearch,
+              thinkingBudget: 1024,
+              onChunk: async (chunk: string) => {
+                acc += chunk;
+                if (jsonStarted) return;
+                const fenceIdx = acc.search(/```json/i);
+                if (fenceIdx >= 0) {
+                  jsonStarted = true;
+                  const cleanSlice = acc.slice(visibleSentLen, fenceIdx);
+                  if (cleanSlice) sendEvent('token', { text: cleanSlice });
+                  visibleSentLen = fenceIdx;
+                  return;
+                }
+                // Hold back last 7 chars in case '```json' splits across chunks
+                const safeEnd = Math.max(visibleSentLen, acc.length - 7);
+                if (safeEnd > visibleSentLen) {
+                  sendEvent('token', { text: acc.slice(visibleSentLen, safeEnd) });
+                  visibleSentLen = safeEnd;
+                }
+              }
+            });
+
+            if (!jsonStarted && acc.length > visibleSentLen) {
+              const tail = acc.slice(visibleSentLen).replace(/```json[\s\S]*$/i, '');
+              if (tail) sendEvent('token', { text: tail });
+            }
+
+            const result = await processRawGeminiOutput({
+              rawText,
+              state,
+              redis,
+              message,
+              mediaList
+            });
+            sendEvent('done', result);
+          } catch (err: any) {
+            sendEvent('error', { ok: false, error: String(err?.message || err) });
+          } finally {
+            controller.close();
+          }
         }
-      }
-      if (candidates.length) {
-        const lovedSet = new Set(
-          (state.profileMemory?.watchedAndLoved || []).map((x: any) =>
-            String(x).replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase()
-          )
-        );
-        recommendations = await Promise.all(
-          candidates.slice(0, 4).map(async (c) => {
-            const tmdb = await fetchTmdbIndiaInfo(c.title, c.year, c.type);
-            return {
-              id: 'chat_' + Math.random().toString(36).slice(2, 10),
-              type: c.type,
-              title: c.title,
-              year: c.year || tmdb.year || '',
-              summary: tmdb.overview || '',
-              genres: [],
-              mood: [],
-              setting: 'Watchlist Pick',
-              language: 'English / Hindi',
-              ott: tmdb.ott || 'Check OTT',
-              ottTag: tmdb.ottTag || 'Included',
-              runtime: tmdb.runtime || (tmdb.seasons ? `${tmdb.seasons}` : ''),
-              finalBossReason: '',
-              badge: 'Chat Pick',
-              poster: tmdb.poster || '',
-              backdrop: tmdb.backdrop || '',
-              trailerKey: tmdb.trailerKey || '',
-              voteAverage: tmdb.voteAverage || '',
-              cast: tmdb.cast || [],
-              url: tmdb.tmdbLink || '',
-              releaseDate: '',
-              alreadyWatched: lovedSet.has(c.title.toLowerCase()),
-              createdAt: new Date().toISOString()
-            };
-          })
-        );
-      }
-    }
+      });
 
-    let vaultSaved = false;
-    if (profileSaved || recommendations.some((r) => r.alreadyWatched)) {
-      const syncRes = await syncWatchlistAndHealPosters(state, recommendations);
-      vaultSaved = Boolean(syncRes && syncRes.vaultMutated);
-    }
-
-    // Auto-sync OTT corrections from Curator Chat cards into existing Cinephile / Watched Vault items
-    if (recommendations.length && Array.isArray(state.watchlist)) {
-      const cleanKey = (t: any) =>
-        String(t || '')
-          .replace(/\s*\(\d{4}(?:[–-]\d{4})?\)\s*$/, '')
-          .trim()
-          .toLowerCase();
-      const nowIso = new Date().toISOString();
-      for (const rec of recommendations) {
-        const recKey = cleanKey(rec.title);
-        const validOtt = normalizeOttString(rec.ott);
-        if (!recKey || !validOtt) continue;
-        const match = state.watchlist.find((w: any) => cleanKey(w.title) === recKey);
-        if (match && (match.ott !== validOtt || (rec.ottTag && match.ottTag !== rec.ottTag))) {
-          match.ott = validOtt;
-          if (rec.ottTag) match.ottTag = rec.ottTag;
-          match.updatedAt = nowIso;
-          vaultSaved = true;
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive'
         }
-      }
+      });
     }
 
-    const userText =
-      message +
-      (mediaList.length
-        ? `\n[Attached (${mediaList.length}): ${mediaList.map((m: any) => m.name || 'media').join(', ')}]`
-        : '');
-    state.chatHistory = [
-      ...(state.chatHistory || []),
-      { role: 'user', text: userText, createdAt: new Date().toISOString() },
-      {
-        role: 'assistant',
-        text: reply,
-        recommendations,
-        profileSaved,
-        vaultSaved,
-        createdAt: new Date().toISOString()
-      }
-    ].slice(-60);
-    await saveState(redis, state);
-
-    return NextResponse.json({
-      ok: true,
-      reply,
-      recommendations,
-      profileSaved,
-      vaultSaved,
-      profileMemory: state.profileMemory,
-      watchlist: state.watchlist
+    const rawText = await callGemini({
+      parts,
+      temperature: 0.6,
+      model: chatModel,
+      useSearch: shouldUseSearch,
+      thinkingBudget: 1024
     });
+    const result = await processRawGeminiOutput({ rawText, state, redis, message, mediaList });
+    return NextResponse.json(result);
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: String(err?.message || err) }, { status: 500 });
   }

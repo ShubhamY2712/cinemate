@@ -66,6 +66,7 @@ export interface RecommendedItem {
   url?: string;
   releaseDate?: string;
   alreadyWatched?: boolean;
+  parts?: WatchlistItem['parts'];
   createdAt?: string;
 }
 
@@ -75,6 +76,7 @@ export interface ChatMessage {
   recommendations?: RecommendedItem[];
   profileSaved?: boolean;
   vaultSaved?: boolean;
+  appliedActions?: string[];
   createdAt?: string;
 }
 
