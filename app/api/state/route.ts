@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
         const low = clean.toLowerCase();
         const ptLow = partTitle.trim().toLowerCase();
         if (ptLow && (low === ptLow || ptLow.includes(low))) return true;
-        if (/^(?:premiered|streaming|officially announced|auto-queued|drops on|releasing)/i.test(clean) && clean.length < 150) {
+        if (/^(?:premiered|streaming|officially announced|auto-queued|drops on|releasing)\b/i.test(clean) && clean.length < 180) {
           return true;
         }
         return false;
