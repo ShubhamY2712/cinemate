@@ -90,6 +90,8 @@ self.addEventListener('push', (event) => {
     badge: '/favicon.png',
     tag: payload.tag || 'cinemate-alert',
     renotify: true,
+    vibrate: Array.isArray(payload.vibrate) ? payload.vibrate : [70, 45, 110],
+    timestamp: payload.timestamp || Date.now(),
     data: {
       url: payload.url || '/?tab=cinebell',
       actionUrl: payload.actionUrl || ''

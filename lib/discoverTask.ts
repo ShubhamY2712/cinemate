@@ -598,13 +598,18 @@ export async function runDiscoveryTask(redis: any) {
         .map((r: any) => `${r.title} (${r.ott || 'OTT'})`)
         .join(' • ');
       await sendPushToAll(redis, {
-        title: added === 1 ? `New Cinepick • ${hero.title || newlyAddedTitles[0]}` : `${added} New Cinepicks Curated`,
-        body: bodyLine || `${newlyAddedTitles.slice(0, 3).join(' • ')} — ready to review in Cinepicks.`,
+        title:
+          added === 1
+            ? `Friday Cinepick • ${hero.title || newlyAddedTitles[0]}`
+            : `${added} Friday Cinepicks Curated`,
+        body: bodyLine
+          ? `${bodyLine} — tailored to your Taste DNA.`
+          : `${newlyAddedTitles.slice(0, 3).join(' • ')} — ready in Cinepicks.`,
         url: '/?tab=recommended',
         tag: 'cinemate-recommended',
         image: hero.backdrop || hero.poster || '',
         icon: hero.poster || '/icon-192.png',
-        actions: [{ action: 'open', title: 'Review Picks' }]
+        actions: [{ action: 'open', title: 'Review Cinepicks' }]
       });
     } catch {}
   }
@@ -628,11 +633,11 @@ export async function runDiscoveryTask(redis: any) {
       await sendPushToAll(redis, {
         title:
           freshOttAnnounced.length === 1
-            ? `OTT Date Announced • ${top.title}`
-            : `${freshOttAnnounced.length} OTT Premiere Dates Announced`,
+            ? `Premiere Locked • ${top.title}`
+            : `${freshOttAnnounced.length} India OTT Dates Locked`,
         body:
           freshOttAnnounced.length === 1
-            ? `Arriving on ${top.ott} • ${dtFmt} — added to Premiere Calendar.`
+            ? `Arriving ${dtFmt} on ${top.ott} — tracked in Cinebell.`
             : freshOttAnnounced.slice(0, 3).map((x) => `${x.title} (${x.ott})`).join(' • '),
         url: '/?tab=cinebell',
         tag: 'cinemate-ott-announced',
@@ -678,11 +683,11 @@ export async function runDiscoveryTask(redis: any) {
       await sendPushToAll(redis, {
         title:
           newlyLive.length === 1
-            ? `Now Streaming • ${top.title}`
-            : `${newlyLive.length} Watchlist Titles Now Live`,
+            ? `Streaming Tonight • ${top.title}`
+            : `${newlyLive.length} Watchlist Drops Now Live`,
         body:
           newlyLive.length === 1
-            ? `${top.ott}${top.runtime ? ` • ${top.runtime}` : ''} — ready in your watchlist.`
+            ? `Live on ${top.ott}${top.runtime ? ` • ${top.runtime}` : ''} — queued in Cinephile.`
             : newlyLive.slice(0, 3).map((x) => `${x.title} (${x.ott})`).join(' • '),
         url: '/?tab=cinebell',
         actionUrl: top.url || '/?tab=cinebell',

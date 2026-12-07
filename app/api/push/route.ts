@@ -58,10 +58,13 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: 'Push VAPID keys not configured.' }, { status: 500 });
       }
       const res = await sendPushToAll(redis, {
-        title: 'CineMate Alerts Active ✨',
-        body: 'You will be pinged for new Recommended picks, live OTT drops & Returning Seasons.',
+        title: 'CineMate Concierge Active',
+        body: 'Friday 9 PM Cinepicks, live India OTT drops, OTT shifts & returning chapters are armed.',
         url: '/?tab=cinebell',
-        tag: 'cinemate-test'
+        tag: 'cinemate-test',
+        image: 'https://cinemate-shubham.vercel.app/preview-cinebell-desktop.png',
+        icon: '/icon-192.png',
+        actions: [{ action: 'open', title: 'Open Cinebell' }]
       });
       return NextResponse.json({ ok: true, ...res });
     }

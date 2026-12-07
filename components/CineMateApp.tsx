@@ -284,11 +284,39 @@ export default function CineMateApp() {
       setRadioBusy(false);
     }
   };
-  const [toast, setToast] = useState('');
+  type ToastTone = 'success' | 'gold' | 'alert' | 'error';
+  interface ToastItem {
+    id: string;
+    message: string;
+    tone: ToastTone;
+    duration: number;
+  }
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3200);
+  const dismissToast = (id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const inferToastTone = (msg: string): ToastTone => {
+    if (/(?:error|failed|could not|unable|locked|incorrect|invalid|network|wrong)/i.test(msg)) return 'error';
+    if (/(?:cinebell|push|alert|shift|premiere|returning|notification)/i.test(msg)) return 'alert';
+    if (/(?:verdict|dna|wrapped|radio|cinepick|curator|recap|universe|ai)/i.test(msg)) return 'gold';
+    return 'success';
+  };
+
+  const showToast = (msg: string, explicitTone?: ToastTone) => {
+    const clean = String(msg || '').trim();
+    if (!clean) return;
+    const tone = explicitTone || inferToastTone(clean);
+    const duration = tone === 'error' ? 4200 : 3400;
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => {
+      const deduped = prev.filter((t) => t.message !== clean);
+      return [...deduped.slice(-2), { id, message: clean, tone, duration }];
+    });
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, duration);
   };
 
   const fetchLiveState = (pinHeader?: string) => {
@@ -836,11 +864,19 @@ export default function CineMateApp() {
     [displayPool, search, ottFilter, genreFilter, moodFilter, statusFilter, vibeMode, vibeMap]
   );
 
-  // Spotlight
-  const spotlightPool = useMemo(
-    () => activePool.filter((x) => (x.status || 'To Watch') === 'To Watch'),
-    [activePool]
-  );
+  // Spotlight — Streaming-only guard + Semantic DNA Match + Daily IST rotation
+  const spotlightPool = useMemo(() => {
+    const todayIst = new Date(nowTick + 5.5 * 3600000).toISOString().slice(0, 10);
+    const toWatch = activePool.filter((x) => (x.status || 'To Watch') === 'To Watch');
+    const streamingReady = toWatch.filter((x) => {
+      if (!x.releaseDate) return true;
+      const m = String(x.releaseDate).match(/^(\d{4}-\d{2}-\d{2})/);
+      if (!m) return true;
+      return m[1] <= todayIst;
+    });
+    return streamingReady.length > 0 ? streamingReady : toWatch;
+  }, [activePool, nowTick]);
+
   const spotlightSlides = useMemo(() => {
     if (spotlightPool.length <= 5) return spotlightPool;
     const extraG = profileMemory?.extraGenres || [];
@@ -874,24 +910,40 @@ export default function CineMateApp() {
       return dna;
     });
     const maxDna = Math.max(1, ...rawDnaScores);
-    const now = Date.now();
+    const now = nowTick;
+    const todayIst = new Date(nowTick + 5.5 * 3600000).toISOString().slice(0, 10);
+
+    const dailySeed = (idStr: string) => {
+      const s = `${todayIst}:${idStr}`;
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return ((h >>> 0) % 1000) / 100; // 0..9.99
+    };
 
     return spotlightPool
       .map((item, idx) => {
-        // ~50% Watched Vault Taste DNA
-        const dnaScore = (rawDnaScores[idx] / maxDna) * 50;
-        // ~35% TMDB Quality Rating
+        // 45% Semantic Taste DNA (live gemini-embedding-2 dnaMatchMap when available, fallback to weighted genre/mood)
+        const semanticPct = dnaMatchMap[item.id];
+        const fallbackPct = (rawDnaScores[idx] / maxDna) * 100;
+        const blendedDnaPct = Number.isFinite(semanticPct) ? semanticPct * 0.75 + fallbackPct * 0.25 : fallbackPct;
+        const dnaScore = (blendedDnaPct / 100) * 45;
+        // 30% TMDB Quality Rating
         const tmdbNum = parseFloat(String(item.voteAverage || '0'));
-        const tmdbScore = ((Number.isFinite(tmdbNum) && tmdbNum > 0 ? tmdbNum : 6.5) / 10) * 35;
-        // ~15% Widescreen Backdrop & Recent Drop Freshness
+        const tmdbScore = ((Number.isFinite(tmdbNum) && tmdbNum > 0 ? tmdbNum : 6.5) / 10) * 30;
+        // 15% Widescreen Backdrop & Recent Drop Freshness
         let craftScore = item.backdrop ? 10 : 0;
         if (item.releaseDate) {
           const diffDays = Math.ceil((new Date(item.releaseDate).getTime() - now) / 86400000);
           if (Number.isFinite(diffDays) && diffDays <= 0 && diffDays >= -30) craftScore += 5;
         }
+        // 10% Daily IST Rotation so Tonight's Feature stays fresh every evening
+        const dailyScore = dailySeed(item.id || item.title);
         return {
           item,
-          score: dnaScore + tmdbScore + craftScore,
+          score: dnaScore + tmdbScore + craftScore + dailyScore,
           tmdbNum: Number.isFinite(tmdbNum) ? tmdbNum : 0,
           idx
         };
@@ -899,7 +951,7 @@ export default function CineMateApp() {
       .sort((a, b) => b.score - a.score || b.tmdbNum - a.tmdbNum || a.idx - b.idx)
       .slice(0, 5)
       .map((x) => x.item);
-  }, [spotlightPool, watchedVaultPool, profileMemory]);
+  }, [spotlightPool, watchedVaultPool, profileMemory, dnaMatchMap, nowTick]);
   const spotlight = useMemo(
     () => spotlightPool.find((x) => x.id === spotlightId) || spotlightSlides[0] || spotlightPool[0] || null,
     [spotlightPool, spotlightSlides, spotlightId]
@@ -3955,21 +4007,89 @@ export default function CineMateApp() {
         onExportBackup={handleExportBackup}
       />
 
-      {/* Obsidian Luxury Toast */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-            className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 overflow-hidden rounded-full border border-gold/40 bg-gradient-to-b from-[#151A2C]/95 to-[#0B0E18]/95 px-4 py-2 text-xs font-semibold text-gold shadow-[0_18px_44px_rgba(0,0,0,0.78)] backdrop-blur-xl sm:bottom-6"
-          >
-            <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent" />
-            {toast}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Quiet-Luxury Stacked Obsidian-Gold Toasts */}
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed bottom-24 left-1/2 z-50 flex w-[min(92vw,390px)] -translate-x-1/2 flex-col items-center gap-2 sm:bottom-6"
+      >
+        <AnimatePresence mode="popLayout">
+          {toasts.map((t) => {
+            const toneStyle =
+              t.tone === 'error'
+                ? {
+                    border: 'border-rose-400/45',
+                    iconBg: 'bg-rose-500/15 border-rose-400/35 text-rose-300',
+                    text: 'text-rose-100',
+                    bar: 'from-rose-400/70 via-rose-300 to-rose-400/70'
+                  }
+                : t.tone === 'alert'
+                ? {
+                    border: 'border-amber-400/45',
+                    iconBg: 'bg-amber-500/15 border-amber-400/35 text-amber-300',
+                    text: 'text-amber-100',
+                    bar: 'from-amber-400/70 via-gold to-amber-300'
+                  }
+                : t.tone === 'gold'
+                ? {
+                    border: 'border-[#D4AF37]/50',
+                    iconBg: 'bg-[#D4AF37]/15 border-[#D4AF37]/40 text-[#F7E8BC]',
+                    text: 'text-[#FAF0D0]',
+                    bar: 'from-[#B8922E] via-[#F7E8BC] to-[#D4AF37]'
+                  }
+                : {
+                    border: 'border-emerald-400/40',
+                    iconBg: 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300',
+                    text: 'text-zinc-100',
+                    bar: 'from-emerald-400/70 via-gold to-emerald-300'
+                  };
+            return (
+              <motion.div
+                key={t.id}
+                layout
+                drag="y"
+                dragConstraints={{ top: 0, bottom: 48 }}
+                dragElastic={0.25}
+                onDragEnd={(_, info) => {
+                  if (info.offset.y > 22 || info.velocity.y > 180) dismissToast(t.id);
+                }}
+                initial={{ opacity: 0, y: 18, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.94 }}
+                transition={{ type: 'spring', stiffness: 440, damping: 30 }}
+                className={`pointer-events-auto relative flex w-auto max-w-full cursor-grab items-center gap-2.5 overflow-hidden rounded-2xl border bg-gradient-to-b from-[#171510]/95 via-[#101218]/95 to-[#090A0F]/95 px-3.5 py-2.5 shadow-[0_18px_46px_rgba(0,0,0,0.82)] backdrop-blur-xl active:cursor-grabbing ${toneStyle.border}`}
+              >
+                <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-[#F7E8BC]/45 to-transparent" />
+                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${toneStyle.iconBg}`}>
+                  {t.tone === 'error' ? (
+                    <X className="h-3 w-3" />
+                  ) : t.tone === 'alert' ? (
+                    <BellRing className="h-3 w-3" />
+                  ) : t.tone === 'gold' ? (
+                    <Sparkles className="h-3 w-3" />
+                  ) : (
+                    <Check className="h-3 w-3" />
+                  )}
+                </span>
+                <span className={`text-xs font-medium leading-snug ${toneStyle.text}`}>{t.message}</span>
+                <button
+                  type="button"
+                  aria-label="Dismiss notification"
+                  onClick={() => dismissToast(t.id)}
+                  className="ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-zinc-500 transition hover:bg-white/10 hover:text-zinc-200"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+                <motion.div
+                  initial={{ scaleX: 1 }}
+                  animate={{ scaleX: 0 }}
+                  transition={{ duration: t.duration / 1000, ease: 'linear' }}
+                  className={`pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left bg-gradient-to-r ${toneStyle.bar}`}
+                />
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
+      </div>
     </>
   );
 }
