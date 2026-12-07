@@ -663,7 +663,7 @@ export async function POST(req: NextRequest) {
       }
       const prompt = [
         `Map the connected cinematic/TV universe, prequels, sequels, spin-offs, or anthology installments for "${title}" (${year || 'N/A'}) [${type === 'series' ? 'Web Series' : 'Movie'}] with India OTT platforms.`,
-        'Include verified connections (e.g., The Family Man ↔ Farzi ↔ Citadel: Honey Bunny, Scam 1992 → Scam 2003 → Scam 2010, etc.). If it is a standalone title with no spin-offs/sequels, return nodes with just this title and note standalone.',
+        'Include verified connections (e.g., The Family Man ↔ Farzi ↔ Citadel: Honey Bunny, Scam 1992 → Scam 2003 → Scam 2010, etc.) using EXACT official full titles with subtitles verified via Google Search (e.g., Dhurandhar: The Revenge, never Dhurandhar 2). If standalone, return nodes with just this title and note standalone.',
         'Return ONLY a valid JSON object with keys:',
         '{',
         '  "universeName": "Name of Universe / Franchise or Standalone",',

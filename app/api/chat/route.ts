@@ -415,7 +415,7 @@ export async function POST(req: NextRequest) {
     ).slice(-10);
     const tmdbPre = message ? await lookupTmdbFromQuery(message) : null;
     const tmdbContext = tmdbPre
-      ? `VERIFIED TMDB INDIA DATA FOR "${tmdbPre.title}" (${tmdbPre.type}): Year=${tmdbPre.year || 'N/A'}, Seasons=${tmdbPre.seasons || 'N/A'}, Runtime=${tmdbPre.runtime || 'N/A'}, India OTT=${tmdbPre.ott || 'Check OTT'} (${tmdbPre.ottTag || 'N/A'}).`
+      ? `TMDB BASELINE REFERENCE FOR "${tmdbPre.title}" (${tmdbPre.type}): Year=${tmdbPre.year || 'N/A'}, Seasons=${tmdbPre.seasons || 'N/A'}, Runtime=${tmdbPre.runtime || 'N/A'}, India OTT=${tmdbPre.ott || 'Missing'} (${tmdbPre.ottTag || 'N/A'}). IMPORTANT: TMDB can be incomplete or outdated for 2026–2027 India OTT rights, Hindi dubs, and official sequel subtitles—ALWAYS cross-check with live Google Search grounding and correct or complete any wrong/missing fields.`
       : '';
 
     const systemInstructions = [
@@ -443,8 +443,11 @@ export async function POST(req: NextRequest) {
       '- Acknowledge it in your reply.',
       '- Include "Title (YYYY)" in "profileUpdate.watchedAndLoved" (and if the user mentions a 1 to 5 or half-star rating like 4.5, include `"Title (YYYY)": 4.5` in `profileUpdate.watchedRatings`) inside the trailing JSON block.',
       '',
-      'SINGLE SMART FRANCHISE CARD RULE (MULTI-PART MOVIES):',
-      'Whenever a movie has multiple released or upcoming parts/sequels (e.g., Dhurandhar & Dhurandhar 2 / Dhurandhar: The Revenge, Drishyam 1 & 2, Jumanji, KGF, Stree), DO NOT return 2 separate cards. Return ONE single smart franchise card with clean base "title" (e.g., "Dhurandhar"), "year" range (e.g., "2025–2026"), "runtime" as part count (e.g., "2 Movies"), combined or primary "ott" (e.g., "Netflix" or "Netflix / Prime Video"), and a "parts" array listing each installment: [{"label":"Part 1","title":"Full Part 1 Title","year":"YYYY","runtime":"2h 15m","ott":"Netflix","note":"2-3 sentence spoiler-free summary of Part 1","status":"To Watch"}, ...].',
+      'OFFICIAL CANONICAL TITLE RULE (STRICT):',
+      'Always use the exact, complete official theatrical or OTT title WITH its full subtitle for every standalone title AND every installment in "parts" — verified via live Google Search. NEVER shorten or use lazy working titles (e.g., ALWAYS write "Dhurandhar: The Revenge" instead of "Dhurandhar 2", "Stree 2: Sarkate Ka Aatank" instead of "Stree 2", "Pushpa 2: The Rule" instead of "Pushpa 2", "The Princess Switch: Switched Again").',
+      '',
+      'SINGLE SMART SWIPEABLE CARD RULE (MULTI-PART MOVIES & MULTI-SEASON SERIES):',
+      'Whenever a movie has 2+ released/upcoming parts or sequels (e.g., Dhurandhar & Dhurandhar: The Revenge, Drishyam, KGF, Stree) OR a web series has 2+ seasons (e.g., The Family Man, Panchayat, Mirzapur), DO NOT return separate cards. Return ONE single smart swipeable card with clean franchise/series "title", "year" range (e.g., "2025–2026"), "runtime" ("2 Movies" or "3 Seasons"), combined "ott", and a complete "parts" array listing EVERY part or season with its exact official title: [{"label":"Part 1"|"Season 1","title":"Exact Official Title","year":"YYYY","runtime":"2h 15m"|"8 Episodes","ott":"Netflix","note":"2-3 sentence spoiler-free summary of this exact part/season","status":"To Watch"}, ...].',
       '',
       'TRAILING JSON BLOCK (include at the VERY END whenever presenting, recommending, or demoing ANY movie/series card, executing actions, OR updating profile, else omit):',
       '```json',
@@ -475,11 +478,8 @@ export async function POST(req: NextRequest) {
     }
 
     const chatModel = mediaList.length > 0 ? 'gemini-4-neon' : 'gemini-4-hydrogen';
-    const shouldUseSearch =
-      mediaList.length > 0 ||
-      /\b(ott|stream|streaming|netflix|prime|hotstar|jiohotstar|sonyliv|zee5|apple tv|mx player|xstream|hindi|dub|dubbed|release|releasing|when|date|2026|2027|trending|reel|reels|reddit|letterboxd|new|upcoming|recommend|suggest|gem|gems|similar|where to watch|watch)\b/i.test(
-        message
-      );
+    // Always enable live Google Search grounding so Gemini verifies & corrects TMDB gaps (5,000 free Vertex queries/month)
+    const shouldUseSearch = true;
 
     if (body.stream) {
       const encoder = new TextEncoder();

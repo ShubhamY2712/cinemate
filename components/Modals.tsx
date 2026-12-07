@@ -713,9 +713,6 @@ export function DetailDrawer({
                               {platform}
                             </span>
                           ))}
-                          <span className="inline-flex items-center rounded-full border border-white/15 bg-black/65 px-2.5 py-0.5 text-[11px] font-medium text-zinc-200">
-                            {formatLanguagePill(item.language)}
-                          </span>
                           {slideTmdbRating && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-black/55 px-2 py-0.5 text-[11px] font-bold tabular-nums text-amber-300">
                               ★ {slideTmdbRating}
@@ -726,17 +723,22 @@ export function DetailDrawer({
                               ★ {slideUserRating.toFixed(1)}
                             </span>
                           )}
-                          {!vaultMode && dnaPct && dnaPct > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/40 bg-[#14110a]/85 px-2.5 py-0.5 text-[10.5px] font-bold tabular-nums text-[#F5E6B8] backdrop-blur-sm">
-                              {dnaPct}% Taste DNA
-                            </span>
-                          )}
                         </div>
                         <h3 className="mt-1.5 font-display text-xl font-bold leading-tight tracking-tight text-white drop-shadow-md sm:text-2xl">
                           {slideTitle}{' '}
                           {slideYear && <span className="text-base font-normal text-gold/90 sm:text-lg">({slideYear})</span>}
                         </h3>
-                        <p className="mt-1 text-xs font-medium text-zinc-300/95">{slideRuntime}</p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-medium text-zinc-300/95">{slideRuntime}</span>
+                          <span className="inline-flex items-center rounded-full border border-white/15 bg-black/60 px-2.5 py-0.5 text-[10.5px] font-medium text-zinc-200">
+                            {formatLanguagePill(item.language)}
+                          </span>
+                          {!vaultMode && dnaPct && dnaPct > 0 && (
+                            <span className="inline-flex items-center rounded-full border border-[#D4AF37]/40 bg-[#14110a]/85 px-2.5 py-0.5 text-[10.5px] font-bold tabular-nums text-[#F5E6B8] backdrop-blur-sm">
+                              {dnaPct}% Taste DNA
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -990,135 +992,106 @@ export function DetailDrawer({
                           </button>
                         </div>
 
-                        {/* Curator Dossier: Flush Luxury Architectural Strip (Previously On & Universe Order) */}
-                        <div className="pt-1.5">
-                          <div className="mb-2 flex items-center gap-2">
-                            <span className="h-px flex-1 bg-gradient-to-r from-[#D4AF37]/30 to-transparent" />
-                            <span className="text-[9.5px] font-bold uppercase tracking-[0.26em] text-[#D4AF37]/75">
-                              Curator Dossier
-                            </span>
-                            <span className="h-px flex-1 bg-gradient-to-l from-[#D4AF37]/30 to-transparent" />
-                          </div>
-                          <div className={`grid gap-2.5 ${(item.type === 'series' || isSwipeable) ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                            {(item.type === 'series' || isSwipeable) && (
-                              <button
-                                type="button"
-                                disabled={recapBusy}
-                                onClick={async () => {
-                                  if (seasonRecap) {
-                                    setRecapMap((prev) => {
-                                      const next = { ...prev };
-                                      delete next[activePartKey];
-                                      return next;
-                                    });
-                                    return;
-                                  }
-                                  setRecapBusy(true);
-                                  try {
-                                    const res = await fetch('/api/insights', {
-                                      method: 'POST',
-                                      headers: { 'Content-Type': 'application/json' },
-                                      body: JSON.stringify({
-                                        action: 'seasonRecap',
-                                        title: item.title,
-                                        year: item.year || '',
-                                        type: item.type,
-                                        seasonLabel: activePart ? activePart.label : (item.runtime || 'prior seasons')
-                                      })
-                                    });
-                                    const d = await res.json();
-                                    if (d?.ok && d.recap) {
-                                      setVerdictErr('');
-                                      setRecapMap((prev) => ({ ...prev, [activePartKey]: d.recap }));
-                                    } else {
-                                      setVerdictErr(d?.error || 'Could not generate Season Recap right now.');
-                                    }
-                                  } catch {
-                                    setVerdictErr('Network error generating Season Recap.');
-                                  } finally {
-                                    setRecapBusy(false);
-                                  }
-                                }}
-                                className={`group relative flex min-h-[48px] w-full items-center justify-between gap-2.5 overflow-hidden rounded-2xl border bg-gradient-to-b from-[#17140d] via-[#100e09] to-[#080706] px-3 py-2.5 text-left transition active:scale-[0.99] disabled:opacity-50 ${
-                                  seasonRecap
-                                    ? 'border-[#D4AF37]/70 shadow-[0_0_24px_rgba(212,175,55,0.2)]'
-                                    : 'border-[#D4AF37]/30 shadow-[inset_0_1px_0_rgba(247,232,188,0.1)] hover:border-[#D4AF37]/60 hover:shadow-[0_0_20px_rgba(212,175,55,0.14)]'
-                                }`}
-                              >
-                                <div className="flex min-w-0 items-center gap-2.5">
-                                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/[0.08] shadow-[inset_0_1px_0_rgba(247,232,188,0.14)]">
-                                    <ChronoRewindIcon className="h-4 w-4 transition-transform duration-300 group-hover:-rotate-12" />
-                                  </span>
-                                  <span className="truncate text-xs font-semibold tracking-[0.02em] text-[#F5E6B8]">
-                                    {recapBusy ? 'Recapping…' : seasonRecap ? 'Hide Recap' : 'Previously On…'}
-                                  </span>
-                                </div>
-                                {seasonRecap ? (
-                                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6B84F] shadow-[0_0_8px_rgba(230,184,79,0.95)]" />
-                                ) : (
-                                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]/60 transition group-hover:translate-x-0.5 group-hover:text-[#F5E6B8]" />
-                                )}
-                              </button>
-                            )}
-
+                        {/* Centered Luxury Obsidian-Gold Strip: Previously On & Universe Order */}
+                        <div className={`grid gap-2.5 ${(item.type === 'series' || isSwipeable) ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                          {(item.type === 'series' || isSwipeable) && (
                             <button
                               type="button"
-                              disabled={universeBusy}
+                              disabled={recapBusy}
                               onClick={async () => {
-                                if (universeGraph) {
-                                  setUniverseMap((prev) => {
+                                if (seasonRecap) {
+                                  setRecapMap((prev) => {
                                     const next = { ...prev };
-                                    delete next[item.id];
+                                    delete next[activePartKey];
                                     return next;
                                   });
                                   return;
                                 }
-                                setUniverseBusy(true);
+                                setRecapBusy(true);
                                 try {
                                   const res = await fetch('/api/insights', {
                                     method: 'POST',
                                     headers: { 'Content-Type': 'application/json' },
                                     body: JSON.stringify({
-                                      action: 'universeGraph',
+                                      action: 'seasonRecap',
                                       title: item.title,
                                       year: item.year || '',
-                                      type: item.type
+                                      type: item.type,
+                                      seasonLabel: activePart ? activePart.label : (item.runtime || 'prior seasons')
                                     })
                                   });
                                   const d = await res.json();
-                                  if (d?.ok && d.universe) {
+                                  if (d?.ok && d.recap) {
                                     setVerdictErr('');
-                                    setUniverseMap((prev) => ({ ...prev, [item.id]: d.universe }));
+                                    setRecapMap((prev) => ({ ...prev, [activePartKey]: d.recap }));
                                   } else {
-                                    setVerdictErr(d?.error || 'Could not map Connected Universe right now.');
+                                    setVerdictErr(d?.error || 'Could not generate Season Recap right now.');
                                   }
                                 } catch {
-                                  setVerdictErr('Network error mapping Connected Universe.');
+                                  setVerdictErr('Network error generating Season Recap.');
                                 } finally {
-                                  setUniverseBusy(false);
+                                  setRecapBusy(false);
                                 }
                               }}
-                              className={`group relative flex min-h-[48px] w-full items-center justify-between gap-2.5 overflow-hidden rounded-2xl border bg-gradient-to-b from-[#17140d] via-[#100e09] to-[#080706] px-3 py-2.5 text-left transition active:scale-[0.99] disabled:opacity-50 ${
-                                universeGraph
-                                  ? 'border-[#D4AF37]/70 shadow-[0_0_24px_rgba(212,175,55,0.2)]'
-                                  : 'border-[#D4AF37]/30 shadow-[inset_0_1px_0_rgba(247,232,188,0.1)] hover:border-[#D4AF37]/60 hover:shadow-[0_0_20px_rgba(212,175,55,0.14)]'
+                              className={`group relative inline-flex min-h-[42px] w-full items-center justify-center gap-2 overflow-hidden rounded-xl border bg-gradient-to-b from-[#1a160e] via-[#110f0a] to-[#090806] px-4 py-2 text-xs font-semibold tracking-[0.03em] transition active:scale-[0.985] disabled:opacity-50 ${
+                                seasonRecap
+                                  ? 'border-[#D4AF37]/75 text-[#FAF0D0] shadow-[0_0_22px_rgba(212,175,55,0.22),inset_0_1px_0_rgba(247,232,188,0.24)]'
+                                  : 'border-[#D4AF37]/38 text-[#F5E6B8] shadow-[inset_0_1px_0_rgba(247,232,188,0.16)] hover:border-[#D4AF37]/65 hover:text-[#FAF0D0] hover:shadow-[0_0_18px_rgba(212,175,55,0.16),inset_0_1px_0_rgba(247,232,188,0.22)]'
                               }`}
                             >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/[0.08] shadow-[inset_0_1px_0_rgba(247,232,188,0.14)]">
-                                  <CelestialOrreryIcon className="h-4 w-4 transition-transform duration-500 group-hover:rotate-12" />
-                                </span>
-                                <span className="truncate text-xs font-semibold tracking-[0.02em] text-[#F5E6B8]">
-                                  {universeBusy ? 'Mapping…' : universeGraph ? 'Hide Universe' : 'Universe Order'}
-                                </span>
-                              </div>
-                              {universeGraph ? (
-                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6B84F] shadow-[0_0_8px_rgba(230,184,79,0.95)]" />
-                              ) : (
-                                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#D4AF37]/60 transition group-hover:translate-x-0.5 group-hover:text-[#F5E6B8]" />
-                              )}
+                              <ChronoRewindIcon className="h-4 w-4 shrink-0 transition-transform duration-300 group-hover:-rotate-12" />
+                              <span className="truncate">{recapBusy ? 'Recapping…' : seasonRecap ? 'Hide Recap' : 'Previously On…'}</span>
+                              {seasonRecap && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6B84F] shadow-[0_0_8px_rgba(230,184,79,0.95)]" />}
                             </button>
-                          </div>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={universeBusy}
+                            onClick={async () => {
+                              if (universeGraph) {
+                                setUniverseMap((prev) => {
+                                  const next = { ...prev };
+                                  delete next[item.id];
+                                  return next;
+                                });
+                                return;
+                              }
+                              setUniverseBusy(true);
+                              try {
+                                const res = await fetch('/api/insights', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({
+                                    action: 'universeGraph',
+                                    title: item.title,
+                                    year: item.year || '',
+                                    type: item.type
+                                  })
+                                });
+                                const d = await res.json();
+                                if (d?.ok && d.universe) {
+                                  setVerdictErr('');
+                                  setUniverseMap((prev) => ({ ...prev, [item.id]: d.universe }));
+                                } else {
+                                  setVerdictErr(d?.error || 'Could not map Connected Universe right now.');
+                                }
+                              } catch {
+                                setVerdictErr('Network error mapping Connected Universe.');
+                              } finally {
+                                setUniverseBusy(false);
+                              }
+                            }}
+                            className={`group relative inline-flex min-h-[42px] w-full items-center justify-center gap-2 overflow-hidden rounded-xl border bg-gradient-to-b from-[#1a160e] via-[#110f0a] to-[#090806] px-4 py-2 text-xs font-semibold tracking-[0.03em] transition active:scale-[0.985] disabled:opacity-50 ${
+                              universeGraph
+                                ? 'border-[#D4AF37]/75 text-[#FAF0D0] shadow-[0_0_22px_rgba(212,175,55,0.22),inset_0_1px_0_rgba(247,232,188,0.24)]'
+                                : 'border-[#D4AF37]/38 text-[#F5E6B8] shadow-[inset_0_1px_0_rgba(247,232,188,0.16)] hover:border-[#D4AF37]/65 hover:text-[#FAF0D0] hover:shadow-[0_0_18px_rgba(212,175,55,0.16),inset_0_1px_0_rgba(247,232,188,0.22)]'
+                            }`}
+                          >
+                            <CelestialOrreryIcon className="h-4 w-4 shrink-0 transition-transform duration-500 group-hover:rotate-12" />
+                            <span className="truncate">{universeBusy ? 'Mapping…' : universeGraph ? 'Hide Universe' : 'Universe Order'}</span>
+                            {universeGraph && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6B84F] shadow-[0_0_8px_rgba(230,184,79,0.95)]" />}
+                          </button>
                         </div>
 
                         {/* Compact Inline Single-Season / Single-Part Star Rating Strip */}
