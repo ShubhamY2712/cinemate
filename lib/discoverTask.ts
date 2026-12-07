@@ -266,8 +266,8 @@ export async function scanNextChaptersForWatched(state: any) {
     }
   };
 
-  for (let i = 0; i < watched.length; i += 6) {
-    await Promise.all(watched.slice(i, i + 6).map(scanOne));
+  for (let i = 0; i < watched.length; i += 16) {
+    await Promise.all(watched.slice(i, i + 16).map(scanOne));
   }
 
   // Step 4: STRICT Parent-Anchored Gemini Google Search Cross-Check (verifies TMDB drafts + Cineradar + missed Watched Vault items)
@@ -319,10 +319,10 @@ export async function scanNextChaptersForWatched(state: any) {
       const raw = await callGemini({
         parts: [{ text: searchPrompt }],
         temperature: 0.15,
-        jsonMode: true,
-        model: 'gemini-4-neon',
+        jsonMode: false,
+        model: 'gemini-4-hydrogen',
         useSearch: true,
-        thinkingBudget: 1536
+        thinkingBudget: 512
       });
       let verifiedList: any[] = [];
       try {
@@ -477,7 +477,6 @@ async function syncWatchlistReleaseDates(state: any): Promise<Array<{ title: str
 
 export async function runNextChaptersScanOnly(redis: any) {
   const state = await loadState(redis);
-  await syncWatchlistReleaseDates(state);
   await scanNextChaptersForWatched(state);
   await saveState(redis, state);
   const chapters = (state.watchlist || [])
