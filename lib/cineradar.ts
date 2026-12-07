@@ -191,6 +191,10 @@ export function routeUpcomingChapter(
   }
 
   // CASE C: Confirmed / Announced WITHOUT a date yet -> Cineradar (Date TBA)
+  if (parentItem && parentItem.nextChapter && !parentItem.nextChapter.releaseDate && !parentItem.nextChapter.theatricalDate) {
+    delete parentItem.nextChapter;
+    delete parentItem.nextSeasonAlert;
+  }
   const existingRadar = state.cineradar.find((r: RadarItem) => normTitle(r.title) === chKey);
   const label = chapter.label || (chapter.kind === 'season' ? 'Renewed • Date TBA' : 'Confirmed • Date TBA');
   if (existingRadar) {

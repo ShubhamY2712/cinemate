@@ -22,6 +22,49 @@ function formatMonthYear(dateStr?: string): string {
   return dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
+function pickBestTmdbMatch(results: any[], item: any, isTv: boolean): any | null {
+  if (!Array.isArray(results) || results.length === 0) return null;
+  const cleanTitle = String(item?.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+  const yrMatch = String(item?.year || '').match(/\b(19\d{2}|20\d{2})\b/);
+  const itemYear = yrMatch ? Number(yrMatch[1]) : null;
+  const langBlob = `${item?.language || ''} ${item?.ott || ''}`.toLowerCase();
+  const isIndian = /hindi|tamil|telugu|marathi|malayalam|kannada|bengali|sonyliv|jiohotstar|zee5|mx player|jiocinema/i.test(langBlob);
+  const indianLangs = new Set(['hi', 'ta', 'te', 'mr', 'ml', 'kn', 'bn']);
+
+  let best: any = null;
+  let bestScore = -999;
+  for (const r of results.slice(0, 8)) {
+    const rTitle = String(isTv ? (r.name || r.original_name || '') : (r.title || r.original_title || '')).trim().toLowerCase();
+    const rDate = String(isTv ? (r.first_air_date || '') : (r.release_date || ''));
+    const rYear = rDate.length >= 4 ? Number(rDate.slice(0, 4)) : null;
+    const origins: string[] = Array.isArray(r.origin_country) ? r.origin_country : [];
+    const rIsIndian = origins.includes('IN') || indianLangs.has(String(r.original_language || '').toLowerCase());
+
+    let score = 0;
+    if (rTitle === cleanTitle) score += 50;
+    else if (rTitle.startsWith(cleanTitle) || cleanTitle.startsWith(rTitle)) score += 30;
+    else if (rTitle.includes(cleanTitle) || cleanTitle.includes(rTitle)) score += 15;
+    else continue;
+
+    if (isIndian) {
+      score += rIsIndian ? 45 : -35;
+    }
+    if (itemYear && rYear) {
+      const diff = Math.abs(rYear - itemYear);
+      if (diff === 0) score += 35;
+      else if (diff <= 1) score += 20;
+      else if (diff <= 2) score += 5;
+      else score -= 40;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = r;
+    }
+  }
+  return bestScore >= 25 ? best : null;
+}
+
 // Live TMDB scanner for Watched Vault & Favourites: detects Returning Seasons (TV) and Upcoming Sequels (Movies)
 export async function scanNextChaptersForWatched(state: any) {
   const apiKey = process.env.TMDB_API_KEY;
@@ -31,11 +74,19 @@ export async function scanNextChaptersForWatched(state: any) {
   state.cineradar = Array.isArray(state.cineradar) ? state.cineradar : [];
   const watched = watchlist.filter((x) => x.status === 'Watched' || x.status === 'Half-Watched');
 
+  // Heal legacy theatrical movie falsely auto-queued into Cinephile (e.g. Jumanji: Open World)
+  for (let idx = watchlist.length - 1; idx >= 0; idx--) {
+    const it = watchlist[idx];
+    if (it.ottTag === 'Auto-Queued' && it.type === 'movie' && /upcoming sequel/i.test(String(it.hook || ''))) {
+      watchlist.splice(idx, 1);
+    }
+  }
+
   // Step 1: Clean up any upcoming/TBA parts stored inside Watched Vault cards & route them
   for (const w of watched) {
     extractUpcomingFromWatchedItem(state, w);
-    // Step 2: If an existing New Chapters item now has an India OTT date <= 45 days away, auto-promote to Cinephile
-    if (w.nextChapter && !w.nextChapter.isTheatrical && w.nextChapter.releaseDate) {
+    // Step 2: Only auto-promote confirmed OTT series/movies (never legacy theatrical sequels)
+    if (w.nextChapter && !w.nextChapter.isTheatrical && w.nextChapter.releaseDate && w.nextChapter.kind !== 'sequel') {
       const d = daysUntilDate(w.nextChapter.releaseDate);
       if (d !== null && d <= 45 && d >= -7) {
         routeUpcomingChapter(state, w, {
@@ -66,8 +117,15 @@ export async function scanNextChaptersForWatched(state: any) {
         const search = await tmdbGetJson(
           `https://api.themoviedb.org/3/search/tv?api_key=${encodeURIComponent(apiKey)}&query=${encodeURIComponent(cleanTitle)}`
         );
-        const match = (search?.results || [])[0];
-        if (!match?.id) return;
+        const match = pickBestTmdbMatch(search?.results || [], item, true);
+        if (!match?.id) {
+          // Clear any stale mismatched chapter (e.g. wrong foreign TV match for Indian series)
+          if (item.nextChapter || item.nextSeasonAlert) {
+            delete item.nextChapter;
+            delete item.nextSeasonAlert;
+          }
+          return;
+        }
         const details = await tmdbGetJson(
           `https://api.themoviedb.org/3/tv/${match.id}?api_key=${encodeURIComponent(apiKey)}`
         );
@@ -82,46 +140,31 @@ export async function scanNextChaptersForWatched(state: any) {
         });
 
         if (nextEp?.air_date) {
-          const epTime = new Date(nextEp.air_date).getTime();
-          const diffDays = Math.ceil((epTime - now) / 86400000);
-          const isLive = diffDays <= 0 && diffDays >= -7;
           const sNum = nextEp.season_number || details.number_of_seasons || 2;
-          const dateTag = formatMonthYear(nextEp.air_date);
-          const label = isLive
-            ? `Season ${sNum} Now Live on ${item.ott || 'OTT'}`
-            : `Season ${sNum} • Premieres ${dateTag || nextEp.air_date}`;
-          item.nextSeasonAlert = label;
-          item.nextChapter = {
+          routeUpcomingChapter(state, item, {
             kind: 'season',
             title: `${cleanTitle} — Season ${sNum}`,
-            label,
             releaseDate: nextEp.air_date,
-            isLive,
+            isTheatrical: false,
+            ott: item.ott || 'OTT',
             poster: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : item.poster || '',
             backdrop: details.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : item.backdrop || '',
-            ott: item.ott || 'OTT'
-          };
+            note: `Season ${sNum} on ${item.ott || 'OTT'}.`
+          });
         } else if (futureSeason) {
-          const fTime = new Date(futureSeason.air_date).getTime();
-          const diffDays = Math.ceil((fTime - now) / 86400000);
-          const isLive = diffDays <= 0 && diffDays >= -7;
           const sNum = futureSeason.season_number || (details.number_of_seasons || 1) + 1;
-          const label = isLive
-            ? `Season ${sNum} Now Live on ${item.ott || 'OTT'}`
-            : `Season ${sNum} • Expected ${formatMonthYear(futureSeason.air_date)}`;
-          item.nextSeasonAlert = label;
-          item.nextChapter = {
+          routeUpcomingChapter(state, item, {
             kind: 'season',
             title: `${cleanTitle} — Season ${sNum}`,
-            label,
             releaseDate: futureSeason.air_date,
-            isLive,
+            isTheatrical: false,
+            ott: item.ott || 'OTT',
             poster: futureSeason.poster_path
               ? `https://image.tmdb.org/t/p/w500${futureSeason.poster_path}`
               : item.poster || '',
             backdrop: details?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : item.backdrop || '',
-            ott: item.ott || 'OTT'
-          };
+            note: `Season ${sNum} on ${item.ott || 'OTT'}.`
+          });
         } else if (['Returning Series', 'In Production', 'Planned'].includes(String(details.status || ''))) {
           const nextNum = (Number(details.number_of_seasons) || 1) + 1;
           routeUpcomingChapter(state, item, {
@@ -138,7 +181,7 @@ export async function scanNextChaptersForWatched(state: any) {
         const search = await tmdbGetJson(
           `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(apiKey)}&query=${encodeURIComponent(cleanTitle)}`
         );
-        const match = (search?.results || [])[0];
+        const match = pickBestTmdbMatch(search?.results || [], item, false);
         if (!match?.id) return;
         const details = await tmdbGetJson(
           `https://api.themoviedb.org/3/movie/${match.id}?api_key=${encodeURIComponent(apiKey)}`
