@@ -90,6 +90,23 @@ export async function scanNextChaptersForWatched(state: any) {
     }
   }
 
+  // Ensure Scam 2010 part is present on Scam swipeable card if it was stripped before familyManScamFixV2 persisted
+  const scamParent = (state.watchlist || []).find((w: any) => w?.id === 'vault_scam-series');
+  if (
+    scamParent &&
+    scamParent.releaseDate === '2027-01-15' &&
+    Array.isArray(scamParent.parts) &&
+    !scamParent.parts.some((pt: any) => /2010/i.test(`${pt?.label || ''} ${pt?.title || ''}`))
+  ) {
+    routeUpcomingChapter(state, scamParent, {
+      title: 'Scam 2010: The Subrata Roy Saga',
+      kind: 'season',
+      ott: 'SonyLIV',
+      releaseDate: '2027-01-15',
+      note: 'Officially announced to premiere on SonyLIV on January 15, 2027.'
+    });
+  }
+
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return;
 
