@@ -308,6 +308,7 @@ export async function scanNextChaptersForWatched(state: any) {
         '',
         'MANDATORY VERIFICATION RULES:',
         '1. PARENT IDENTITY LOCK: Match ONLY the exact parent series/movie specified by parent + year + ott + language + premise. NEVER confuse a reboot or newer show with an older show of the same name (e.g. "Little House on the Prairie" 2026 Netflix reboot is NOT the 1974 NBC series; "Scam" SonyLIV Hindi is NOT any foreign show).',
+        '1b. CROSS-OTT SEQUELS & FINAL AUTHORITY: In India, sequels frequently launch on a DIFFERENT OTT platform than the original part (e.g. Part 1 on Prime Video -> Part 2 on Netflix or JioHotstar). NEVER reject a sequel because its OTT differs from the parent; always return the sequel\'s OWN confirmed India OTT platform (or "" if theatrical-only / OTT TBA). Whenever TMDB conflicts with live Google Search, Google Search is FINAL.',
         '2. CROSS-CHECK TMDB DRAFTS & EXISTING CINERADAR: TMDB often guesses wrong season numbers or unconfirmed renewals. Verify via Google Search whether an upcoming sequel or next season is ACTUALLY officially announced/renewed, and fix the exact next season number (e.g. if Season 1 is 2026 and Season 2 is renewed, return Season 2, NEVER Season 3).',
         '3. If a [AUDIT_CINERADAR] or [VERIFY_TMDB_DRAFT] item is NOT officially renewed/announced for that exact parent, return "verified": false.',
         '4. Distinguish Indian theatrical release date ("theatricalDate") vs confirmed India OTT streaming release date ("ottDate"). Never guess a date — leave "" if TBA.',

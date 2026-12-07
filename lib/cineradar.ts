@@ -18,10 +18,37 @@ export function formatShortDate(iso?: string): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+const MONTH_MAP: Record<string, string> = {
+  jan: '01', january: '01',
+  feb: '02', february: '02',
+  mar: '03', march: '03',
+  apr: '04', april: '04',
+  may: '05',
+  jun: '06', june: '06',
+  jul: '07', july: '07',
+  aug: '08', august: '08',
+  sep: '09', sept: '09', september: '09',
+  oct: '10', october: '10',
+  nov: '11', november: '11',
+  dec: '12', december: '12'
+};
+
 export function extractIsoDate(text?: string): string {
   const s = String(text || '').trim();
   const iso = s.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
   if (iso) return iso[1];
+  // Match "Jan 15, 2027" / "January 8, 2027"
+  const mdy = s.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})\b/i);
+  if (mdy) {
+    const mm = MONTH_MAP[mdy[1].toLowerCase()];
+    if (mm) return `${mdy[3]}-${mm}-${String(mdy[2]).padStart(2, '0')}`;
+  }
+  // Match "15 Jan 2027" / "8 January 2027"
+  const dmy = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?,?\s+(20\d{2})\b/i);
+  if (dmy) {
+    const mm = MONTH_MAP[dmy[2].toLowerCase()];
+    if (mm) return `${dmy[3]}-${mm}-${String(dmy[1]).padStart(2, '0')}`;
+  }
   return '';
 }
 
@@ -39,8 +66,8 @@ export function daysUntilDate(iso?: string): number | null {
 }
 
 export function isPartUpcoming(pt: any): boolean {
-  if (!pt || String(pt.status || '').toLowerCase() === 'watched') return false;
-  const blob = `${pt.year || ''} ${pt.ott || ''} ${pt.note || ''} ${pt.label || ''} ${pt.status || ''}`.toLowerCase();
+  if (!pt) return false;
+  const blob = `${pt.year || ''} ${pt.runtime || ''} ${pt.ott || ''} ${pt.note || ''} ${pt.label || ''} ${pt.status || ''}`.toLowerCase();
   const iso = extractIsoDate(blob);
   if (iso) {
     const d = daysUntilDate(iso);
@@ -49,7 +76,7 @@ export function isPartUpcoming(pt: any): boolean {
   const yrMatch = String(pt.year || '').match(/\b(20\d{2})\b/);
   const curYear = new Date(Date.now() + 5.5 * 3600000).getUTCFullYear();
   if (yrMatch && Number(yrMatch[1]) > curYear) return true;
-  if (/\b(upcoming|tba|tbd|announced|coming soon|in production|in theatres|in theaters|expected|renewed)\b/i.test(blob)) {
+  if (/\b(upcoming|tba|tbd|announced|coming soon|in production|in theatres|in theaters|theatrical release|expected|renewed)\b/i.test(blob)) {
     return true;
   }
   return false;
@@ -103,7 +130,8 @@ export function routeUpcomingChapter(
       delete parentItem.nextSeasonAlert;
     }
 
-    const cleanOtt = chapter.ott && !/theatre|theater|tba/i.test(chapter.ott) ? chapter.ott : parentItem?.ott || 'Check OTT';
+    const rawOttClean = chapter.ott && !/theatre|theater|theatrical|tba|upcoming/i.test(chapter.ott) ? chapter.ott : '';
+    const cleanOtt = rawOttClean || (chapter.kind === 'season' ? parentItem?.ott || 'Check OTT' : 'OTT TBA');
 
     // If parentItem is ALREADY an active (non-Watched, e.g. Half-Watched) swipeable card in Cinephile,
     // update its releaseDate in place so it appears in Streaming Now / Premiere Calendar without creating a duplicate card.
@@ -185,7 +213,7 @@ export function routeUpcomingChapter(
   if (ottDate && ottDiff !== null && ottDiff > 45) {
     removeFromRadar();
     const dateFmt = formatShortDate(ottDate) || ottDate;
-    const cleanOtt = chapter.ott || parentItem?.ott || 'OTT';
+    const cleanOtt = (chapter.ott && !/theatre|theater|theatrical|tba|upcoming/i.test(chapter.ott) ? chapter.ott : '') || (chapter.kind === 'season' ? parentItem?.ott || 'OTT' : 'OTT TBA');
     const label = `${cleanOtt} • ${dateFmt} (in ${ottDiff}d)`;
     if (parentItem) {
       parentItem.nextSeasonAlert = label;
@@ -227,7 +255,7 @@ export function routeUpcomingChapter(
       kind: chapter.kind,
       type: chapter.kind === 'sequel' ? 'movie' : parentItem?.type || 'series',
       label,
-      ott: chapter.ott && !/tba|check ott/i.test(chapter.ott) ? chapter.ott : parentItem?.ott || '',
+      ott: chapter.ott && !/tba|check ott|theatre|theater|theatrical|upcoming/i.test(chapter.ott) ? chapter.ott : (chapter.kind === 'season' ? parentItem?.ott || '' : ''),
       poster: chapter.poster || '',
       backdrop: chapter.backdrop || '',
       note: chapter.note || `Confirmed next chapter following ${parentTitle || chTitle}.`,
@@ -256,7 +284,7 @@ export function extractUpcomingFromWatchedItem(state: any, item: any): {
 
   for (const pt of item.parts) {
     if (isPartUpcoming(pt)) {
-      const blob = `${pt.year || ''} ${pt.ott || ''} ${pt.note || ''}`;
+      const blob = `${pt.year || ''} ${pt.runtime || ''} ${pt.ott || ''} ${pt.note || ''} ${pt.label || ''}`;
       const iso = extractIsoDate(blob);
       const isTheatre = /\b(theatre|theater|cinemas|theatrical)\b/i.test(blob);
       const r = routeUpcomingChapter(state, item, {
@@ -278,6 +306,15 @@ export function extractUpcomingFromWatchedItem(state: any, item: any): {
 
   if (routes.length > 0) {
     item.parts = kept.length >= 2 ? kept : [];
+    const keptYears = kept
+      .map((p: any) => String(p?.year || '').match(/\b(19\d{2}|20\d{2})\b/)?.[1])
+      .filter(Boolean)
+      .map(Number);
+    if (keptYears.length >= 1) {
+      const minY = Math.min(...keptYears);
+      const maxY = Math.max(...keptYears);
+      item.year = minY === maxY ? String(minY) : `${minY}–${maxY}`;
+    }
     const anyUnwatchedKept = kept.some((p: any) => String(p?.status || '').toLowerCase() !== 'watched');
     if (!anyUnwatchedKept) {
       item.status = 'Watched';
