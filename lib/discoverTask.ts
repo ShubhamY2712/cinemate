@@ -392,6 +392,88 @@ async function resurfaceCooldownPicks(state: any, existingTitles: Set<string>): 
   return { added: bonusAdded, titles: bonusTitles };
 }
 
+
+// Weekly "Leaving Soon" & "Rent -> Included" OTT Shift Radar (gemini-4-carbon + free Google Search grounding)
+async function runOttShiftRadar(state: any, redis: any) {
+  const now = Date.now();
+  const lastAt = state.lastShiftRadarAt ? new Date(state.lastShiftRadarAt).getTime() : 0;
+  if (lastAt && !isNaN(lastAt) && now - lastAt < 6.5 * 86400000) return [];
+
+  const candidates = (state.watchlist || [])
+    .filter((x: any) => (x.status || 'To Watch') === 'To Watch' && x.section !== 'future')
+    .sort((a: any, b: any) => (a.ottTag === 'Rent' ? -1 : 1))
+    .slice(0, 15);
+  if (!candidates.length) return [];
+
+  const listLines = candidates
+    .map((c: any) => `- "${c.title}" (${c.year || ''}) | currentOTT=${c.ott || 'OTT'} | tag=${c.ottTag || 'Included'}`)
+    .join('\n');
+
+  const prompt = [
+    'Check live India OTT availability changes for these watchlist titles using Google Search:',
+    listLines,
+    '',
+    'Identify ONLY verified changes right now in India:',
+    '1) Titles currently marked Rent that are now Included on Netflix, Prime Video, JioHotstar, SonyLIV, ZEE5, or Apple TV+.',
+    '2) Titles confirmed leaving Netflix/Prime Video/JioHotstar in India within the next 30 days.',
+    'Return ONLY a JSON array (empty [] if no verified shifts):',
+    '[{"title":"","shiftType":"rent_to_included"|"leaving_soon","newOtt":"","alertLabel":"e.g. Now Included on Prime Video or Leaving Netflix Dec 22"}]'
+  ].join('\n');
+
+  try {
+    const raw = await callGemini({
+      parts: [{ text: prompt }],
+      temperature: 0.2,
+      jsonMode: true,
+      model: 'gemini-4-carbon',
+      useSearch: true,
+      thinkingBudget: 512
+    });
+    const m = String(raw || '').match(/\[[\s\S]*\]/);
+    const shifts: any[] = m ? JSON.parse(m[0]) : [];
+    const alerts: Array<{ title: string; alertLabel: string; ott: string; image: string }> = [];
+    const nowIso = new Date().toISOString();
+
+    for (const sh of shifts) {
+      const key = String(sh?.title || '').trim().toLowerCase();
+      if (!key || !sh?.alertLabel) continue;
+      const item = (state.watchlist || []).find(
+        (w: any) => String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === key
+      );
+      if (!item) continue;
+      if (sh.shiftType === 'rent_to_included') {
+        item.ottTag = 'Included';
+        if (sh.newOtt) item.ott = sh.newOtt;
+      }
+      item.ottShiftAlert = String(sh.alertLabel);
+      item.updatedAt = nowIso;
+      alerts.push({
+        title: item.title,
+        alertLabel: item.ottShiftAlert,
+        ott: item.ott || 'OTT',
+        image: item.backdrop || item.poster || ''
+      });
+    }
+
+    state.lastShiftRadarAt = nowIso;
+    if (alerts.length > 0) {
+      const top = alerts[0];
+      await sendPushToAll(redis, {
+        title: alerts.length === 1 ? `OTT Shift • ${top.title}` : `${alerts.length} Watchlist OTT Shifts`,
+        body: alerts.length === 1 ? top.alertLabel : alerts.slice(0, 3).map((a) => `${a.title}: ${a.alertLabel}`).join(' • '),
+        url: '/?tab=watchlist',
+        tag: 'cinemate-ott-shift',
+        image: top.image || '',
+        icon: '/icon-192.png',
+        actions: [{ action: 'open', title: 'Open Cinephile' }]
+      }).catch(() => {});
+    }
+    return alerts;
+  } catch {
+    return [];
+  }
+}
+
 export async function runDiscoveryTask(redis: any) {
   const state = await loadState(redis);
   const existingTitles = new Set([
@@ -500,7 +582,8 @@ export async function runDiscoveryTask(redis: any) {
   // Scan live TMDB for Next Chapters + verify premiere/OTT dates across watchlist
   const [newlyAnnouncedOtt] = await Promise.all([
     syncWatchlistReleaseDates(state),
-    scanNextChaptersForWatched(state)
+    scanNextChaptersForWatched(state),
+    runOttShiftRadar(state, redis)
   ]);
 
   // PUSH 1: New Cinepicks Curated (Rich artwork + Review Picks button)

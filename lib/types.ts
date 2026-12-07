@@ -27,6 +27,7 @@ export interface WatchlistItem {
   releaseDate?: string;
   theatricalDate?: string;
   expectedLabel?: string;
+  ottShiftAlert?: string;
   nextSeasonAlert?: string;
   nextChapter?: {
     kind: 'season' | 'sequel';

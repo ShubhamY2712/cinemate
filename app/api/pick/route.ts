@@ -235,11 +235,13 @@ export async function POST(req: NextRequest) {
       candidateLines,
       '',
       'Task: Act as CineMate, a sharp private cinema concierge. Pick the SINGLE best title from the candidate list above for right now.',
-      'Return ONLY valid JSON: { "id": "<exact candidate id>", "whyTonight": "<1 crisp, warm, spoiler-free sentence max 18 words explaining why this fits their taste and setting>" }'
+      'Return ONLY valid JSON: { "id": "<exact candidate id>", "whyTonight": "<1 crisp, warm, spoiler-free sentence max 18 words explaining why this fits their taste and setting>", "pacingLabel": "<e.g. 2h 10m Movie or ~45m/ep Easy Binge>", "parentsSafeHint": "Parents-Safe" | "Mild Caution" | "Best Solo" }'
     ].join('\n');
 
     let chosenItem = fallbackBest.item;
     let whyTonight = '';
+    let pacingLabel = '';
+    let parentsSafeHint = '';
     let aiPowered = false;
 
     try {
@@ -253,6 +255,8 @@ export async function POST(req: NextRequest) {
         if (found) {
           chosenItem = found.item;
           whyTonight = String(parsed.whyTonight || '').trim();
+          pacingLabel = String(parsed.pacingLabel || '').trim();
+          parentsSafeHint = String(parsed.parentsSafeHint || '').trim();
           aiPowered = true;
         }
       }
@@ -270,6 +274,8 @@ export async function POST(req: NextRequest) {
       ok: true,
       pick: chosenItem,
       whyTonight,
+      pacingLabel: pacingLabel || chosenItem.runtime || (chosenItem.type === 'series' ? 'Series Binge' : 'Feature Film'),
+      parentsSafeHint: parentsSafeHint || (settingOpt === 'family' ? 'Parents-Safe' : ''),
       aiPowered
     });
   } catch (err: any) {

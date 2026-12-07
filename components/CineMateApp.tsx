@@ -145,6 +145,48 @@ export default function CineMateApp() {
   const [spotlightMeta, setSpotlightMeta] = useState<{ backdrop?: string; voteAverage?: string; trailerKey?: string } | null>(null);
   const [spotlightPaused, setSpotlightPaused] = useState(false);
   const [search, setSearch] = useState('');
+  const [vibeMode, setVibeMode] = useState(false);
+  const [vibeBusy, setVibeBusy] = useState(false);
+  const [vibeMap, setVibeMap] = useState<Record<string, { vibePct: number; dnaPct?: number; score: number }>>({});
+  const [dnaMatchMap, setDnaMatchMap] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    fetch('/api/insights?action=dnaMatches')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok && d.matches) setDnaMatchMap(d.matches);
+      })
+      .catch(() => {});
+  }, []);
+
+  const runVibeSearch = async (qStr?: string) => {
+    const q = String(qStr !== undefined ? qStr : search).trim();
+    if (!q) {
+      setVibeMap({});
+      return;
+    }
+    setVibeBusy(true);
+    try {
+      const res = await fetch('/api/insights', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'vibeSearch', query: q, scope: statusFilter === 'Watched' ? 'watched' : 'all' })
+      });
+      const d = await res.json();
+      if (d?.ok && Array.isArray(d.matches)) {
+        const next: Record<string, { vibePct: number; dnaPct?: number; score: number }> = {};
+        const nextDna: Record<string, number> = { ...dnaMatchMap };
+        for (const m of d.matches) {
+          next[m.id] = { vibePct: m.vibePct, dnaPct: m.dnaPct, score: m.score };
+          if (m.dnaPct) nextDna[m.id] = m.dnaPct;
+        }
+        setVibeMap(next);
+        setDnaMatchMap(nextDna);
+      }
+    } finally {
+      setVibeBusy(false);
+    }
+  };
   const [ottFilter, setOttFilter] = useState('All');
   const [genreFilter, setGenreFilter] = useState('All');
   const [moodFilter, setMoodFilter] = useState('All');
@@ -696,9 +738,13 @@ export default function CineMateApp() {
     const normGenres = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false);
     const normMoods = normalizeMoodsForDisplay(item.mood, profileMemory?.extraMoods || [], false);
     if (search.trim()) {
-      const q = search.toLowerCase();
-      const hay = `${item.title} ${item.hook || ''} ${normGenres.join(' ')} ${normMoods.join(' ')} ${item.ott || ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      if (vibeMode && Object.keys(vibeMap).length > 0) {
+        if (!vibeMap[item.id]) return false;
+      } else {
+        const q = search.toLowerCase();
+        const hay = `${item.title} ${item.hook || ''} ${normGenres.join(' ')} ${normMoods.join(' ')} ${item.ott || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
     }
     if (ottFilter !== 'All' && !(item.ott || '').toLowerCase().includes(ottFilter.toLowerCase())) return false;
     if (genreFilter !== 'All' && !normGenres.some((g) => g.toLowerCase() === genreFilter.toLowerCase())) return false;
@@ -728,15 +774,19 @@ export default function CineMateApp() {
   };
 
   const displayPool = statusFilter === 'Watched' ? watchedVaultPool : activePool;
+  const sortByVibe = (arr: WatchlistItem[]) => {
+    if (!vibeMode || !Object.keys(vibeMap).length) return arr;
+    return [...arr].sort((a, b) => (vibeMap[b.id]?.score || 0) - (vibeMap[a.id]?.score || 0));
+  };
   const filteredMovies = useMemo(
-    () => displayPool.filter((x) => x.type !== 'series' && matchesFilters(x)),
+    () => sortByVibe(displayPool.filter((x) => x.type !== 'series' && matchesFilters(x))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayPool, search, ottFilter, genreFilter, moodFilter, statusFilter]
+    [displayPool, search, ottFilter, genreFilter, moodFilter, statusFilter, vibeMode, vibeMap]
   );
   const filteredSeries = useMemo(
-    () => displayPool.filter((x) => x.type === 'series' && matchesFilters(x)),
+    () => sortByVibe(displayPool.filter((x) => x.type === 'series' && matchesFilters(x))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayPool, search, ottFilter, genreFilter, moodFilter, statusFilter]
+    [displayPool, search, ottFilter, genreFilter, moodFilter, statusFilter, vibeMode, vibeMap]
   );
 
   // Spotlight
@@ -1323,6 +1373,8 @@ export default function CineMateApp() {
     const lockedParked = isParked && !unlockedPin;
     const ottCls = ottBadgeClass(item.ott);
     const relInfo = getReleaseAlertInfo(item, 'watchlist');
+    const vibePct = vibeMode ? vibeMap[item.id]?.vibePct : undefined;
+    const dnaPct = !vibePct ? dnaMatchMap[item.id] : undefined;
 
     return (
       <motion.article
@@ -1352,6 +1404,26 @@ export default function CineMateApp() {
           {/* Cinematic top & bottom scrim */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 via-black/30 to-transparent" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#070910] via-[#070910]/80 to-transparent" />
+
+          {(vibePct || dnaPct || item.ottShiftAlert) && (
+            <div className="pointer-events-none absolute left-2 top-9 z-10 flex flex-col items-start gap-1">
+              {vibePct && (
+                <span className="rounded-full border border-gold/55 bg-black/80 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md">
+                  ✨ {vibePct}% Vibe
+                </span>
+              )}
+              {!vibePct && dnaPct && !isWatched && (
+                <span className="rounded-full border border-emerald-400/45 bg-black/80 px-2 py-0.5 text-[10px] font-bold text-emerald-300 backdrop-blur-md">
+                  {dnaPct}% DNA
+                </span>
+              )}
+              {item.ottShiftAlert && (
+                <span className="rounded-full border border-amber-400/50 bg-black/85 px-2 py-0.5 text-[9.5px] font-bold text-amber-300 backdrop-blur-md">
+                  {item.ottShiftAlert}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Top Floating Badges */}
           <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-1.5">
@@ -2134,15 +2206,44 @@ export default function CineMateApp() {
             {/* Sleek Editorial Filter Strip (Search + OTT Quick Pills + Compact Chips) */}
             <div className="glass-card space-y-2.5 rounded-2xl p-3 sm:p-3.5">
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search title, genre, mood, or plot..."
-                    className="min-h-[40px] w-full rounded-xl border border-white/10 bg-obsidian/90 pl-10 pr-3.5 py-1.5 text-sm text-white placeholder-zinc-500 focus:border-gold"
-                  />
+                <div className="relative flex flex-1 items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                    <input
+                      type="search"
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        if (!e.target.value.trim()) setVibeMap({});
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && vibeMode) {
+                          e.preventDefault();
+                          void runVibeSearch();
+                        }
+                      }}
+                      placeholder={vibeMode ? 'Describe a vibe (e.g. "smart witty heist like Special Ops")…' : 'Search title, genre, mood, or plot...'}
+                      className="min-h-[40px] w-full rounded-xl border border-white/10 bg-obsidian/90 pl-10 pr-3.5 py-1.5 text-sm text-white placeholder-zinc-500 focus:border-gold"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !vibeMode;
+                      setVibeMode(next);
+                      if (next && search.trim()) void runVibeSearch();
+                      if (!next) setVibeMap({});
+                    }}
+                    title="Toggle Semantic AI Vibe Search"
+                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      vibeMode
+                        ? 'border-gold/60 bg-gold/20 text-gold shadow-[0_0_16px_rgba(212,175,55,0.2)]'
+                        : 'border-white/10 bg-obsidian/90 text-zinc-300 hover:border-gold/40 hover:text-gold'
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{vibeBusy ? 'Matching…' : 'Vibe'}</span>
+                  </button>
                 </div>
                 <div className="grid grid-cols-3 gap-2 sm:w-auto sm:shrink-0">
                   <select

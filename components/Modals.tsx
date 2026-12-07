@@ -172,6 +172,12 @@ export function DetailDrawer({
   const [live, setLive] = useState<any>(null);
   const [sharing, setSharing] = useState(false);
   const [verdictMap, setVerdictMap] = useState<Record<string, any>>({});
+  const [parentsSafeMap, setParentsSafeMap] = useState<Record<string, any>>({});
+  const [parentsSafeBusy, setParentsSafeBusy] = useState(false);
+  const [recapMap, setRecapMap] = useState<Record<string, any>>({});
+  const [recapBusy, setRecapBusy] = useState(false);
+  const [universeMap, setUniverseMap] = useState<Record<string, any>>({});
+  const [universeBusy, setUniverseBusy] = useState(false);
   const [verdictBusy, setVerdictBusy] = useState(false);
   const [verdictErr, setVerdictErr] = useState('');
   const [slideIdx, setSlideIdx] = useState(0);
@@ -400,6 +406,9 @@ export function DetailDrawer({
   };
 
   const verdict = verdictMap[activePartKey] || null;
+  const parentsSafe = parentsSafeMap[activePartKey] || null;
+  const seasonRecap = recapMap[activePartKey] || null;
+  const universeGraph = universeMap[item?.id || ''] || null;
 
   // Dynamic firstYear–latestYear range for Card 0
   const overviewYearRange = useMemo(() => {
@@ -893,6 +902,126 @@ export function DetailDrawer({
                           </button>
                         </div>
 
+                        {/* Phase 2 Quick Intelligence Strip: Parents-Safe, Previously On Recap, Connected Universe */}
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={parentsSafeBusy}
+                            onClick={async () => {
+                              if (parentsSafe) {
+                                setParentsSafeMap((prev) => {
+                                  const next = { ...prev };
+                                  delete next[activePartKey];
+                                  return next;
+                                });
+                                return;
+                              }
+                              setParentsSafeBusy(true);
+                              try {
+                                const res = await fetch('/api/insights', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({
+                                    action: 'parentsSafe',
+                                    title: slideTitle,
+                                    year: slideYear,
+                                    type: item.type
+                                  })
+                                });
+                                const d = await res.json();
+                                if (d?.ok && d.parentsSafe) {
+                                  setParentsSafeMap((prev) => ({ ...prev, [activePartKey]: d.parentsSafe }));
+                                }
+                              } finally {
+                                setParentsSafeBusy(false);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition hover:border-gold/50 hover:text-gold disabled:opacity-50"
+                          >
+                            <span>🛋️</span>
+                            <span>{parentsSafeBusy ? 'Checking...' : parentsSafe ? 'Hide Parents-Safe' : 'Parents-Safe Check'}</span>
+                          </button>
+
+                          {(item.type === 'series' || isSwipeable) && (
+                            <button
+                              type="button"
+                              disabled={recapBusy}
+                              onClick={async () => {
+                                if (seasonRecap) {
+                                  setRecapMap((prev) => {
+                                    const next = { ...prev };
+                                    delete next[activePartKey];
+                                    return next;
+                                  });
+                                  return;
+                                }
+                                setRecapBusy(true);
+                                try {
+                                  const res = await fetch('/api/insights', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                      action: 'seasonRecap',
+                                      title: item.title,
+                                      year: item.year || '',
+                                      type: item.type,
+                                      seasonLabel: activePart ? activePart.label : (item.runtime || 'prior seasons')
+                                    })
+                                  });
+                                  const d = await res.json();
+                                  if (d?.ok && d.recap) {
+                                    setRecapMap((prev) => ({ ...prev, [activePartKey]: d.recap }));
+                                  }
+                                } finally {
+                                  setRecapBusy(false);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition hover:border-gold/50 hover:text-gold disabled:opacity-50"
+                            >
+                              <span>⏪</span>
+                              <span>{recapBusy ? 'Recapping...' : seasonRecap ? 'Hide Recap' : 'Previously On…'}</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={universeBusy}
+                            onClick={async () => {
+                              if (universeGraph) {
+                                setUniverseMap((prev) => {
+                                  const next = { ...prev };
+                                  delete next[item.id];
+                                  return next;
+                                });
+                                return;
+                              }
+                              setUniverseBusy(true);
+                              try {
+                                const res = await fetch('/api/insights', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({
+                                    action: 'universeGraph',
+                                    title: item.title,
+                                    year: item.year || '',
+                                    type: item.type
+                                  })
+                                });
+                                const d = await res.json();
+                                if (d?.ok && d.universe) {
+                                  setUniverseMap((prev) => ({ ...prev, [item.id]: d.universe }));
+                                }
+                              } finally {
+                                setUniverseBusy(false);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition hover:border-gold/50 hover:text-gold disabled:opacity-50"
+                          >
+                            <span>🎬</span>
+                            <span>{universeBusy ? 'Mapping...' : universeGraph ? 'Hide Universe' : 'Universe Order'}</span>
+                          </button>
+                        </div>
+
                         {/* Compact Inline Single-Season / Single-Part Star Rating Strip */}
                           {inlineRateOpen && activePart && onRateSinglePart && (
                             <motion.div
@@ -996,6 +1125,101 @@ export function DetailDrawer({
                             </p>
                           )}
                         </motion.div>
+                      )}
+
+                      {parentsSafe && (
+                        <div className="rounded-2xl border border-emerald-400/25 bg-[#0c1714]/90 p-3.5 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold text-white">🛋️ Living Room / Parents-Safe Check</span>
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                                parentsSafe.rating === 'Parents-Safe'
+                                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+                                  : parentsSafe.rating === 'Mild Caution'
+                                  ? 'border-amber-400/40 bg-amber-500/15 text-amber-300'
+                                  : 'border-rose-400/40 bg-rose-500/15 text-rose-300'
+                              }`}
+                            >
+                              {parentsSafe.rating}
+                            </span>
+                          </div>
+                          <div className="mt-2.5 grid grid-cols-3 gap-2 text-[11px]">
+                            <div className="rounded-xl border border-white/[0.06] bg-black/30 px-2.5 py-1.5">
+                              <span className="block text-[10px] text-zinc-500">Nudity</span>
+                              <span className="font-semibold text-zinc-200">{parentsSafe.nudity}</span>
+                            </div>
+                            <div className="rounded-xl border border-white/[0.06] bg-black/30 px-2.5 py-1.5">
+                              <span className="block text-[10px] text-zinc-500">Profanity</span>
+                              <span className="font-semibold text-zinc-200">{parentsSafe.profanity}</span>
+                            </div>
+                            <div className="rounded-xl border border-white/[0.06] bg-black/30 px-2.5 py-1.5">
+                              <span className="block text-[10px] text-zinc-500">Violence</span>
+                              <span className="font-semibold text-zinc-200">{parentsSafe.violence}</span>
+                            </div>
+                          </div>
+                          <p className="mt-2.5 leading-relaxed text-zinc-300">{parentsSafe.verdict}</p>
+                        </div>
+                      )}
+
+                      {seasonRecap && (
+                        <div className="rounded-2xl border border-gold/25 bg-[#12110c]/90 p-3.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-gold">⏪ Previously On…</span>
+                            <span className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-0.5 text-[10px] font-semibold text-[#ebd594]">
+                              {seasonRecap.recappedUpTo}
+                            </span>
+                          </div>
+                          <p className="mt-2 leading-relaxed text-zinc-200">{seasonRecap.recapSummary}</p>
+                          {Array.isArray(seasonRecap.keyCharacters) && seasonRecap.keyCharacters.length > 0 && (
+                            <div className="mt-2.5 space-y-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Key Characters</span>
+                              {seasonRecap.keyCharacters.map((c: string, i: number) => (
+                                <p key={i} className="text-[11px] text-zinc-300">• {c}</p>
+                              ))}
+                            </div>
+                          )}
+                          {Array.isArray(seasonRecap.unresolvedThreads) && seasonRecap.unresolvedThreads.length > 0 && (
+                            <div className="mt-2.5 space-y-1 border-t border-white/[0.06] pt-2">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-gold/80">Heading Into Next</span>
+                              {seasonRecap.unresolvedThreads.map((t: string, i: number) => (
+                                <p key={i} className="text-[11px] text-zinc-300">→ {t}</p>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {universeGraph && (
+                        <div className="rounded-2xl border border-white/12 bg-[#0c0f16]/95 p-3.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-white">🎬 {universeGraph.universeName || 'Connected Universe'}</span>
+                          </div>
+                          {universeGraph.watchOrderTip && (
+                            <p className="mt-1 text-[11px] text-zinc-400">{universeGraph.watchOrderTip}</p>
+                          )}
+                          <div className="no-scrollbar mt-3 flex gap-2.5 overflow-x-auto pb-1">
+                            {(universeGraph.nodes || []).map((n: any, i: number) => (
+                              <div
+                                key={i}
+                                className="min-w-[175px] max-w-[200px] shrink-0 rounded-xl border border-white/10 bg-white/[0.03] p-2.5"
+                              >
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span className="rounded-md bg-gold/15 px-1.5 py-0.5 text-[10px] font-bold text-gold">
+                                    #{n.order || i + 1} · {n.relation}
+                                  </span>
+                                  <span className="text-[10px] text-zinc-500">{n.year}</span>
+                                </div>
+                                <p className="mt-1.5 font-semibold text-white line-clamp-1">{n.title}</p>
+                                {n.ott && (
+                                  <span className="mt-1 inline-block rounded-full border border-white/10 bg-black/40 px-2 py-0.5 text-[10px] text-zinc-300">
+                                    {n.ott}
+                                  </span>
+                                )}
+                                {n.note && <p className="mt-1.5 text-[10.5px] leading-snug text-zinc-400">{n.note}</p>}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
                       )}
                   </div>
                 </motion.div>
@@ -1633,6 +1857,8 @@ export function PickForMeModal({
   const [moodOpt, setMoodOpt] = useState<string>('any');
   const [pick, setPick] = useState<WatchlistItem | null>(null);
   const [whyTonight, setWhyTonight] = useState<string>('');
+  const [pacingLabel, setPacingLabel] = useState<string>('');
+  const [parentsSafeHint, setParentsSafeHint] = useState<string>('');
   const [aiPowered, setAiPowered] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [excludeIds, setExcludeIds] = useState<string[]>([]);
@@ -1730,6 +1956,8 @@ export function PickForMeModal({
       if (res.ok && data?.ok && data?.pick) {
         setPick(data.pick);
         setWhyTonight(data.whyTonight || '');
+        setPacingLabel(data.pacingLabel || '');
+        setParentsSafeHint(data.parentsSafeHint || '');
         setAiPowered(Boolean(data.aiPowered));
         setExcludeIds((prev) => [...prev.slice(-8), String(data.pick.id)]);
       } else {
@@ -1981,7 +2209,16 @@ export function PickForMeModal({
                     <h4 className="mt-1.5 font-display text-base font-bold leading-snug text-white">
                       {pick.title} {pick.year && <span className="font-sans text-xs font-semibold text-gold/90">({pick.year})</span>}
                     </h4>
-                    {pick.runtime && <p className="text-[11px] text-zinc-400">{pick.runtime}</p>}
+                    {(pacingLabel || pick.runtime || parentsSafeHint) && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
+                        {(pacingLabel || pick.runtime) && <span>{pacingLabel || pick.runtime}</span>}
+                        {parentsSafeHint && (
+                          <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                            {parentsSafeHint}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {whyTonight && (
                       <p className="mt-2 border-l-2 border-gold/55 pl-2.5 text-xs leading-relaxed text-zinc-200">
                         {whyTonight}

@@ -4,6 +4,9 @@ import {
   loadState,
   buildProfilePrompt,
   callGemini,
+  callGeminiEmbedding,
+  cosineSimilarity,
+  buildItemEmbeddingText,
   fetchTmdbIndiaInfo
 } from '@/lib/curator.js';
 
@@ -185,6 +188,41 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, cached: false, ...payload });
     }
 
+    if (action === 'dnaMatches') {
+      const redis = getRedis();
+      const [state, rawEmb] = await Promise.all([
+        loadState(redis),
+        redis.get('cinemate:embeddings:v1')
+      ]);
+      const embCache: Record<string, { vec: number[] }> =
+        rawEmb ? (typeof rawEmb === 'string' ? JSON.parse(rawEmb) : rawEmb) : {};
+      const watchlist: any[] = Array.isArray(state.watchlist) ? state.watchlist : [];
+      const favs = watchlist.filter(
+        (w) => w.status === 'Watched' && Number(w.rating || 0) >= 4.5 && embCache[w.id]?.vec
+      );
+      if (!favs.length) {
+        return NextResponse.json({ ok: true, matches: {} });
+      }
+      const dim = embCache[favs[0].id].vec.length;
+      const centroid = new Array(dim).fill(0);
+      for (const f of favs) {
+        const v = embCache[f.id].vec;
+        for (let i = 0; i < dim; i++) centroid[i] += Number(v[i] || 0);
+      }
+      for (let i = 0; i < dim; i++) centroid[i] /= favs.length;
+
+      const matches: Record<string, number> = {};
+      for (const item of watchlist) {
+        const v = embCache[item.id]?.vec;
+        if (!v) continue;
+        const sim = cosineSimilarity(v, centroid);
+        // Map typical embedding cosine range [0.45, 0.85] -> [65, 99]%
+        const pct = Math.max(60, Math.min(99, Math.round(55 + (sim - 0.35) * 95)));
+        matches[item.id] = pct;
+      }
+      return NextResponse.json({ ok: true, matches });
+    }
+
     return NextResponse.json({ ok: false, error: 'Unknown GET action' }, { status: 400 });
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: String(err?.message || err) }, { status: 500 });
@@ -198,6 +236,90 @@ export async function POST(req: NextRequest) {
     const title = String(body.title || '').trim();
     const year = String(body.year || '').trim();
     const type = String(body.type || 'movie').trim();
+
+    if (action === 'vibeSearch') {
+      const query = String(body.query || '').trim();
+      const scope = String(body.scope || 'all');
+      if (!query) {
+        return NextResponse.json({ ok: false, error: 'Search query is required' }, { status: 400 });
+      }
+      const redis = getRedis();
+      const [state, rawEmb] = await Promise.all([
+        loadState(redis),
+        redis.get('cinemate:embeddings:v1')
+      ]);
+      const embCache: Record<string, { textHash: string; vec: number[] }> =
+        rawEmb ? (typeof rawEmb === 'string' ? JSON.parse(rawEmb) : rawEmb) : {};
+      const watchlist: any[] = Array.isArray(state.watchlist) ? state.watchlist : [];
+      const pool = watchlist.filter((w) => {
+        if (scope === 'watched') return w.status === 'Watched';
+        if (scope === 'active') return (w.status || 'To Watch') !== 'Watched' && w.section !== 'future';
+        return true;
+      });
+
+      // Lazily embed uncached items in batches of 10 (max 30 per call to stay well within timeout)
+      const missing: Array<{ item: any; text: string; hash: string }> = [];
+      for (const item of pool) {
+        const text = buildItemEmbeddingText(item);
+        const hash = `${text.length}:${text.slice(0, 48)}`;
+        if (!embCache[item.id]?.vec || embCache[item.id]?.textHash !== hash) {
+          missing.push({ item, text, hash });
+        }
+      }
+      let cacheDirty = false;
+      for (let i = 0; i < Math.min(missing.length, 30); i += 10) {
+        const batch = missing.slice(i, i + 10);
+        const vecs = await Promise.all(
+          batch.map((b) => callGeminiEmbedding(b.text, { taskType: 'RETRIEVAL_DOCUMENT', dimensionality: 768 }))
+        );
+        batch.forEach((b, idx) => {
+          if (Array.isArray(vecs[idx]) && vecs[idx]!.length) {
+            embCache[b.item.id] = { textHash: b.hash, vec: vecs[idx]! };
+            cacheDirty = true;
+          }
+        });
+      }
+      if (cacheDirty) {
+        await redis.set('cinemate:embeddings:v1', JSON.stringify(embCache));
+      }
+
+      const qVec = await callGeminiEmbedding(query, { taskType: 'RETRIEVAL_QUERY', dimensionality: 768 });
+      if (!qVec) {
+        return NextResponse.json({ ok: false, error: 'Could not generate Vibe Search embedding.' }, { status: 500 });
+      }
+
+      // Compute Taste DNA centroid from 4.5+ Watched favorites
+      const favs = watchlist.filter(
+        (w) => w.status === 'Watched' && Number(w.rating || 0) >= 4.5 && embCache[w.id]?.vec
+      );
+      let centroid: number[] | null = null;
+      if (favs.length) {
+        const dim = qVec.length;
+        centroid = new Array(dim).fill(0);
+        for (const f of favs) {
+          const v = embCache[f.id].vec;
+          for (let i = 0; i < dim; i++) centroid[i] += Number(v[i] || 0);
+        }
+        for (let i = 0; i < dim; i++) centroid[i] /= favs.length;
+      }
+
+      const matches = pool
+        .map((item) => {
+          const v = embCache[item.id]?.vec;
+          if (!v) return null;
+          const sim = cosineSimilarity(qVec, v);
+          const vibePct = Math.max(50, Math.min(99, Math.round(52 + (sim - 0.32) * 95)));
+          const dnaPct = centroid
+            ? Math.max(60, Math.min(99, Math.round(55 + (cosineSimilarity(v, centroid) - 0.35) * 95)))
+            : undefined;
+          return { id: item.id, score: sim, vibePct, dnaPct };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 15);
+
+      return NextResponse.json({ ok: true, matches });
+    }
 
     if (!title) {
       return NextResponse.json({ ok: false, error: 'Title is required' }, { status: 400 });
@@ -278,6 +400,115 @@ export async function POST(req: NextRequest) {
       }
       await redis.set(cacheKey, JSON.stringify(deepDive), { ex: 30 * 86400 });
       return NextResponse.json({ ok: true, cached: false, deepDive });
+    }
+
+    if (action === 'parentsSafe') {
+      const cacheKey = `cinemate:insight:parentssafe:${slug}`;
+      if (!body.force) {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+          const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+          if (parsed?.rating) return NextResponse.json({ ok: true, cached: true, parentsSafe: parsed });
+        }
+      }
+      const prompt = [
+        `Evaluate living-room / family viewing suitability for "${title}" (${year || 'N/A'}) [${type === 'series' ? 'Web Series' : 'Movie'}].`,
+        'Return ONLY a valid JSON object with keys:',
+        '{',
+        '  "rating": "Parents-Safe" | "Mild Caution" | "Solo Only",',
+        '  "nudity": "None" | "Mild / Brief" | "Moderate" | "Explicit",',
+        '  "profanity": "Clean" | "Mild" | "Moderate" | "Heavy (Cuss Words)",',
+        '  "violence": "Light" | "Moderate Action" | "Intense / Bloody",',
+        '  "verdict": "1-2 crisp, practical sentences on whether this is safe on the living room TV with parents around."',
+        '}'
+      ].join('\n');
+      const raw = await callGemini({
+        parts: [{ text: prompt }],
+        temperature: 0.3,
+        jsonMode: true,
+        model: 'gemini-4-neon',
+        useSearch: true,
+        thinkingBudget: 512
+      });
+      const parentsSafe = parseJsonObject(raw);
+      if (!parentsSafe) {
+        return NextResponse.json({ ok: false, error: 'Could not run Parents-Safe check.' }, { status: 500 });
+      }
+      await redis.set(cacheKey, JSON.stringify(parentsSafe), { ex: 30 * 86400 });
+      return NextResponse.json({ ok: true, cached: false, parentsSafe });
+    }
+
+    if (action === 'seasonRecap') {
+      const seasonLabel = String(body.seasonLabel || 'prior seasons').trim();
+      const cacheKey = `cinemate:insight:recap:${slug}:${slugify(seasonLabel)}`;
+      if (!body.force) {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+          const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+          if (parsed?.recapSummary) return NextResponse.json({ ok: true, cached: true, recap: parsed });
+        }
+      }
+      const prompt = [
+        `Create a crisp, SPOILER-FREE-FOR-NEW-SEASONS "Previously On..." refresher for "${title}" (${year || 'N/A'}) covering ${seasonLabel}.`,
+        'Do NOT spoil any unreleased or upcoming season. Focus on key characters, stakes, and where the story left off.',
+        'Return ONLY a valid JSON object with keys:',
+        '{',
+        '  "recappedUpTo": "e.g. Seasons 1–2 Refresher",',
+        '  "recapSummary": "3-4 engaging sentences catching the viewer up on the core plot and ending cliffhanger/status.",',
+        '  "keyCharacters": ["3-4 brief character reminders: Name — role/status"],',
+        '  "unresolvedThreads": ["2-3 lingering questions heading into the next chapter"]',
+        '}'
+      ].join('\n');
+      const raw = await callGemini({
+        parts: [{ text: prompt }],
+        temperature: 0.35,
+        jsonMode: true,
+        model: 'gemini-4-neon',
+        thinkingBudget: 1024
+      });
+      const recap = parseJsonObject(raw);
+      if (!recap) {
+        return NextResponse.json({ ok: false, error: 'Could not generate Season Recap.' }, { status: 500 });
+      }
+      await redis.set(cacheKey, JSON.stringify(recap), { ex: 30 * 86400 });
+      return NextResponse.json({ ok: true, cached: false, recap });
+    }
+
+    if (action === 'universeGraph') {
+      const cacheKey = `cinemate:insight:universe:${slug}`;
+      if (!body.force) {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+          const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+          if (Array.isArray(parsed?.nodes)) return NextResponse.json({ ok: true, cached: true, universe: parsed });
+        }
+      }
+      const prompt = [
+        `Map the connected cinematic/TV universe, prequels, sequels, spin-offs, or anthology installments for "${title}" (${year || 'N/A'}) [${type === 'series' ? 'Web Series' : 'Movie'}] with India OTT platforms.`,
+        'Include verified connections (e.g., The Family Man ↔ Farzi ↔ Citadel: Honey Bunny, Scam 1992 → Scam 2003 → Scam 2010, etc.). If it is a standalone title with no spin-offs/sequels, return nodes with just this title and note standalone.',
+        'Return ONLY a valid JSON object with keys:',
+        '{',
+        '  "universeName": "Name of Universe / Franchise or Standalone",',
+        '  "watchOrderTip": "1 crisp sentence on recommended watch order",',
+        '  "nodes": [',
+        '    {"order": 1, "title": "", "year": "", "type": "movie"|"series", "relation": "Original"|"Sequel"|"Spin-Off"|"Shared Universe"|"Anthology", "ott": "Prime Video / Netflix / etc.", "note": "1 short line on connection"}',
+        '  ]',
+        '}'
+      ].join('\n');
+      const raw = await callGemini({
+        parts: [{ text: prompt }],
+        temperature: 0.3,
+        jsonMode: true,
+        model: 'gemini-4-neon',
+        useSearch: true,
+        thinkingBudget: 1024
+      });
+      const universe = parseJsonObject(raw);
+      if (!universe || !Array.isArray(universe.nodes)) {
+        return NextResponse.json({ ok: false, error: 'Could not map Connected Universe.' }, { status: 500 });
+      }
+      await redis.set(cacheKey, JSON.stringify(universe), { ex: 30 * 86400 });
+      return NextResponse.json({ ok: true, cached: false, universe });
     }
 
     return NextResponse.json({ ok: false, error: 'Unknown POST action' }, { status: 400 });
