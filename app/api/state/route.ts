@@ -667,41 +667,93 @@ export async function POST(req: NextRequest) {
       const now = new Date().toISOString();
       const watchedAt = now.slice(0, 10);
 
+      const rawPartIdx = body.partIndex;
+      const hasSinglePart =
+        rawPartIdx !== undefined &&
+        rawPartIdx !== null &&
+        Number.isInteger(Number(rawPartIdx)) &&
+        Number(rawPartIdx) >= 0 &&
+        Array.isArray(rec.parts) &&
+        rec.parts.length >= 2;
+      const singlePartIdx = hasSinglePart ? Number(rawPartIdx) : -1;
+
+      const existingForMerge = state.watchlist.find(
+        (x: any) => String(x.title || '').trim().toLowerCase() === cleanTitle.toLowerCase()
+      );
+
       const totalSeasons = Number(body.totalSeasons || 0);
       const watchedSeasons: number[] = Array.isArray(body.watchedSeasons)
         ? body.watchedSeasons.map((n: any) => Number(n)).filter((n: number) => Number.isFinite(n) && n >= 1)
         : [];
-      const isPartial = totalSeasons >= 2 && watchedSeasons.length > 0 && watchedSeasons.length < totalSeasons;
-      const watchedSet = new Set(watchedSeasons);
-      const remainingSeasons = isPartial
-        ? Array.from({ length: totalSeasons }, (_, i) => i + 1).filter((s) => !watchedSet.has(s))
-        : [];
-      const nextStatus = isPartial ? 'Half-Watched' : 'Watched';
-      const nextProgress = isPartial
-        ? `Watched ${formatSeasonRange(watchedSeasons)} • Up Next: ${formatSeasonRange(remainingSeasons)}`
-        : '';
-      const nextParts =
-        totalSeasons >= 2
-          ? Array.from({ length: totalSeasons }, (_, i) => {
-              const s = i + 1;
-              return {
-                label: `S${s}`,
-                title: `Season ${s}`,
-                status: isPartial ? (watchedSet.has(s) ? 'Watched' : 'To Watch') : 'Watched'
-              };
-            })
-          : Array.isArray(rec.parts) && rec.parts.length >= 2
-          ? rec.parts.map((pt: any, idx: number) => ({
-              label: String(pt?.label || `Part ${idx + 1}`),
-              title: String(pt?.title || `${cleanTitle} ${idx + 1}`),
-              year: String(pt?.year || ''),
-              runtime: String(pt?.runtime || ''),
-              ott: String(pt?.ott || ''),
-              note: String(pt?.note || ''),
-              status: 'Watched',
-              rating
-            }))
+
+      let nextParts: any[] = [];
+      let isPartial = false;
+      let nextStatus = 'Watched';
+      let nextProgress = '';
+
+      if (hasSinglePart) {
+        const existingParts = Array.isArray(existingForMerge?.parts) ? existingForMerge.parts : [];
+        nextParts = rec.parts.map((pt: any, idx: number) => {
+          const prev = existingParts[idx] || {};
+          const isTarget = idx === singlePartIdx;
+          return {
+            label: String(pt?.label || prev?.label || `Part ${idx + 1}`),
+            title: String(pt?.title || prev?.title || `${cleanTitle} ${idx + 1}`),
+            year: String(pt?.year || prev?.year || ''),
+            runtime: String(pt?.runtime || prev?.runtime || ''),
+            ott: String(pt?.ott || prev?.ott || ''),
+            note: String(pt?.note || prev?.note || ''),
+            status: isTarget ? 'Watched' : String(prev?.status || 'To Watch'),
+            ...(isTarget
+              ? { rating }
+              : prev?.rating !== undefined
+              ? { rating: prev.rating }
+              : {})
+          };
+        });
+        const watchedLabels = nextParts.filter((p) => p.status === 'Watched').map((p) => p.label);
+        const remainingLabels = nextParts.filter((p) => p.status !== 'Watched').map((p) => p.label);
+        isPartial = remainingLabels.length > 0;
+        nextStatus = isPartial ? 'Half-Watched' : 'Watched';
+        nextProgress = isPartial
+          ? `Watched ${watchedLabels.join(', ')} • Up Next: ${remainingLabels.join(', ')}`
+          : '';
+      } else {
+        isPartial = totalSeasons >= 2 && watchedSeasons.length > 0 && watchedSeasons.length < totalSeasons;
+        const watchedSet = new Set(watchedSeasons);
+        const remainingSeasons = isPartial
+          ? Array.from({ length: totalSeasons }, (_, i) => i + 1).filter((s) => !watchedSet.has(s))
           : [];
+        nextStatus = isPartial ? 'Half-Watched' : 'Watched';
+        nextProgress = isPartial
+          ? `Watched ${formatSeasonRange(watchedSeasons)} • Up Next: ${formatSeasonRange(remainingSeasons)}`
+          : '';
+        nextParts =
+          totalSeasons >= 2
+            ? Array.from({ length: totalSeasons }, (_, i) => {
+                const s = i + 1;
+                const prev = Array.isArray(existingForMerge?.parts) ? existingForMerge.parts[i] : null;
+                const sWatched = isPartial ? watchedSet.has(s) : true;
+                return {
+                  label: `S${s}`,
+                  title: `Season ${s}`,
+                  status: sWatched ? 'Watched' : String(prev?.status === 'Watched' ? 'Watched' : 'To Watch'),
+                  ...(sWatched ? { rating } : prev?.rating !== undefined ? { rating: prev.rating } : {})
+                };
+              })
+            : Array.isArray(rec.parts) && rec.parts.length >= 2
+            ? rec.parts.map((pt: any, idx: number) => ({
+                label: String(pt?.label || `Part ${idx + 1}`),
+                title: String(pt?.title || `${cleanTitle} ${idx + 1}`),
+                year: String(pt?.year || ''),
+                runtime: String(pt?.runtime || ''),
+                ott: String(pt?.ott || ''),
+                note: String(pt?.note || ''),
+                status: 'Watched',
+                rating
+              }))
+            : [];
+      }
 
       // Standardize & promote any genuinely new Genre or Mood into Taste Profile + save rating into Taste DNA
       const { cleanedGenres: chatWatchedGenres, cleanedMoods: chatWatchedMoods } = promoteAndNormalizeTasteTags(
@@ -709,7 +761,10 @@ export async function POST(req: NextRequest) {
         rec.genres,
         rec.mood
       );
-      state.profileMemory.watchedRatings = { ...(state.profileMemory.watchedRatings || {}), [cleanTitle]: rating };
+      const ratingKey = hasSinglePart && nextParts[singlePartIdx]?.title
+        ? String(nextParts[singlePartIdx].title).trim()
+        : cleanTitle;
+      state.profileMemory.watchedRatings = { ...(state.profileMemory.watchedRatings || {}), [ratingKey]: rating };
 
       const existing = state.watchlist.find(
         (x: any) => String(x.title || '').trim().toLowerCase() === cleanTitle.toLowerCase()

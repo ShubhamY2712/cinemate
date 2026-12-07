@@ -1369,7 +1369,7 @@ export default function CineMateApp() {
   const handleMarkWatchedFromChat = (
     rec: RecommendedItem,
     rating: number,
-    seasonOpts?: { watchedSeasons?: number[]; totalSeasons?: number }
+    seasonOpts?: { watchedSeasons?: number[]; totalSeasons?: number; partIndex?: number; partLabel?: string }
   ) => {
     requireUnlock(async (pin) => {
       const res = await apiPost(
@@ -1378,7 +1378,8 @@ export default function CineMateApp() {
           item: rec,
           rating,
           watchedSeasons: seasonOpts?.watchedSeasons,
-          totalSeasons: seasonOpts?.totalSeasons
+          totalSeasons: seasonOpts?.totalSeasons,
+          partIndex: seasonOpts?.partIndex
         },
         pin
       );
@@ -1386,7 +1387,9 @@ export default function CineMateApp() {
         setWatchlist(res.watchlist);
         if (res.profileMemory) setProfileMemory(res.profileMemory);
         persistCache(res.watchlist, recommended);
-        if (res.partialSummary) {
+        if (seasonOpts?.partLabel) {
+          showToast(`Marked ${seasonOpts.partLabel} of "${rec.title}" (★ ${rating.toFixed(1)}) as Watched!`);
+        } else if (res.partialSummary) {
           showToast(`Saved "${rec.title}" (${res.partialSummary})!`);
         } else {
           showToast(`Saved "${rec.title}" (★ ${rating.toFixed(1)}) to Watched Vault!`);

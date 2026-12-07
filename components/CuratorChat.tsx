@@ -110,7 +110,7 @@ export default function CuratorChat({
   onMarkWatched: (
     rec: RecommendedItem,
     rating: number,
-    seasonOpts?: { watchedSeasons?: number[]; totalSeasons?: number }
+    seasonOpts?: { watchedSeasons?: number[]; totalSeasons?: number; partIndex?: number; partLabel?: string }
   ) => void;
   onToggleFavourite: (rec: RecommendedItem) => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
@@ -718,18 +718,8 @@ export default function CuratorChat({
                 {(m.recommendations || []).length > 0 && (
                   <div className="mt-4 space-y-4">
                     {(m.recommendations || []).map((r, rIdx) => {
-                      const normTitle = String(r.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
-                      const matchedWl = watchlist.find(
-                        (w) => String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === normTitle
-                      );
-                      const inCinephile = Boolean(matchedWl && matchedWl.status !== 'Watched');
-                      const isWatched = Boolean(matchedWl && matchedWl.status === 'Watched');
-                      const isFavourite = (profileMemory?.watchedAndLoved || []).some(
-                        (f) => String(f || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === normTitle
-                      );
                       const cardKey = `${idx}_${r.id || r.title}_${rIdx}`;
                       const pickerOpen = ratingPickerKey === cardKey;
-                      const ottCls = ottBadgeClass(r.ott || '');
                       const formatLabel = r.type === 'series' ? 'Web Series' : 'Movie';
                       const genresList = normalizeGenresForDisplay(r.genres, profileMemory?.extraGenres || [], true).slice(0, 3);
                       const moodsList = normalizeMoodsForDisplay(r.mood, profileMemory?.extraMoods || [], true).slice(0, 2);
@@ -738,7 +728,8 @@ export default function CuratorChat({
                       const isSwipeCard = rawParts.length >= 2;
                       const totalSlides = isSwipeCard ? rawParts.length + 1 : 1;
                       const curSlide = Math.min(cardSlideMap[cardKey] || 0, totalSlides - 1);
-                      const activePart = isSwipeCard && curSlide >= 1 ? rawParts[curSlide - 1] : null;
+                      const activePartIdx = isSwipeCard && curSlide >= 1 ? curSlide - 1 : -1;
+                      const activePart = activePartIdx >= 0 ? rawParts[activePartIdx] : null;
                       const slideTitle = activePart ? activePart.title || `${r.title} — ${activePart.label}` : r.title;
                       const slideYear = activePart ? activePart.year || r.year : r.year;
                       const slideOtt = activePart ? activePart.ott || r.ott : r.ott;
@@ -752,9 +743,42 @@ export default function CuratorChat({
                             year: slideYear || '',
                             ott: slideOtt || r.ott,
                             runtime: slideRuntime || r.runtime,
-                            summary: slideSummary || r.summary
+                            summary: slideSummary || r.summary,
+                            parts: undefined
                           }
                         : r;
+
+                      const normParentTitle = String(r.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+                      const normSlideTitle = String(slideTitle || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase();
+                      const matchedParentWl = watchlist.find(
+                        (w) => String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === normParentTitle
+                      );
+                      const matchedSlideWl = activePart
+                        ? watchlist.find(
+                            (w) => String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === normSlideTitle
+                          )
+                        : null;
+                      const matchedPartObj =
+                        activePart && Array.isArray(matchedParentWl?.parts)
+                          ? matchedParentWl.parts[activePartIdx] ||
+                            matchedParentWl.parts.find(
+                              (p) =>
+                                String(p.title || '').trim().toLowerCase() === normSlideTitle ||
+                                String(p.label || '').trim().toLowerCase() === String(activePart.label || '').trim().toLowerCase()
+                            )
+                          : null;
+                      const isWatched = activePart
+                        ? Boolean(matchedPartObj?.status === 'Watched' || matchedSlideWl?.status === 'Watched')
+                        : Boolean(matchedParentWl && matchedParentWl.status === 'Watched');
+                      const activeRating = activePart
+                        ? Number(matchedPartObj?.rating ?? matchedSlideWl?.rating ?? 0)
+                        : Number(matchedParentWl?.rating ?? 0);
+                      const inCinephile = activePart
+                        ? Boolean((matchedParentWl || matchedSlideWl) && !isWatched)
+                        : Boolean(matchedParentWl && matchedParentWl.status !== 'Watched');
+                      const isFavourite = (profileMemory?.watchedAndLoved || []).some(
+                        (f) => String(f || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === normSlideTitle
+                      );
                       const luxuryIconBase =
                         'flex h-10 w-full items-center justify-center rounded-xl border transition duration-200 active:scale-95 shadow-[inset_0_1px_0_rgba(247,232,188,0.14)]';
                       const luxuryIconIdle =
@@ -779,7 +803,11 @@ export default function CuratorChat({
                             delete cardTouchRef.current[cardKey];
                             if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.15) {
                               const nextIdx = dx < 0 ? Math.min(totalSlides - 1, curSlide + 1) : Math.max(0, curSlide - 1);
-                              setCardSlideMap((prev) => ({ ...prev, [cardKey]: nextIdx }));
+                              if (nextIdx !== curSlide) {
+                                setCardSlideMap((prev) => ({ ...prev, [cardKey]: nextIdx }));
+                                if (ratingPickerKey === cardKey) setRatingPickerKey(null);
+                                if (addPickerKey === cardKey) setAddPickerKey(null);
+                              }
                             }
                           }}
                           className="group relative overflow-hidden rounded-3xl border border-[#D4AF37]/30 bg-gradient-to-br from-[#0e1513] via-[#0b0d13] to-[#12100b] shadow-[0_18px_46px_rgba(0,0,0,0.6)] ring-1 ring-inset ring-[#D4AF37]/10 transition duration-300 hover:border-[#D4AF37]/50"
@@ -843,7 +871,7 @@ export default function CuratorChat({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenWatchedPicker(cardKey, slideRec)}
-                                  title={isWatched ? `Watched (★ ${Number(matchedWl?.rating || 0).toFixed(1)}) — tap to update rating` : 'Mark as Watched'}
+                                  title={isWatched ? `Watched (★ ${activeRating.toFixed(1)}) — tap to update rating` : `Mark ${activePart ? activePart.label : 'as'} Watched`}
                                   aria-label="Mark as Watched"
                                   className={`${luxuryIconBase} ${isWatched || pickerOpen ? luxuryIconActive : luxuryIconIdle}`}
                                 >
@@ -988,7 +1016,7 @@ export default function CuratorChat({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenWatchedPicker(cardKey, slideRec)}
-                                  title={isWatched ? `Watched (★ ${Number(matchedWl?.rating || 0).toFixed(1)}) — tap to update rating` : 'Mark as Watched'}
+                                  title={isWatched ? `Watched (★ ${activeRating.toFixed(1)}) — tap to update rating` : `Mark ${activePart ? activePart.label : 'as'} Watched`}
                                   aria-label="Mark as Watched"
                                   className={`${luxuryIconBase} ${isWatched || pickerOpen ? luxuryIconActive : luxuryIconIdle}`}
                                 >
@@ -1010,7 +1038,7 @@ export default function CuratorChat({
                               <AnimatePresence>
                                 {pickerOpen && (() => {
                                   const totalS = seasonCountMap[cardKey] || 1;
-                                  const isMulti = r.type === 'series' && totalS >= 2;
+                                  const isMulti = !activePart && r.type === 'series' && totalS >= 2;
                                   const allSelected = isMulti && selectedSeasons.length === totalS;
                                   const remaining = isMulti
                                     ? Array.from({ length: totalS }, (_, i) => i + 1).filter((s) => !selectedSeasons.includes(s))
@@ -1074,7 +1102,7 @@ export default function CuratorChat({
                                       )}
                                       <div className="flex flex-wrap items-center justify-between gap-2">
                                         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-gold/85">
-                                          <Star className="h-3.5 w-3.5 fill-gold text-gold" /> Rate for Taste DNA
+                                          <Star className="h-3.5 w-3.5 fill-gold text-gold" /> {activePart ? `Rate ${activePart.label}` : 'Rate for Taste DNA'}
                                         </span>
                                         <div className="flex flex-wrap items-center gap-1">
                                           {[1, 2, 3, 3.5, 4, 4.5, 5].map((val) => (
@@ -1085,12 +1113,16 @@ export default function CuratorChat({
                                                 onMarkWatched(
                                                   r,
                                                   val,
-                                                  isMulti ? { watchedSeasons: selectedSeasons, totalSeasons: totalS } : undefined
+                                                  activePart
+                                                    ? { partIndex: activePartIdx, partLabel: activePart.label }
+                                                    : isMulti
+                                                    ? { watchedSeasons: selectedSeasons, totalSeasons: totalS }
+                                                    : undefined
                                                 );
                                                 setRatingPickerKey(null);
                                               }}
                                               className={`rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums transition active:scale-95 ${
-                                                isWatched && Number(matchedWl?.rating) === val
+                                                isWatched && activeRating === val
                                                   ? 'bg-gold text-obsidian'
                                                   : 'text-gold/90 hover:bg-gold/20 hover:text-gold'
                                               }`}
@@ -1191,7 +1223,11 @@ export default function CuratorChat({
                                   <button
                                     key={sIdx}
                                     type="button"
-                                    onClick={() => setCardSlideMap((prev) => ({ ...prev, [cardKey]: sIdx }))}
+                                    onClick={() => {
+                                      setCardSlideMap((prev) => ({ ...prev, [cardKey]: sIdx }));
+                                      if (ratingPickerKey === cardKey) setRatingPickerKey(null);
+                                      if (addPickerKey === cardKey) setAddPickerKey(null);
+                                    }}
                                     className={`rounded-full px-2.5 py-1 text-[10px] font-semibold tracking-wide transition ${
                                       isAct
                                         ? 'border border-[#D4AF37]/60 bg-[#D4AF37]/18 text-[#FAF0D0] shadow-[0_0_12px_rgba(212,175,55,0.2)]'
