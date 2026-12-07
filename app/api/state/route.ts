@@ -9,7 +9,7 @@ import {
   callGemini
 } from '@/lib/curator.js';
 import { extractUpcomingFromWatchedItem, routeUpcomingChapter } from '@/lib/cineradar';
-import { runDiscoveryTask } from '@/lib/discoverTask';
+import { runDiscoveryTask, scanNextChaptersForWatched } from '@/lib/discoverTask';
 import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, normalizeGenresForDisplay, normalizeMoodsForDisplay } from '@/lib/formatChat';
 
 export const dynamic = 'force-dynamic';
@@ -947,6 +947,16 @@ export async function POST(req: NextRequest) {
         watchlist: state.watchlist,
         cineradar: state.cineradar || [],
         note: info?.note || ''
+      });
+    }
+
+    if (action === 'scanWatchedVault') {
+      await scanNextChaptersForWatched(state);
+      await saveState(redis, state);
+      return NextResponse.json({
+        ok: true,
+        watchlist: state.watchlist,
+        cineradar: state.cineradar || []
       });
     }
 

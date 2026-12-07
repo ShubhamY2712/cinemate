@@ -23,7 +23,7 @@ function formatMonthYear(dateStr?: string): string {
 }
 
 // Live TMDB scanner for Watched Vault & Favourites: detects Returning Seasons (TV) and Upcoming Sequels (Movies)
-async function scanNextChaptersForWatched(state: any) {
+export async function scanNextChaptersForWatched(state: any) {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return;
 
