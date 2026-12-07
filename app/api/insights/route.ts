@@ -8,7 +8,9 @@ import {
   callGeminiEmbedding,
   cosineSimilarity,
   buildItemEmbeddingText,
-  fetchTmdbIndiaInfo
+  fetchTmdbIndiaInfo,
+  callGeminiTTS,
+  callGeminiImage
 } from '@/lib/curator.js';
 
 export const dynamic = 'force-dynamic';
@@ -261,6 +263,138 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || '');
+
+    // Phase 3: Radio CineMate — 60s Spoken Weekend Briefing (cached 12h)
+    if (action === 'radioBriefing') {
+      const redis = getRedis();
+      const cacheKey = 'cinemate:radio:briefing:v1';
+      if (!body.force) {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+          const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+          if (parsed?.audioBase64 && parsed?.script) {
+            return NextResponse.json({ ok: true, cached: true, ...parsed });
+          }
+        }
+      }
+
+      const state = await loadState(redis);
+      const watchlist: any[] = Array.isArray(state.watchlist) ? state.watchlist : [];
+      const recommended: any[] = Array.isArray(state.recommended) ? state.recommended : [];
+      const toWatch = watchlist
+        .filter((w) => w.section !== 'future' && (w.status || 'To Watch') === 'To Watch')
+        .slice(0, 8)
+        .map((w) => `${w.title} (${w.ott || 'OTT'})`);
+      const picks = recommended.slice(0, 5).map((r) => `${r.title} (${r.ott || 'OTT'})`);
+      const shifts = watchlist
+        .filter((w) => w.ottShiftAlert)
+        .slice(0, 4)
+        .map((w) => `${w.title}: ${w.ottShiftAlert}`);
+
+      const scriptPrompt = [
+        'Write a crisp, charismatic 45-to-60 second spoken radio briefing (~110-135 words) for "Radio CineMate", a private cinema club in India.',
+        'Use natural spoken English with warm, late-night FM cinema host energy—NO markdown, NO bullet points, NO stage directions, NO asterisks.',
+        `User To-Watch highlights: ${toWatch.join(', ') || 'Queue ready for new picks'}.`,
+        `Fresh Cinepicks: ${picks.join(', ') || 'None queued yet'}.`,
+        shifts.length ? `OTT Radar alerts: ${shifts.join('; ')}.` : '',
+        'Include 1 quick spoiler-free tonight recommendation and 1 weekend binge highlight. Keep it effortless and stylish.'
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const script = (
+        await callGemini({
+          parts: [{ text: scriptPrompt }],
+          temperature: 0.65,
+          model: 'gemini-4-hydrogen',
+          thinkingBudget: 256
+        })
+      )
+        .replace(/[*#_`]/g, '')
+        .trim();
+
+      const audio = await callGeminiTTS({
+        text: script,
+        style: 'warm, charismatic late-night FM cinema concierge, relaxed and polished',
+        voice: 'Charon'
+      });
+
+      const payload = {
+        script,
+        audioBase64: audio.base64,
+        mimeType: audio.mimeType,
+        generatedAt: new Date().toISOString()
+      };
+      await redis.set(cacheKey, JSON.stringify(payload), { ex: 12 * 3600 });
+      return NextResponse.json({ ok: true, cached: false, ...payload });
+    }
+
+    // Phase 3: On-Demand TTS for Previously On Recaps & Curator Replies
+    if (action === 'ttsSpeak') {
+      const redis = getRedis();
+      const text = String(body.text || '').replace(/[*#_`]/g, '').trim();
+      if (!text) {
+        return NextResponse.json({ ok: false, error: 'Missing text to speak.' }, { status: 400 });
+      }
+      const cacheKey = body.cacheKey ? `cinemate:tts:${slugify(String(body.cacheKey))}` : '';
+      if (cacheKey && !body.force) {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+          const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+          if (parsed?.audioBase64) return NextResponse.json({ ok: true, cached: true, ...parsed });
+        }
+      }
+      const audio = await callGeminiTTS({
+        text: text.slice(0, 2800),
+        style: String(body.style || 'crisp, cinematic narrator, warm and clear'),
+        voice: String(body.voice || 'Charon')
+      });
+      const payload = { audioBase64: audio.base64, mimeType: audio.mimeType };
+      if (cacheKey) {
+        await redis.set(cacheKey, JSON.stringify(payload), { ex: 7 * 86400 });
+      }
+      return NextResponse.json({ ok: true, cached: false, ...payload });
+    }
+
+    // Phase 3: Bespoke Editorial Wrapped Poster (Nano Banana 2)
+    if (action === 'wrappedPoster') {
+      const redis = getRedis();
+      const topTitles = Array.isArray(body.topTitles) ? body.topTitles.slice(0, 4) : [];
+      const topGenres = Array.isArray(body.topGenres) ? body.topGenres.slice(0, 3) : [];
+      const personaTitle = String(body.personaTitle || 'The Obsidian Auteur').trim();
+      const cacheSlug = slugify([personaTitle, ...topTitles].join('-')) || 'default';
+      const cacheKey = `cinemate:wrapped:poster:${cacheSlug}`;
+
+      if (!body.force) {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+          const parsed = typeof cached === 'string' ? JSON.parse(cached) : cached;
+          if (parsed?.imageBase64) return NextResponse.json({ ok: true, cached: true, ...parsed });
+        }
+      }
+
+      const posterPrompt = [
+        'Luxury editorial cinema poster for a private velvet screening club ("CineMate Wrapped"), vertical 9:16 composition.',
+        'Palette: deep obsidian black (#07090F), brushed 24k champagne gold (#D4AF37), subtle emerald shadow (#0C261E), warm tungsten rim light.',
+        `Visual mood & motifs inspired by ${topGenres.join(', ') || 'noir thriller and prestige drama'} cinema, subtly evoking iconic visual elements from ${topTitles.join(', ') || 'modern prestige films'} without copying faces or copyrighted logos.`,
+        `Minimalist Art-Deco geometric framing, vintage 35mm anamorphic lens flare, velvet curtains, golden light beam, zero cluttered paragraphs of text—only a refined gold title emblem reading "CINEMATE" at the top and "${personaTitle.toUpperCase()}" subtly engraved at the bottom.`
+      ].join(' ');
+
+      const img = await callGeminiImage({
+        prompt: posterPrompt,
+        aspectRatio: '9:16',
+        imageSize: '1K'
+      });
+
+      const payload = {
+        imageBase64: img.base64,
+        mimeType: img.mimeType,
+        model: img.model
+      };
+      await redis.set(cacheKey, JSON.stringify(payload), { ex: 7 * 86400 });
+      return NextResponse.json({ ok: true, cached: false, ...payload });
+    }
+
     const title = String(body.title || '').trim();
     const year = String(body.year || '').trim();
     const type = String(body.type || 'movie').trim();

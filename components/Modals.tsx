@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
-import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw } from 'lucide-react';
+import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw, Volume2 } from 'lucide-react';
 
 function ChronoRewindIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string }) {
   return (
@@ -249,6 +249,10 @@ export function DetailDrawer({
   const [verdictMap, setVerdictMap] = useState<Record<string, any>>({});
   const [recapMap, setRecapMap] = useState<Record<string, any>>({});
   const [recapBusy, setRecapBusy] = useState(false);
+  const [recapAudioBusy, setRecapAudioBusy] = useState(false);
+  const [recapPlaying, setRecapPlaying] = useState(false);
+  const [recapAudioMap, setRecapAudioMap] = useState<Record<string, string>>({});
+  const recapAudioRef = React.useRef<HTMLAudioElement | null>(null);
   const [universeMap, setUniverseMap] = useState<Record<string, any>>({});
   const [universeBusy, setUniverseBusy] = useState(false);
   const [verdictBusy, setVerdictBusy] = useState(false);
@@ -418,6 +422,10 @@ export function DetailDrawer({
     setSlideIdx(clamped);
     setInlineRateOpen(false);
     setVerdictErr('');
+    if (recapAudioRef.current) {
+      recapAudioRef.current.pause();
+      setRecapPlaying(false);
+    }
   };
 
   // Lazy-fetch individual season/part TMDB details when viewing slide 1..N
@@ -1188,9 +1196,71 @@ export function DetailDrawer({
                               <ChronoRewindIcon className="h-4 w-4 shrink-0" />
                               <span>Previously On…</span>
                             </span>
-                            <span className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-0.5 text-[10px] font-semibold text-[#ebd594]">
-                              {seasonRecap.recappedUpTo}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={recapAudioBusy}
+                                onClick={async () => {
+                                  if (recapPlaying && recapAudioRef.current) {
+                                    recapAudioRef.current.pause();
+                                    setRecapPlaying(false);
+                                    return;
+                                  }
+                                  const cachedSrc = recapAudioMap[activePartKey];
+                                  if (cachedSrc) {
+                                    if (!recapAudioRef.current) recapAudioRef.current = new Audio(cachedSrc);
+                                    else recapAudioRef.current.src = cachedSrc;
+                                    recapAudioRef.current.onended = () => setRecapPlaying(false);
+                                    await recapAudioRef.current.play();
+                                    setRecapPlaying(true);
+                                    return;
+                                  }
+                                  setRecapAudioBusy(true);
+                                  try {
+                                    const spoken = [
+                                      `Previously on ${item.title}.`,
+                                      seasonRecap.recapSummary,
+                                      Array.isArray(seasonRecap.unresolvedThreads) && seasonRecap.unresolvedThreads.length
+                                        ? `Heading into next: ${seasonRecap.unresolvedThreads.join('. ')}`
+                                        : ''
+                                    ].filter(Boolean).join(' ');
+                                    const res = await fetch('/api/insights', {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({
+                                        action: 'ttsSpeak',
+                                        text: spoken,
+                                        cacheKey: `recap-${item.title}-${activePartKey}`,
+                                        style: 'crisp cinematic narrator, warm and engaging'
+                                      })
+                                    });
+                                    const d = await res.json();
+                                    if (d?.ok && d.audioBase64) {
+                                      const src = `data:${d.mimeType || 'audio/wav'};base64,${d.audioBase64}`;
+                                      setRecapAudioMap((prev) => ({ ...prev, [activePartKey]: src }));
+                                      if (!recapAudioRef.current) recapAudioRef.current = new Audio(src);
+                                      else recapAudioRef.current.src = src;
+                                      recapAudioRef.current.onended = () => setRecapPlaying(false);
+                                      await recapAudioRef.current.play();
+                                      setRecapPlaying(true);
+                                    } else {
+                                      setVerdictErr(d?.error || 'Could not generate audio recap.');
+                                    }
+                                  } catch {
+                                    setVerdictErr('Network error playing audio recap.');
+                                  } finally {
+                                    setRecapAudioBusy(false);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/12 px-2.5 py-0.5 text-[10px] font-bold text-[#F7E8BC] transition hover:bg-[#D4AF37]/25 disabled:opacity-50"
+                              >
+                                {recapPlaying ? <Pause className="h-2.5 w-2.5" /> : <Volume2 className="h-2.5 w-2.5" />}
+                                <span>{recapAudioBusy ? 'Voicing…' : recapPlaying ? 'Pause' : 'Listen'}</span>
+                              </button>
+                              <span className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-0.5 text-[10px] font-semibold text-[#ebd594]">
+                                {seasonRecap.recappedUpTo}
+                              </span>
+                            </div>
                           </div>
                           <p className="mt-2 leading-relaxed text-zinc-200">{seasonRecap.recapSummary}</p>
                           {Array.isArray(seasonRecap.keyCharacters) && seasonRecap.keyCharacters.length > 0 && (
@@ -2893,6 +2963,8 @@ export function WrappedModal({
 }) {
   const [slide, setSlide] = useState(0);
   const [sharing, setSharing] = useState(false);
+  const [aiPosterUrl, setAiPosterUrl] = useState<string>('');
+  const [aiPosterBusy, setAiPosterBusy] = useState(false);
 
   useEffect(() => {
     if (open) setSlide(0);
@@ -3173,21 +3245,72 @@ export function WrappedModal({
                       {summary.personaTitle}
                     </h3>
                     <p className="mt-3 max-w-xs text-sm leading-relaxed text-zinc-300">{summary.personaTagline}</p>
-                    <button
-                      type="button"
-                      disabled={sharing}
-                      onClick={async () => {
-                        setSharing(true);
-                        try {
-                          await generateAndShareWrappedCard(summary, showToast);
-                        } finally {
-                          setSharing(false);
-                        }
-                      }}
-                      className="btn-gold-luxury mt-7 inline-flex min-h-[46px] items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold disabled:opacity-50"
-                    >
-                      <Share2 className="h-4 w-4" /> {sharing ? 'Rendering Story Card…' : 'Share Wrapped Card'}
-                    </button>
+                    <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={sharing}
+                        onClick={async () => {
+                          setSharing(true);
+                          try {
+                            await generateAndShareWrappedCard(summary, showToast);
+                          } finally {
+                            setSharing(false);
+                          }
+                        }}
+                        className="btn-gold-luxury inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold disabled:opacity-50"
+                      >
+                        <Share2 className="h-4 w-4" /> {sharing ? 'Rendering Card…' : 'Share Wrapped Card'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={aiPosterBusy}
+                        onClick={async () => {
+                          setAiPosterBusy(true);
+                          try {
+                            const res = await fetch('/api/insights', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                action: 'wrappedPoster',
+                                personaTitle: summary.personaTitle,
+                                topGenres: (summary.topGenres || []).map((g: any) => (typeof g === 'string' ? g : g.label)),
+                                topTitles: vault.filter((v) => Number(v.rating || 0) >= 4.5).slice(0, 4).map((v) => v.title).concat(summary.crownJewel?.title ? [summary.crownJewel.title] : []).slice(0, 4)
+                              })
+                            });
+                            const d = await res.json();
+                            if (d?.ok && d.imageBase64) {
+                              setAiPosterUrl(`data:${d.mimeType || 'image/png'};base64,${d.imageBase64}`);
+                              showToast?.('Editorial Poster crafted with Nano Banana 2!');
+                            } else {
+                              showToast?.(d?.error || 'Could not generate AI poster right now.');
+                            }
+                          } catch {
+                            showToast?.('Network error generating AI poster.');
+                          } finally {
+                            setAiPosterBusy(false);
+                          }
+                        }}
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D4AF37]/45 bg-gradient-to-b from-[#17140d] to-[#0a0907] px-4 py-2.5 text-xs font-bold text-[#F7E8BC] shadow-[0_0_18px_rgba(212,175,55,0.16)] transition hover:border-[#D4AF37]/75 disabled:opacity-50"
+                      >
+                        <Sparkles className="h-4 w-4 text-[#D4AF37]" /> {aiPosterBusy ? 'Crafting Poster…' : aiPosterUrl ? 'Regenerate Poster' : 'AI Editorial Poster'}
+                      </button>
+                    </div>
+                    {aiPosterUrl && (
+                      <div className="mt-4 flex flex-col items-center gap-2">
+                        <img
+                          src={aiPosterUrl}
+                          alt="CineMate Editorial Wrapped Poster"
+                          className="max-h-52 rounded-2xl border border-[#D4AF37]/45 object-contain shadow-[0_14px_34px_rgba(0,0,0,0.65)]"
+                        />
+                        <a
+                          href={aiPosterUrl}
+                          download="cinemate-editorial-wrapped.png"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF37]/35 bg-[#D4AF37]/12 px-3 py-1 text-[11px] font-semibold text-[#F7E8BC] hover:bg-[#D4AF37]/25"
+                        >
+                          <Download className="h-3 w-3" /> Save Editorial Poster
+                        </a>
+                      </div>
+                    )}
                   </>
                 )}
               </motion.div>

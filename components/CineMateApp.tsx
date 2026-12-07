@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Film,
   Sparkles,
+  Volume2,
   Bell,
   MessageSquare,
   Lock,
@@ -237,6 +238,51 @@ export default function CineMateApp() {
   const [pushTestBusy, setPushTestBusy] = useState(false);
   const [pushMenuOpen, setPushMenuOpen] = useState(false);
   const [discoverBusy, setDiscoverBusy] = useState(false);
+  const [radioBusy, setRadioBusy] = useState(false);
+  const [radioPlaying, setRadioPlaying] = useState(false);
+  const [radioData, setRadioData] = useState<{ script: string; audioSrc: string } | null>(null);
+  const [radioScriptOpen, setRadioScriptOpen] = useState(false);
+  const radioAudioRef = React.useRef<HTMLAudioElement | null>(null);
+
+  const handleToggleRadio = async (forceRefresh = false) => {
+    if (!forceRefresh && radioData?.audioSrc) {
+      if (radioPlaying && radioAudioRef.current) {
+        radioAudioRef.current.pause();
+        setRadioPlaying(false);
+        return;
+      }
+      if (!radioAudioRef.current) radioAudioRef.current = new Audio(radioData.audioSrc);
+      else radioAudioRef.current.src = radioData.audioSrc;
+      radioAudioRef.current.onended = () => setRadioPlaying(false);
+      await radioAudioRef.current.play();
+      setRadioPlaying(true);
+      return;
+    }
+    setRadioBusy(true);
+    try {
+      const res = await fetch('/api/insights', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'radioBriefing', force: forceRefresh })
+      });
+      const d = await res.json();
+      if (d?.ok && d.audioBase64) {
+        const src = `data:${d.mimeType || 'audio/wav'};base64,${d.audioBase64}`;
+        setRadioData({ script: d.script || '', audioSrc: src });
+        if (!radioAudioRef.current) radioAudioRef.current = new Audio(src);
+        else radioAudioRef.current.src = src;
+        radioAudioRef.current.onended = () => setRadioPlaying(false);
+        await radioAudioRef.current.play();
+        setRadioPlaying(true);
+      } else {
+        showToast(d?.error || 'Could not tune Radio CineMate right now.');
+      }
+    } catch {
+      showToast('Network error loading Radio CineMate.');
+    } finally {
+      setRadioBusy(false);
+    }
+  };
   const [toast, setToast] = useState('');
 
   const showToast = (msg: string) => {
@@ -2668,16 +2714,71 @@ export default function CineMateApp() {
                     : 'Queue clear'}
                 </div>
               </div>
-              <button
-                type="button"
-                disabled={discoverBusy}
-                onClick={handleRunDiscovery}
-                className="btn-gold-luxury inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold disabled:opacity-50 sm:px-4"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${discoverBusy ? 'animate-spin' : ''}`} />
-                {discoverBusy ? 'Discovering…' : 'Discover Picks'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={radioBusy}
+                  onClick={() => void handleToggleRadio(false)}
+                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl border bg-gradient-to-b from-[#17140d] to-[#0a0907] px-3.5 py-2 text-xs font-bold transition disabled:opacity-50 ${
+                    radioPlaying
+                      ? 'border-[#D4AF37]/70 text-[#F7E8BC] shadow-[0_0_18px_rgba(212,175,55,0.22)]'
+                      : 'border-[#D4AF37]/35 text-[#EAE0C8] hover:border-[#D4AF37]/65 hover:text-[#F7E8BC]'
+                  }`}
+                >
+                  {radioPlaying ? <Pause className="h-3.5 w-3.5 text-[#D4AF37]" /> : <Volume2 className="h-3.5 w-3.5 text-[#D4AF37]" />}
+                  <span>{radioBusy ? 'Tuning…' : radioPlaying ? 'Pause Radio' : 'Radio CineMate'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={discoverBusy}
+                  onClick={handleRunDiscovery}
+                  className="btn-gold-luxury inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold disabled:opacity-50 sm:px-4"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${discoverBusy ? 'animate-spin' : ''}`} />
+                  {discoverBusy ? 'Discovering…' : 'Discover Picks'}
+                </button>
+              </div>
             </div>
+
+            {radioData && (
+              <div className="rounded-2xl border border-[#D4AF37]/30 bg-gradient-to-r from-[#16130b]/95 via-[#100e09]/95 to-[#0b0d13]/95 px-4 py-3 text-xs shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className={`h-2 w-2 rounded-full ${radioPlaying ? 'animate-pulse bg-[#D4AF37]' : 'bg-zinc-500'}`} />
+                    <span className="font-bold text-[#F7E8BC]">Radio CineMate • Weekend Briefing</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleRadio(false)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#D4AF37]/35 bg-[#D4AF37]/12 px-2.5 py-1 text-[11px] font-semibold text-[#F7E8BC]"
+                    >
+                      {radioPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                      {radioPlaying ? 'Pause' : 'Play'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRadioScriptOpen((v) => !v)}
+                      className="rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:text-white"
+                    >
+                      {radioScriptOpen ? 'Hide Script' : 'Transcript'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={radioBusy}
+                      onClick={() => void handleToggleRadio(true)}
+                      className="rounded-lg border border-white/12 bg-white/[0.04] px-2 py-1 text-[11px] text-zinc-400 hover:text-gold"
+                      title="Refresh Radio Briefing"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${radioBusy ? 'animate-spin' : ''}`} />
+                    </button>
+                  </div>
+                </div>
+                {radioScriptOpen && radioData.script && (
+                  <p className="mt-2.5 border-t border-white/[0.06] pt-2 leading-relaxed text-zinc-300">{radioData.script}</p>
+                )}
+              </div>
+            )}
 
             {recommended.length ? (
               <div className="grid grid-cols-1 gap-4">

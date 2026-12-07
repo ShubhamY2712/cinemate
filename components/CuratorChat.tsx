@@ -15,7 +15,11 @@ import {
   BookmarkCheck,
   Eye,
   Heart,
-  Star
+  Star,
+  Mic,
+  Square,
+  Volume2,
+  Headphones
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { GUEST_CHAT_SHOWCASE } from '@/lib/guestShowcase';
@@ -204,6 +208,88 @@ export default function CuratorChat({
   };
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [couchMode, setCouchMode] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
+  const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const chatAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const speakText = async (text: string, msgIdx: number | null = null) => {
+    const clean = String(text || '').replace(/[*#_`]/g, '').trim();
+    if (!clean) return;
+    if (msgIdx !== null && speakingIdx === msgIdx && chatAudioRef.current) {
+      chatAudioRef.current.pause();
+      setSpeakingIdx(null);
+      return;
+    }
+    setSpeakingIdx(msgIdx);
+    try {
+      const res = await fetch('/api/insights', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'ttsSpeak',
+          text: clean.slice(0, 1800),
+          style: 'warm, conversational cinema concierge'
+        })
+      });
+      const d = await res.json();
+      if (d?.ok && d.audioBase64) {
+        const src = `data:${d.mimeType || 'audio/wav'};base64,${d.audioBase64}`;
+        if (!chatAudioRef.current) chatAudioRef.current = new Audio(src);
+        else chatAudioRef.current.src = src;
+        chatAudioRef.current.onended = () => setSpeakingIdx(null);
+        await chatAudioRef.current.play();
+      } else {
+        setSpeakingIdx(null);
+        showToast(d?.error || 'Could not speak reply right now.');
+      }
+    } catch {
+      setSpeakingIdx(null);
+    }
+  };
+
+  const toggleVoiceRecord = async () => {
+    if (recording && mediaRecRef.current) {
+      mediaRecRef.current.stop();
+      setRecording(false);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+      const rec = new MediaRecorder(stream, { mimeType: mime });
+      audioChunksRef.current = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: mime });
+        const reader = new FileReader();
+        reader.onload = () => {
+          const resStr = String(reader.result || '');
+          const b64 = resStr.includes(',') ? resStr.split(',')[1] : resStr;
+          if (b64) {
+            void sendChat(input.trim(), [
+              {
+                name: mime.includes('mp4') ? 'voice-note.m4a' : 'voice-note.webm',
+                mimeType: mime,
+                dataBase64: b64
+              }
+            ]);
+          }
+        };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecRef.current = rec;
+      rec.start();
+      setRecording(true);
+    } catch {
+      showToast('Microphone access is needed for Voice Notes.');
+    }
+  };
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -325,6 +411,7 @@ export default function CuratorChat({
         setStreamingUserText('');
         setStreamingReply('');
         onChatSuccess(data, label);
+        if (couchMode && data?.reply) void speakText(data.reply, null);
         return;
       }
 
@@ -369,6 +456,7 @@ export default function CuratorChat({
       setStreamingUserText('');
       setStreamingReply('');
       onChatSuccess(donePayload, label);
+      if (couchMode && donePayload?.reply) void speakText(donePayload.reply, null);
     } catch (err: any) {
       setStreamingUserText('');
       setStreamingReply('');
@@ -491,15 +579,33 @@ export default function CuratorChat({
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClearChat}
-            title="Start a new chat"
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.03] px-3 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-gold/40 hover:text-gold"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>New Chat</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCouchMode((v) => !v);
+                showToast(!couchMode ? 'Couch Concierge ON — replies will be spoken aloud.' : 'Couch Concierge OFF');
+              }}
+              title="Hands-Free Couch Concierge (auto-speak replies)"
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                couchMode
+                  ? 'border-[#D4AF37]/65 bg-[#D4AF37]/15 text-[#F7E8BC] shadow-[0_0_14px_rgba(212,175,55,0.2)]'
+                  : 'border-white/12 bg-white/[0.03] text-zinc-300 hover:border-gold/40 hover:text-gold'
+              }`}
+            >
+              <Headphones className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Couch</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClearChat}
+              title="Start a new chat"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.03] px-3 py-1.5 text-xs font-semibold text-zinc-300 transition hover:border-gold/40 hover:text-gold"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>New Chat</span>
+            </button>
+          </div>
         </div>
 
         {/* Seamless Conversation Stream */}
@@ -552,6 +658,16 @@ export default function CuratorChat({
               >
                 <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-white/[0.06] pb-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-gold">CineMate Curator</span>
+                  {m.text && (
+                    <button
+                      type="button"
+                      onClick={() => void speakText(m.text, idx)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-2 py-0.5 text-[10px] font-semibold text-[#F7E8BC] transition hover:border-[#D4AF37]/60"
+                    >
+                      <Volume2 className="h-2.5 w-2.5" />
+                      <span>{speakingIdx === idx ? 'Pause' : 'Listen'}</span>
+                    </button>
+                  )}
                   {m.profileSaved && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
                       <Check className="h-3 w-3" /> Saved to Profile
@@ -1118,9 +1234,24 @@ export default function CuratorChat({
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask Curator or drop Reels…"
+              placeholder={recording ? 'Listening… tap stop to send' : 'Ask Curator, drop Reels, or tap mic…'}
               className="min-h-[40px] min-w-0 flex-1 bg-transparent px-1.5 text-sm text-white placeholder-zinc-500 focus:outline-none"
             />
+
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => void toggleVoiceRecord()}
+              title={recording ? 'Stop & send voice note' : 'Record voice note'}
+              aria-label={recording ? 'Stop recording' : 'Record voice note'}
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition disabled:opacity-45 ${
+                recording
+                  ? 'animate-pulse border-rose-400/70 bg-rose-500/20 text-rose-300'
+                  : 'border-transparent text-zinc-300 hover:bg-white/[0.06] hover:text-gold'
+              }`}
+            >
+              {recording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4.5 w-4.5" />}
+            </button>
 
             <button
               type="submit"
