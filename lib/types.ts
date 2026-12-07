@@ -34,6 +34,8 @@ export interface WatchlistItem {
     title: string;
     label: string;
     releaseDate?: string;
+    theatricalDate?: string;
+    isTheatrical?: boolean;
     isLive?: boolean;
     poster?: string;
     backdrop?: string;
@@ -69,6 +71,22 @@ export interface RecommendedItem {
   alreadyWatched?: boolean;
   parts?: WatchlistItem['parts'];
   createdAt?: string;
+}
+
+export interface RadarItem {
+  id: string;
+  title: string;
+  parentTitle: string;
+  parentId?: string;
+  kind: 'sequel' | 'season';
+  type: 'movie' | 'series';
+  label: string;
+  ott?: string;
+  poster?: string;
+  backdrop?: string;
+  note?: string;
+  addedAt?: string;
+  lastCheckedAt?: string;
 }
 
 export interface ChatFollowUp {

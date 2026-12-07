@@ -7,6 +7,7 @@ import {
   fetchTmdbIndiaLiveCatalog
 } from './curator.js';
 import { sendPushToAll } from './pushNotify';
+import { extractUpcomingFromWatchedItem, routeUpcomingChapter, daysUntilDate } from './cineradar';
 
 async function tmdbGetJson(url: string) {
   const res = await fetch(url);
@@ -27,8 +28,30 @@ async function scanNextChaptersForWatched(state: any) {
   if (!apiKey) return;
 
   const watchlist: any[] = Array.isArray(state.watchlist) ? state.watchlist : [];
-  const watched = watchlist.filter((x) => x.status === 'Watched');
-  if (!watched.length) return;
+  state.cineradar = Array.isArray(state.cineradar) ? state.cineradar : [];
+  const watched = watchlist.filter((x) => x.status === 'Watched' || x.status === 'Half-Watched');
+
+  // Step 1: Clean up any upcoming/TBA parts stored inside Watched Vault cards & route them
+  for (const w of watched) {
+    extractUpcomingFromWatchedItem(state, w);
+    // Step 2: If an existing New Chapters item now has an India OTT date <= 45 days away, auto-promote to Cinephile
+    if (w.nextChapter && !w.nextChapter.isTheatrical && w.nextChapter.releaseDate) {
+      const d = daysUntilDate(w.nextChapter.releaseDate);
+      if (d !== null && d <= 45 && d >= -7) {
+        routeUpcomingChapter(state, w, {
+          title: w.nextChapter.title,
+          kind: w.nextChapter.kind || (w.type === 'series' ? 'season' : 'sequel'),
+          ott: w.nextChapter.ott || w.ott || '',
+          releaseDate: w.nextChapter.releaseDate,
+          isTheatrical: false,
+          note: w.nextChapter.label || '',
+          poster: w.nextChapter.poster || '',
+          backdrop: w.nextChapter.backdrop || ''
+        });
+      }
+    }
+  }
+  if (!watched.length && !state.cineradar.length) return;
 
   const trackedTitles = new Set(
     watchlist.map((x) => String(x.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase())
@@ -101,18 +124,15 @@ async function scanNextChaptersForWatched(state: any) {
           };
         } else if (['Returning Series', 'In Production', 'Planned'].includes(String(details.status || ''))) {
           const nextNum = (Number(details.number_of_seasons) || 1) + 1;
-          const label = `Season ${nextNum} Confirmed (${details.status})`;
-          item.nextSeasonAlert = label;
-          item.nextChapter = {
+          routeUpcomingChapter(state, item, {
             kind: 'season',
             title: `${cleanTitle} — Season ${nextNum}`,
-            label,
-            releaseDate: '',
-            isLive: false,
-            poster: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : item.poster || '',
-            backdrop: details.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : item.backdrop || '',
-            ott: item.ott || 'OTT'
-          };
+            label: `Season ${nextNum} • Renewed (Date TBA)`,
+            ott: item.ott || '',
+            poster: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : '',
+            backdrop: details.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : '',
+            note: `Confirmed ${details.status} — tracking for India OTT date.`
+          });
         }
       } else {
         const search = await tmdbGetJson(
@@ -146,26 +166,20 @@ async function scanNextChaptersForWatched(state: any) {
 
         if (upcomingSequel) {
           const rDate = upcomingSequel.release_date || '';
-          const diffDays = rDate ? Math.ceil((new Date(rDate).getTime() - now) / 86400000) : null;
-          const isLive = diffDays !== null && diffDays <= 0 && diffDays >= -7;
-          const label = isLive
-            ? `Sequel Now Live: ${upcomingSequel.title}`
-            : rDate
-            ? `Upcoming Sequel: ${upcomingSequel.title} • ${formatMonthYear(rDate)}`
-            : `Sequel Announced: ${upcomingSequel.title}`;
-          item.nextSeasonAlert = label;
-          item.nextChapter = {
+          routeUpcomingChapter(state, item, {
             kind: 'sequel',
             title: upcomingSequel.title,
-            label,
-            releaseDate: rDate,
-            isLive,
+            theatricalDate: rDate,
+            isTheatrical: Boolean(rDate),
+            ott: rDate ? 'In Theatres' : item.ott || '',
             poster: upcomingSequel.poster_path
               ? `https://image.tmdb.org/t/p/w500${upcomingSequel.poster_path}`
-              : item.poster || '',
-            backdrop: details?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : item.backdrop || '',
-            ott: item.ott || 'OTT'
-          };
+              : '',
+            backdrop: details?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${details.backdrop_path}` : '',
+            note: rDate
+              ? `Theatrical sequel to ${cleanTitle}.`
+              : `Confirmed sequel to ${cleanTitle} — Date TBA.`
+          });
         }
       }
     } catch {
@@ -175,6 +189,73 @@ async function scanNextChaptersForWatched(state: any) {
 
   for (let i = 0; i < watched.length; i += 6) {
     await Promise.all(watched.slice(i, i + 6).map(scanOne));
+  }
+
+  // Step 4: Batched Gemini Google Search fallback for Cineradar (Date TBA) + Watched Vault items TMDB missed
+  try {
+    const todayIst = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+    const radarItems = (state.cineradar || []).slice(0, 10);
+    const missingWatched = watched
+      .filter((w) => !w.nextChapter)
+      .slice(0, 10);
+
+    if (radarItems.length > 0 || missingWatched.length > 0) {
+      const radarLines = radarItems.map((r: any) => `- [CINERADAR] ${r.title} (parent: ${r.parentTitle}, type: ${r.type})`);
+      const watchedLines = missingWatched.map((w: any) => `- [WATCHED] ${w.title} (${w.year || 'N/A'}, type: ${w.type})`);
+      const searchPrompt = [
+        `Today is ${todayIst} (India). Use live Google Search to check for officially announced upcoming sequels, next parts, or returning seasons for these titles (especially Indian OTT & Bollywood/South Indian/Hollywood titles that TMDB often lacks):`,
+        ...radarLines,
+        ...watchedLines,
+        '',
+        'STRICT RULES:',
+        '1. Use EXACT official full titles with subtitles (e.g. "Dhurandhar: The Revenge", never "Dhurandhar 2").',
+        '2. Distinguish Indian theatrical release date ("theatricalDate") vs confirmed India OTT streaming release date ("ottDate"). Never guess a date — leave empty string "" if TBA.',
+        '3. Only return titles that have a genuinely confirmed sequel or next season.',
+        'Return ONLY a valid JSON array (empty [] if none):',
+        '[{"parentTitle":"","officialTitle":"","kind":"sequel"|"season","theatricalDate":"YYYY-MM-DD or empty","ottDate":"YYYY-MM-DD or empty","ottPlatform":"Netflix/Prime Video/JioHotstar/etc. or empty","note":"1 short verified line"}]'
+      ].join('\n');
+
+      const raw = await callGemini({
+        parts: [{ text: searchPrompt }],
+        temperature: 0.2,
+        jsonMode: true,
+        model: 'gemini-4-neon',
+        useSearch: true,
+        thinkingBudget: 1024
+      });
+      let found: any[] = [];
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) found = parsed;
+      } catch {
+        const m = String(raw || '').match(/\[[\s\S]*\]/);
+        if (m) try { found = JSON.parse(m[0]); } catch {}
+      }
+
+      for (const f of found) {
+        if (!f?.officialTitle) continue;
+        const pLow = String(f.parentTitle || '').trim().toLowerCase();
+        const parentItem = watched.find(
+          (w) => String(w.title || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase() === pLow
+        );
+        const radarMatch = (state.cineradar || []).find(
+          (r: any) => String(r.parentTitle || '').trim().toLowerCase() === pLow || String(r.title || '').trim().toLowerCase() === String(f.officialTitle).trim().toLowerCase()
+        );
+        routeUpcomingChapter(state, parentItem, {
+          title: String(f.officialTitle).trim(),
+          kind: f.kind === 'season' ? 'season' : 'sequel',
+          ott: String(f.ottPlatform || radarMatch?.ott || parentItem?.ott || '').trim(),
+          releaseDate: String(f.ottDate || '').trim(),
+          theatricalDate: String(f.theatricalDate || '').trim(),
+          isTheatrical: Boolean(f.theatricalDate && !f.ottDate),
+          note: String(f.note || '').trim(),
+          poster: radarMatch?.poster || '',
+          backdrop: radarMatch?.backdrop || ''
+        });
+      }
+    }
+  } catch {
+    // Non-fatal fallback
   }
 }
 

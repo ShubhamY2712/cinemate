@@ -36,7 +36,7 @@ import {
   Pause,
   X
 } from 'lucide-react';
-import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
+import type { ChatMessage, ProfileMemory, RadarItem, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
 import { formatStars, getReleaseAlertInfo, isStaleForBell, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass, formatLanguagePill, splitOttList } from '@/lib/formatChat';
 import { generateAndShareCard } from '@/lib/shareCard';
@@ -135,6 +135,8 @@ export default function CineMateApp() {
   const [activePage, setActivePage] = useState<PageTab>('watchlist');
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>(SEED_WATCHLIST as WatchlistItem[]);
   const [recommended, setRecommended] = useState<RecommendedItem[]>([]);
+  const [cineradar, setCineradar] = useState<RadarItem[]>([]);
+  const [radarBusyId, setRadarBusyId] = useState<string>('');
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const [profileMemory, setProfileMemory] = useState<ProfileMemory>({
     watchedAndLoved: [],
@@ -327,6 +329,7 @@ export default function CineMateApp() {
       .then((r) => r.json())
       .then((d) => {
         if (!d?.ok) return;
+        if (Array.isArray(d.cineradar)) setCineradar(d.cineradar);
         if (Array.isArray(d.watchlist) && d.watchlist.length) {
           setWatchlist(d.watchlist);
           try {
@@ -629,8 +632,15 @@ export default function CineMateApp() {
         String(t || '').replace(/\s*\(\d{4}.*?\)\s*$/, '').trim().toLowerCase()
       )
     );
-    const sorted = watchedVaultPool
-      .filter((x) => Boolean(x.nextChapter || x.nextSeasonAlert))
+    const chapterPool = watchlist.filter((x) => x.status === 'Watched' || x.status === 'Half-Watched');
+    const sorted = chapterPool
+      .filter((x) => {
+        if (x.nextChapter) {
+          // Only show dated or live chapters in New Chapters; undated TBA items live in Cineradar
+          return Boolean(x.nextChapter.isLive || x.nextChapter.releaseDate || x.nextChapter.theatricalDate);
+        }
+        return Boolean(x.nextSeasonAlert && !/date tba|confirmed \(/i.test(x.nextSeasonAlert));
+      })
       .sort((a, b) => {
         const aLive = a.nextChapter?.isLive ? 1 : 0;
         const bLive = b.nextChapter?.isLive ? 1 : 0;
@@ -646,7 +656,7 @@ export default function CineMateApp() {
       seenChapters.add(key);
       return true;
     });
-  }, [watchedVaultPool, profileMemory]);
+  }, [watchlist, profileMemory]);
 
   const theatreCountdownItems = useMemo(() => {
     const isTheatreItem = (x: any) => {
@@ -662,8 +672,8 @@ export default function CineMateApp() {
       if (!isTrueTheatrical) return false;
       if (x.releaseDate && !isNaN(new Date(x.releaseDate).getTime())) {
         const diffDays = Math.ceil((new Date(x.releaseDate).getTime() - Date.now()) / 86400000);
-        // Consistent 7-day Streaming Now window (and up to 90 days upcoming)
-        return diffDays >= -7 && diffDays <= 90;
+        // Consistent 7-day Streaming Now window and 30-day Premiere Calendar window
+        return diffDays >= -7 && diffDays <= 30;
       }
       return true;
     };
@@ -705,12 +715,13 @@ export default function CineMateApp() {
       else upcoming.push(entry);
     };
 
-    // 1. Theatre -> India OTT items
+    // 1. Theatre -> India OTT items (only move to Streaming Now when an actual OTT date arrives, never theatre-only)
     for (const { item: t, source } of theatreCountdownItems) {
+      const isTheatreOnlyOtt = /theatre|theater/i.test(String(t.ott || ''));
       const diffDays = t.releaseDate
         ? Math.ceil((new Date(t.releaseDate).getTime() - Date.now()) / 86400000)
         : null;
-      const isLive = diffDays !== null && diffDays <= 0;
+      const isLive = !isTheatreOnlyOtt && diffDays !== null && diffDays <= 0;
       const countdownLabel = isLive
         ? 'Streaming Now'
         : diffDays === null
@@ -1233,6 +1244,39 @@ export default function CineMateApp() {
     });
   };
 
+  const handleCheckRadarDate = (item: RadarItem) => {
+    requireUnlock(async (pin) => {
+      setRadarBusyId(item.id);
+      try {
+        const res = await apiPost({ action: 'checkRadarDate', id: item.id }, pin);
+        if (res?.ok) {
+          if (Array.isArray(res.watchlist)) setWatchlist(res.watchlist);
+          if (Array.isArray(res.cineradar)) setCineradar(res.cineradar);
+          if (res.route === 'autoCinephile') {
+            showToast(`OTT date within 45d — "${item.title}" auto-queued to Cinephile!`, 'gold');
+          } else if (res.route === 'nextChapters') {
+            showToast(`Date confirmed — "${item.title}" promoted to New Chapters!`, 'alert');
+          } else {
+            showToast(`"${item.title}" is still Date TBA — verified via Live Search.`, 'gold');
+          }
+        } else {
+          showToast(res?.error || 'Could not verify release date right now.', 'error');
+        }
+      } finally {
+        setRadarBusyId('');
+      }
+    });
+  };
+
+  const handleDismissRadar = (item: RadarItem) => {
+    requireUnlock(async (pin) => {
+      setCineradar((prev) => prev.filter((r) => r.id !== item.id));
+      const res = await apiPost({ action: 'dismissRadar', id: item.id }, pin);
+      if (res?.ok && Array.isArray(res.cineradar)) setCineradar(res.cineradar);
+      showToast(`Removed "${item.title}" from Cineradar.`);
+    });
+  };
+
   const handleTrackNextChapter = (item: WatchlistItem) => {
     const ch = item.nextChapter;
     const chapterTitle = ch?.title || `${item.title} (Next Chapter)`;
@@ -1386,6 +1430,7 @@ export default function CineMateApp() {
       );
       if (res?.ok && Array.isArray(res.watchlist)) {
         setWatchlist(res.watchlist);
+        if (Array.isArray(res.cineradar)) setCineradar(res.cineradar);
         if (res.profileMemory) setProfileMemory(res.profileMemory);
         persistCache(res.watchlist, recommended);
         if (seasonOpts?.partLabel) {
@@ -2728,6 +2773,142 @@ export default function CineMateApp() {
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* ==================== CINERADAR (CONFIRMED • DATE TBA) ==================== */}
+            {statusFilter !== 'Watched' && cineradar.length > 0 && (
+              <div className="mt-6 overflow-hidden rounded-3xl border border-[#D4AF37]/30 bg-gradient-to-b from-[#14110b]/95 via-[#0d0c09]/95 to-[#08080a]/95 p-4 shadow-[0_22px_56px_rgba(0,0,0,0.65)] ring-1 ring-inset ring-[#D4AF37]/10 sm:p-5">
+                <div className="pointer-events-none relative">
+                  <div className="absolute -top-4 inset-x-8 h-px bg-gradient-to-r from-transparent via-[#F4D584]/55 to-transparent" />
+                </div>
+
+                {/* Quiet-Luxury Cineradar Header */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#D4AF37]/18 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#D4AF37]/40 bg-gradient-to-b from-[#211b0f] to-[#0f0d08] shadow-[inset_0_1px_0_rgba(247,232,188,0.22)]">
+                      <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="cineradarGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#FAF0D0" />
+                            <stop offset="55%" stopColor="#D4AF37" />
+                            <stop offset="100%" stopColor="#9A7220" />
+                          </linearGradient>
+                        </defs>
+                        <circle cx="12" cy="12" r="9" fill="none" stroke="url(#cineradarGold)" strokeWidth="1.2" strokeOpacity="0.45" />
+                        <circle cx="12" cy="12" r="5.5" fill="none" stroke="url(#cineradarGold)" strokeWidth="1.1" strokeDasharray="2.5 2.5" strokeOpacity="0.75" />
+                        <line x1="12" y1="12" x2="17.8" y2="6.2" stroke="url(#cineradarGold)" strokeWidth="1.4" strokeLinecap="round" />
+                        <circle cx="12" cy="12" r="1.7" fill="url(#cineradarGold)" />
+                      </svg>
+                      <span className="live-pulse absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#E6B84F] ring-2 ring-[#0d0c09]" />
+                    </span>
+                    <div>
+                      <h3 className="font-display text-base font-bold tracking-tight text-[#FAF0D0]">
+                        Cineradar
+                      </h3>
+                      <p className="text-[11px] text-zinc-400">
+                        Confirmed sequels &amp; seasons awaiting release dates • auto-checked every Friday
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/35 bg-[#1b160c] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F4D584]">
+                    Confirmed • Date TBA ({cineradar.length})
+                  </span>
+                </div>
+
+                {/* Staggered Obsidian-Velvet Cineradar Cards */}
+                <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                  <AnimatePresence mode="popLayout">
+                    {cineradar.map((rad, rIdx) => {
+                      const checking = radarBusyId === rad.id;
+                      return (
+                        <motion.article
+                          key={rad.id}
+                          layout
+                          initial={{ opacity: 0, y: 12 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.96, y: -6 }}
+                          transition={{ duration: 0.28, delay: Math.min(rIdx * 0.05, 0.2), ease: [0.22, 1, 0.36, 1] }}
+                          className="group relative overflow-hidden rounded-2xl border border-[#D4AF37]/28 bg-gradient-to-br from-[#16120a]/95 via-[#0e0d0a]/95 to-[#09090b]/95 p-3.5 shadow-[0_14px_36px_rgba(0,0,0,0.55)] transition duration-300 hover:border-[#D4AF37]/55"
+                        >
+                          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#F4D584]/55 to-transparent opacity-75" />
+                          {(rad.backdrop || rad.poster) && (
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={rad.backdrop || rad.poster}
+                              alt=""
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-[0.09] blur-2xl saturate-125"
+                            />
+                          )}
+
+                          <div className="relative z-10 flex items-start gap-3.5">
+                            <div className="aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-xl border border-[#D4AF37]/35 bg-obsidian shadow-lg sm:w-20">
+                              <SmartPosterImg
+                                src={rad.poster}
+                                title={rad.title}
+                                subtitle="Date TBA"
+                                compact
+                                className="h-full w-full object-cover object-top"
+                              />
+                            </div>
+
+                            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-[#D4AF37]/35 bg-[#D4AF37]/12 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#F5E6B8]">
+                                    {rad.label || (rad.kind === 'season' ? 'Renewed • Date TBA' : 'Confirmed • Date TBA')}
+                                  </span>
+                                  <h4 className="mt-1.5 font-display text-sm font-bold leading-snug text-white sm:text-[15px]">
+                                    {rad.title}
+                                  </h4>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDismissRadar(rad)}
+                                  aria-label={`Dismiss ${rad.title}`}
+                                  title="Dismiss from Cineradar"
+                                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-black/40 text-zinc-500 transition hover:border-rose-400/45 hover:text-rose-300"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span className="text-[#D4AF37]/85">
+                                  From Watched Vault: <strong className="font-semibold text-[#FAF0D0]">{rad.parentTitle}</strong>
+                                </span>
+                                {rad.ott && (
+                                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${ottBadgeClass(rad.ott)}`}>
+                                    {rad.ott}
+                                  </span>
+                                )}
+                              </div>
+
+                              {rad.note && (
+                                <p className="line-clamp-2 text-[11.5px] leading-relaxed text-zinc-400">
+                                  {rad.note}
+                                </p>
+                              )}
+
+                              <div className="mt-1.5 flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={checking}
+                                  onClick={() => handleCheckRadarDate(rad)}
+                                  className="inline-flex min-h-[32px] items-center justify-center gap-1.5 rounded-xl border border-[#D4AF37]/40 bg-gradient-to-b from-[#1e190f] to-[#0e0c08] px-3 py-1 text-[11px] font-semibold text-[#F5E6B8] shadow-[inset_0_1px_0_rgba(247,232,188,0.18)] transition hover:border-[#D4AF37]/70 hover:text-[#FAF0D0] active:scale-[0.98] disabled:opacity-55"
+                                >
+                                  <RefreshCw className={`h-3 w-3 text-[#D4AF37] ${checking ? 'animate-spin' : ''}`} />
+                                  {checking ? 'Checking Live Search…' : 'Check Date'}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </motion.article>
+                      );
+                    })}
+                  </AnimatePresence>
+                </div>
               </div>
             )}
           </motion.section>

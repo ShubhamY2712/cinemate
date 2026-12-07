@@ -5,8 +5,10 @@ import {
   saveState,
   syncWatchlistAndHealPosters,
   fetchTmdbIndiaInfo,
-  fetchTmdbPartDetails
+  fetchTmdbPartDetails,
+  callGemini
 } from '@/lib/curator.js';
+import { extractUpcomingFromWatchedItem, routeUpcomingChapter } from '@/lib/cineradar';
 import { runDiscoveryTask } from '@/lib/discoverTask';
 import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, normalizeGenresForDisplay, normalizeMoodsForDisplay } from '@/lib/formatChat';
 
@@ -69,6 +71,7 @@ export async function GET(req: NextRequest) {
         watchlist: state.watchlist,
         recommended: state.recommended,
         dismissed: state.dismissed,
+        cineradar: state.cineradar || [],
         chatHistory: isUnlocked ? state.chatHistory : [],
         chatLocked: !isUnlocked,
         profileMemory: state.profileMemory,
@@ -818,10 +821,18 @@ export async function POST(req: NextRequest) {
           parts: nextParts
         });
       }
+      // Flow 1: Strip any upcoming/announced/TBA parts out of Watched Vault and route to Cineradar / New Chapters / Auto-Cinephile
+      const savedTarget = state.watchlist.find(
+        (x: any) => String(x.title || '').trim().toLowerCase() === cleanTitle.toLowerCase()
+      ) || franchiseMatch;
+      if (savedTarget) {
+        extractUpcomingFromWatchedItem(state, savedTarget);
+      }
       await saveState(redis, state);
       return NextResponse.json({
         ok: true,
         watchlist: state.watchlist,
+        cineradar: state.cineradar || [],
         profileMemory: state.profileMemory,
         partialSummary: nextProgress
       });
@@ -876,10 +887,79 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    if (action === 'dismissRadar') {
+      const radarId = String(body.id || '').trim();
+      const target = (state.cineradar || []).find((r: any) => String(r.id) === radarId);
+      state.cineradar = (state.cineradar || []).filter((r: any) => String(r.id) !== radarId);
+      if (target?.title) {
+        state.dismissed = Array.isArray(state.dismissed) ? state.dismissed : [];
+        state.dismissed.push({ title: target.title, reason: 'Dismissed from Cineradar', dismissedAt: new Date().toISOString() });
+      }
+      await saveState(redis, state);
+      return NextResponse.json({ ok: true, cineradar: state.cineradar });
+    }
+
+    if (action === 'checkRadarDate') {
+      const radarId = String(body.id || '').trim();
+      const target = (state.cineradar || []).find((r: any) => String(r.id) === radarId);
+      if (!target) return NextResponse.json({ ok: false, error: 'Cineradar item not found.' }, { status: 404 });
+
+      const todayIst = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+      const prompt = [
+        `Today is ${todayIst} (India). Check via live Google Search if an official release date has been announced for "${target.title}" (related to "${target.parentTitle}").`,
+        'Distinguish carefully between Indian theatrical release date vs confirmed India OTT streaming release date.',
+        'Return ONLY a valid JSON object:',
+        '{"officialTitle":"","theatricalDate":"YYYY-MM-DD or empty","ottDate":"YYYY-MM-DD or empty","ottPlatform":"Netflix/Prime Video/JioHotstar/etc. or empty","note":"1 short verified sentence"}'
+      ].join('\n');
+      const raw = await callGemini({
+        parts: [{ text: prompt }],
+        temperature: 0.2,
+        jsonMode: true,
+        model: 'gemini-4-neon',
+        useSearch: true,
+        thinkingBudget: 512
+      });
+      let info: any = null;
+      try {
+        info = JSON.parse(raw);
+      } catch {
+        const m = String(raw || '').match(/\{[\s\S]*\}/);
+        if (m) try { info = JSON.parse(m[0]); } catch {}
+      }
+      const parentItem = (state.watchlist || []).find(
+        (w: any) => String(w.id) === String(target.parentId) || String(w.title || '').toLowerCase() === String(target.parentTitle || '').toLowerCase()
+      );
+      const route = routeUpcomingChapter(state, parentItem, {
+        title: String(info?.officialTitle || target.title).trim(),
+        kind: target.kind || 'sequel',
+        ott: String(info?.ottPlatform || target.ott || '').trim(),
+        releaseDate: String(info?.ottDate || '').trim(),
+        theatricalDate: String(info?.theatricalDate || '').trim(),
+        isTheatrical: Boolean(info?.theatricalDate && !info?.ottDate),
+        note: String(info?.note || target.note || '').trim(),
+        poster: target.poster || '',
+        backdrop: target.backdrop || ''
+      });
+      await saveState(redis, state);
+      return NextResponse.json({
+        ok: true,
+        route,
+        watchlist: state.watchlist,
+        cineradar: state.cineradar || [],
+        note: info?.note || ''
+      });
+    }
+
     if (action === 'triggerDiscovery') {
       const result = await runDiscoveryTask(redis);
       const refreshed = await loadState(redis);
-      return NextResponse.json({ ok: true, ...result, recommended: refreshed.recommended });
+      return NextResponse.json({
+        ok: true,
+        ...result,
+        recommended: refreshed.recommended,
+        watchlist: refreshed.watchlist,
+        cineradar: refreshed.cineradar || []
+      });
     }
 
     return NextResponse.json({ ok: false, error: 'Unknown action' }, { status: 400 });
