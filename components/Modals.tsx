@@ -930,8 +930,13 @@ export function DetailDrawer({
                                 });
                                 const d = await res.json();
                                 if (d?.ok && d.parentsSafe) {
+                                  setVerdictErr('');
                                   setParentsSafeMap((prev) => ({ ...prev, [activePartKey]: d.parentsSafe }));
+                                } else {
+                                  setVerdictErr(d?.error || 'Could not run Parents-Safe check right now.');
                                 }
+                              } catch {
+                                setVerdictErr('Network error running Parents-Safe check.');
                               } finally {
                                 setParentsSafeBusy(false);
                               }
@@ -970,8 +975,13 @@ export function DetailDrawer({
                                   });
                                   const d = await res.json();
                                   if (d?.ok && d.recap) {
+                                    setVerdictErr('');
                                     setRecapMap((prev) => ({ ...prev, [activePartKey]: d.recap }));
+                                  } else {
+                                    setVerdictErr(d?.error || 'Could not generate Season Recap right now.');
                                   }
+                                } catch {
+                                  setVerdictErr('Network error generating Season Recap.');
                                 } finally {
                                   setRecapBusy(false);
                                 }
@@ -1009,8 +1019,13 @@ export function DetailDrawer({
                                 });
                                 const d = await res.json();
                                 if (d?.ok && d.universe) {
+                                  setVerdictErr('');
                                   setUniverseMap((prev) => ({ ...prev, [item.id]: d.universe }));
+                                } else {
+                                  setVerdictErr(d?.error || 'Could not map Connected Universe right now.');
                                 }
+                              } catch {
+                                setVerdictErr('Network error mapping Connected Universe.');
                               } finally {
                                 setUniverseBusy(false);
                               }

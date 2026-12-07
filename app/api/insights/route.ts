@@ -4,6 +4,7 @@ import {
   loadState,
   buildProfilePrompt,
   callGemini,
+  getVertexConfigStatus,
   callGeminiEmbedding,
   cosineSimilarity,
   buildItemEmbeddingText,
@@ -186,6 +187,33 @@ export async function GET(req: NextRequest) {
         await redis.set(cacheKey, JSON.stringify(payload), { ex: 86400 });
       }
       return NextResponse.json({ ok: true, cached: false, ...payload });
+    }
+
+    if (action === 'vertexHealth') {
+      const cfgStatus = getVertexConfigStatus();
+      if (!cfgStatus.ok) {
+        return NextResponse.json({ ok: false, vertexConfigured: false, reason: cfgStatus.reason });
+      }
+      try {
+        const reply = await callGemini({
+          parts: [{ text: 'Reply with only the word OK.' }],
+          model: 'gemini-4-hydrogen',
+          thinkingBudget: 512
+        });
+        return NextResponse.json({
+          ok: true,
+          vertexConfigured: true,
+          project: cfgStatus.config?.project || '',
+          sample: reply.slice(0, 40)
+        });
+      } catch (e: any) {
+        return NextResponse.json({
+          ok: false,
+          vertexConfigured: true,
+          project: cfgStatus.config?.project || '',
+          error: String(e?.message || e)
+        });
+      }
     }
 
     if (action === 'dnaMatches') {
