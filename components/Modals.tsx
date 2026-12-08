@@ -2848,11 +2848,13 @@ export function PickForMeModal({
                           </div>
                           <span
                             className={`shrink-0 font-mono text-[10px] font-bold tabular-nums ${
-                              sig.tone === 'gold'
-                                ? 'text-gold'
-                                : sig.tone === 'emerald'
-                                  ? 'text-[#a7e3cb]'
-                                  : 'text-zinc-300'
+                              sig.weight === '+0%'
+                                ? 'text-zinc-500'
+                                : sig.tone === 'gold'
+                                  ? 'text-gold'
+                                  : sig.tone === 'emerald'
+                                    ? 'text-[#a7e3cb]'
+                                    : 'text-zinc-300'
                             }`}
                           >
                             {sig.weight}

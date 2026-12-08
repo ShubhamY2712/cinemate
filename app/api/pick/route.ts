@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getRedis, loadState, buildProfilePrompt, callGemini } from '@/lib/curator.js';
 import { normalizeGenresForDisplay, normalizeMoodsForDisplay } from '@/lib/formatChat';
+import { computeExplainableMatch } from '@/lib/guestShowcase';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -227,44 +228,37 @@ export async function POST(req: NextRequest) {
     const afterSetting = filterBySetting(narrowed);
     if (afterSetting.length) narrowed = afterSetting;
 
-    // 3. Score candidates with Taste DNA + TMDB quality + slight variety jitter
+    // 3. Score candidates using the exact 4-box honest Taste DNA formula (+ tiny variety jitter for tie rotation)
     const scored = narrowed
       .map((item) => {
-        let score = 0;
-        const matchedGenres: string[] = [];
-        for (const g of item.genres || []) {
-          const w = genreWeights[String(g).toLowerCase().trim()] || 0;
-          if (w > 0) {
-            score += w;
-            matchedGenres.push(String(g));
-          }
-        }
-        const mList = Array.isArray(item.mood) ? item.mood : item.mood ? [item.mood] : [];
-        for (const m of mList) {
-          score += (moodWeights[String(m).toLowerCase().trim()] || 0) * 1.15;
-        }
-        const tmdb = parseFloat(String(item.voteAverage || '0'));
-        if (Number.isFinite(tmdb) && tmdb > 0) score += tmdb * 1.2;
-        if (item.backdrop) score += 0.5;
-        score += Math.random() * 2.5;
-        return { item, score, matchedGenres };
+        const exp = computeExplainableMatch(item, {
+          watchlist,
+          profileMemory: state?.profileMemory || null,
+          timeOpt,
+          settingOpt,
+          genreOpt,
+          moodOpt
+        });
+        const matchedGenres = (item.genres || []).filter((g: string) => (genreWeights[String(g).toLowerCase().trim()] || 0) > 0);
+        const rankScore = exp.score + Math.random() * 1.5;
+        return { item, score: rankScore, matchScore: exp.score, signals: exp.signals, matchedGenres };
       })
       .sort((a, b) => b.score - a.score);
 
-    const topCandidates = scored.slice(0, 10);
+    const topCandidates = scored.slice(0, 8);
     const fallbackBest = topCandidates[0];
 
-    // 4. Ask Gemini Concierge to pick the #1 match and write a 1-line "Why Tonight" verdict
+    // 4. Ask fast Gemini Concierge to break ties among top candidates and write a vivid 1-line "Why Tonight" verdict
     const timeOfDay = getTimeOfDayLabel(localHour);
     const favTitles = watched
       .filter((w) => w.isFavorite)
       .map((w) => w.title)
-      .slice(0, 5);
+      .slice(0, 6);
 
     const candidateLines = topCandidates
       .map(
-        ({ item }) =>
-          `- id="${item.id}" | ${item.title} (${item.year || ''}) | ${item.type || 'movie'} | ${item.ott || 'OTT'} | ${item.runtime || 'TBA'} | Genres: ${(item.genres || []).join(', ')} | Moods: ${(Array.isArray(item.mood) ? item.mood : item.mood ? [item.mood] : []).join(', ')} | Hook: ${String(item.hook || '').slice(0, 140)}`
+        ({ item, matchScore, signals }) =>
+          `- id="${item.id}" | ${matchScore}% Match | ${item.title} (${item.year || ''}) | ${item.type || 'movie'} | ${item.ott || 'OTT'} | ${item.runtime || 'TBA'} | Genres: ${(item.genres || []).join(', ')} | Moods: ${(Array.isArray(item.mood) ? item.mood : item.mood ? [item.mood] : []).join(', ')} | Edge: ${signals[3]?.detail || ''} | Hook: ${String(item.hook || '').slice(0, 120)}`
       )
       .join('\n');
 
@@ -274,11 +268,11 @@ export async function POST(req: NextRequest) {
       `USER FAVOURITES IN WATCHED VAULT: ${favTitles.length ? favTitles.join(', ') : 'None marked yet'}`,
       `CURRENT CONTEXT: ${timeOfDay} watch | Time: ${timeOpt} | Setting: ${SETTING_LABELS[settingOpt] || settingOpt} | Genre: ${genreOpt} | Mood: ${moodOpt}`,
       '',
-      'ELIGIBLE CANDIDATES FROM USER ACTIVE QUEUE:',
+      'TOP RANKED CANDIDATES FROM USER ACTIVE QUEUE (already scored honestly out of 100%):',
       candidateLines,
       '',
-      'Task: Act as CineMate, a sharp private cinema concierge. Pick the SINGLE best title from the candidate list above for right now.',
-      'Return ONLY valid JSON: { "id": "<exact candidate id>", "whyTonight": "<1 vivid, title-specific, spoiler-free sentence max 22 words naming what makes THIS title special for tonight’s setting and tying it to a specific Watched Vault favourite — zero generic phrases like fits your taste or ready to stream>", "pacingLabel": "<e.g. 2h 10m Movie or ~45m/ep Easy Binge>" }'
+      'Task: Act as CineMate, a sharp private cinema concierge. Pick the SINGLE best title from the top candidates above for right now (preferring top-scoring titles unless a close runner-up clearly fits tonight’s nuance better).',
+      'Return ONLY valid JSON: { "id": "<exact candidate id>", "whyTonight": "<1 vivid, title-specific, spoiler-free sentence max 22 words naming what makes THIS title special for tonight’s setting and tying it to a real Watched Vault favourite or cast connection if relevant — zero generic phrases like fits your taste or ready to stream>", "pacingLabel": "<e.g. 2h 10m Movie or ~45m/ep Easy Binge>" }'
     ].join('\n');
 
     let chosenItem = fallbackBest.item;
@@ -288,8 +282,8 @@ export async function POST(req: NextRequest) {
 
     try {
       const raw = await Promise.race([
-        callGemini({ parts: [{ text: prompt }], temperature: 0.45, jsonMode: true, model: 'gemini-4-neon', thinkingBudget: 1024 }),
-        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('timeout')), 15000))
+        callGemini({ parts: [{ text: prompt }], temperature: 0.45, jsonMode: true, model: 'gemini-4-hydrogen', thinkingBudget: 256, timeoutMs: 12000 }),
+        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('timeout')), 12000))
       ]);
       const parsed = parseJsonObject(raw);
       if (parsed?.id) {
@@ -306,9 +300,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (!whyTonight) {
-      const settingTag = settingOpt !== 'any' ? `${SETTING_LABELS[settingOpt]?.split(' (')[0] || settingOpt} watch` : 'tonight';
+      const settingTag = settingOpt !== 'any' ? `a ${SETTING_LABELS[settingOpt]?.split(' (')[0] || settingOpt} watch` : 'tonight';
       const topGenre = genreOpt !== 'any' && exactGenreMatched ? genreOpt : fallbackBest.matchedGenres[0] || (chosenItem.genres || [])[0] || 'your watchlist';
-      whyTonight = `Tailored for a ${settingTag} with your ${topGenre} taste—ready to stream on ${chosenItem.ott || 'OTT'}.`;
+      whyTonight = `Tailored for ${settingTag} with your ${topGenre} taste—ready to stream on ${chosenItem.ott || 'OTT'}.`;
     }
     if (!exactMoodMatched && moodOpt !== 'any') {
       whyTonight = `No exact "${moodOpt}" title left in queue — closest high-match: ${whyTonight}`;
