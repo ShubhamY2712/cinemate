@@ -159,6 +159,25 @@ export async function GET(req: NextRequest) {
       state.vaultCastBackfillV1 = true;
       stateDirty = true;
     }
+    if (!state.goatSeedV1) {
+      const goatIds = new Set([
+        'chat_rqeocfen',
+        'chat_hmbg9mlc',
+        'chat_e645xe4x',
+        'loved_musafir-cafe',
+        'chat_4bs1gimy'
+      ]);
+      for (const item of state.watchlist || []) {
+        if (goatIds.has(String(item.id))) {
+          item.isMasterpiece = true;
+          if (String(item.id) === 'chat_rqeocfen' && Array.isArray(item.parts)) {
+            item.parts = item.parts.map((p: any) => ({ ...p, isMasterpiece: true }));
+          }
+        }
+      }
+      state.goatSeedV1 = true;
+      stateDirty = true;
+    }
     if (stateDirty) await saveState(redis, state);
 
     // Auto-resume a missed Friday 9:00 PM IST Cinepicks + New Chapters run (only inside Friday 9 PM–midnight IST window)
