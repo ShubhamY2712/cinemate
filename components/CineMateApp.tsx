@@ -2540,7 +2540,7 @@ export default function CineMateApp() {
                     <option value="To Watch">To Watch</option>
                     <option value="Half-Watched">Paused</option>
                     <option value="Watched">Watched</option>
-                    <option value="GOAT">GOAT Only{vaultDna.goatCount > 0 ? ` (${vaultDna.goatCount})` : ''}</option>
+                    <option value="GOAT">GOAT Only</option>
                     <option value="Dropped">Dropped</option>
                   </select>
                 </div>
