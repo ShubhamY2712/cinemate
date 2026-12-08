@@ -36,9 +36,6 @@ import {
   List,
   Pause,
   ChevronDown,
-  Layers,
-  Bookmark,
-  XCircle,
   X
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RadarItem, RecommendedItem, WatchlistItem } from '@/lib/types';
@@ -203,8 +200,6 @@ export default function CineMateApp() {
   const [moodFilter, setMoodFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const isVaultTab = statusFilter === 'Watched' || statusFilter === 'GOAT';
-  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
-  const statusMenuRef = useRef<HTMLDivElement | null>(null);
   const [showFuture, setShowFuture] = useState(false);
   const [showRadar, setShowRadar] = useState(false);
   const [detailRadarItem, setDetailRadarItem] = useState<RadarItem | null>(null);
@@ -259,24 +254,6 @@ export default function CineMateApp() {
   const [radioData, setRadioData] = useState<{ script: string; audioSrc: string } | null>(null);
   const [radioScriptOpen, setRadioScriptOpen] = useState(false);
   const radioAudioRef = React.useRef<HTMLAudioElement | null>(null);
-
-  useEffect(() => {
-    if (!statusMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (statusMenuRef.current && !statusMenuRef.current.contains(e.target as Node)) {
-        setStatusMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setStatusMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [statusMenuOpen]);
 
   const handleToggleRadio = async (forceRefresh = false) => {
     if (!forceRefresh && radioData?.audioSrc) {
@@ -2554,79 +2531,18 @@ export default function CineMateApp() {
                       </option>
                     ))}
                   </select>
-                  <div ref={statusMenuRef} className="relative w-full sm:w-40">
-                    {(() => {
-                      const statusOpts = [
-                        { value: 'All', label: 'All Statuses', icon: <Layers className="h-3.5 w-3.5 shrink-0 text-zinc-400" />, tone: 'text-zinc-200' },
-                        { value: 'To Watch', label: 'To Watch', icon: <Bookmark className="h-3.5 w-3.5 shrink-0 text-gold/85" />, tone: 'text-zinc-200' },
-                        { value: 'Half-Watched', label: 'Paused', icon: <Pause className="h-3.5 w-3.5 shrink-0 text-amber-300/90" />, tone: 'text-zinc-200' },
-                        { value: 'Watched', label: 'Watched', icon: <Star className="h-3.5 w-3.5 shrink-0 text-emerald-300/90" />, tone: 'text-zinc-200' },
-                        { value: 'GOAT', label: `GOAT Only${vaultDna.goatCount > 0 ? ` (${vaultDna.goatCount})` : ''}`, icon: <GoatCrestIcon className="h-3.5 w-3.5 shrink-0" />, tone: 'text-[#F7E8BC] font-semibold' },
-                        { value: 'Dropped', label: 'Dropped', icon: <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-300/85" />, tone: 'text-zinc-300' }
-                      ];
-                      const activeOpt = statusOpts.find((o) => o.value === statusFilter) || statusOpts[0];
-                      return (
-                        <>
-                          <button
-                            type="button"
-                            aria-haspopup="listbox"
-                            aria-expanded={statusMenuOpen}
-                            onClick={() => setStatusMenuOpen((v) => !v)}
-                            className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
-                              statusMenuOpen || statusFilter === 'GOAT'
-                                ? 'border-gold/55 bg-obsidian/95 text-[#F7E8BC] shadow-[0_0_14px_rgba(212,175,55,0.16)]'
-                                : 'border-white/10 bg-obsidian/90 text-zinc-200 hover:border-gold/35'
-                            }`}
-                          >
-                            <span className="flex min-w-0 items-center gap-1.5 truncate">
-                              {activeOpt.icon}
-                              <span className="truncate">{activeOpt.label}</span>
-                            </span>
-                            <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform duration-200 ${statusMenuOpen ? 'rotate-180 text-gold' : ''}`} />
-                          </button>
-                          <AnimatePresence>
-                            {statusMenuOpen && (
-                              <motion.div
-                                role="listbox"
-                                initial={{ opacity: 0, y: -4, scale: 0.98 }}
-                                animate={{ opacity: 1, y: 0, scale: 1 }}
-                                exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                                transition={{ duration: 0.16, ease: 'easeOut' }}
-                                className="absolute right-0 top-[calc(100%+6px)] z-50 w-full min-w-[184px] overflow-hidden rounded-2xl border border-gold/25 bg-[#0B0E17]/95 p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.72)] backdrop-blur-xl"
-                              >
-                                {statusOpts.map((opt) => {
-                                  const selected = opt.value === statusFilter;
-                                  return (
-                                    <button
-                                      key={opt.value}
-                                      type="button"
-                                      role="option"
-                                      aria-selected={selected}
-                                      onClick={() => {
-                                        setStatusFilter(opt.value);
-                                        setStatusMenuOpen(false);
-                                      }}
-                                      className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition ${
-                                        selected
-                                          ? 'bg-gold/[0.14] text-[#F7E8BC]'
-                                          : 'hover:bg-white/[0.06]'
-                                      }`}
-                                    >
-                                      <span className={`flex items-center gap-2 ${selected ? 'font-semibold text-[#F7E8BC]' : opt.tone}`}>
-                                        {opt.icon}
-                                        <span>{opt.label}</span>
-                                      </span>
-                                      {selected && <Check className="h-3.5 w-3.5 shrink-0 text-gold" />}
-                                    </button>
-                                  );
-                                })}
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </>
-                      );
-                    })()}
-                  </div>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="min-h-[40px] w-full rounded-xl border border-white/10 bg-obsidian/90 px-2.5 py-1.5 text-xs font-medium text-zinc-200 focus:border-gold sm:w-36"
+                  >
+                    <option value="All">All Statuses</option>
+                    <option value="To Watch">To Watch</option>
+                    <option value="Half-Watched">Paused</option>
+                    <option value="Watched">Watched</option>
+                    <option value="GOAT">GOAT Only{vaultDna.goatCount > 0 ? ` (${vaultDna.goatCount})` : ''}</option>
+                    <option value="Dropped">Dropped</option>
+                  </select>
                 </div>
               </div>
               <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
