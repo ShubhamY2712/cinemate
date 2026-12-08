@@ -568,6 +568,7 @@ export async function POST(req: NextRequest) {
       if (body.userReview !== undefined) item.userReview = body.userReview;
       if (body.watchedAt !== undefined) item.watchedAt = body.watchedAt;
       if (body.watchedVia === 'theatre' || body.watchedVia === 'ott') item.watchedVia = body.watchedVia;
+      if (body.isMasterpiece !== undefined) item.isMasterpiece = Boolean(body.isMasterpiece);
       const becameWatched =
         item.status === 'Watched' ||
         (Array.isArray(item.parts) && item.parts.some((p: any) => p?.status === 'Watched'));

@@ -28,10 +28,11 @@ export interface WatchlistItem {
   status?: 'To Watch' | 'Half-Watched' | 'Watched' | 'Dropped';
   watchedVia?: 'ott' | 'theatre';
   rating?: number;
+  isMasterpiece?: boolean;
   userReview?: string;
   progressNote?: string;
   dropReason?: string;
-  parts?: Array<{ label: string; title: string; year?: string; runtime?: string; note?: string; ott?: string; status: string; rating?: number }>;
+  parts?: Array<{ label: string; title: string; year?: string; runtime?: string; note?: string; ott?: string; status: string; rating?: number; isMasterpiece?: boolean }>;
   releaseDate?: string;
   theatricalDate?: string;
   expectedLabel?: string;

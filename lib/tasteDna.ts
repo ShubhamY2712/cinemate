@@ -24,6 +24,7 @@ export interface VaultTasteDna {
   estHours: number;
   avg: string;
   fiveStarCount: number;
+  goatCount: number;
   topGenres: string[];
   topGenreShares: GenreShareStat[];
   topOtt: string;
@@ -75,6 +76,13 @@ function parseSeriesMins(item: WatchlistItem, watchedParts: Array<{ runtime?: st
   return seasons * 6 * minsPerEp;
 }
 
+export function isGoatItem(item: WatchlistItem): boolean {
+  if (item.isMasterpiece && Number(item.rating || 0) >= 5) return true;
+  if (item.isMasterpiece && !Array.isArray(item.parts)) return true;
+  const parts = Array.isArray(item.parts) ? item.parts : [];
+  return parts.some((p) => p.status === 'Watched' && Boolean(p.isMasterpiece));
+}
+
 export function getEffectiveRating(item: WatchlistItem): number {
   const base = Number(item.rating || 0);
   const parts = Array.isArray(item.parts) ? item.parts : [];
@@ -99,6 +107,7 @@ export function computeVaultTasteDna(
   let mov = 0;
   let ser = 0;
   let theatreCount = 0;
+  let goatCount = 0;
   let estMins = 0;
   const genreWeights: Record<string, number> = {};
   const ottCounts: Record<string, number> = {};
@@ -139,9 +148,12 @@ export function computeVaultTasteDna(
     }
 
     const effRating = getEffectiveRating(x);
+    const itemIsGoat = isGoatItem(x);
+    if (itemIsGoat) goatCount += 1;
     const favBoost = isFav(x.title) ? 1.8 : 0;
-    const ratingWeight =
-      effRating >= 4.5 ? 2.5 : effRating >= 4 ? 1.7 : effRating >= 3 ? 1.0 : effRating > 0 ? 0.55 : 1.0;
+    const ratingWeight = itemIsGoat
+      ? 3.5
+      : effRating >= 4.5 ? 2.5 : effRating >= 4 ? 1.7 : effRating >= 3 ? 1.0 : effRating > 0 ? 0.55 : 1.0;
     const totalWeight = ratingWeight + favBoost;
 
     // Normalized per-title genre weighting so multi-tagged titles don't inflate broad tags like Drama
@@ -232,13 +244,14 @@ export function computeVaultTasteDna(
   // Dynamic composite prestige scoring for Crown Jewel (auto-computed, no manual pin)
   const prestigeScore = (x: WatchlistItem): number => {
     const eff = getEffectiveRating(x);
+    const goat = isGoatItem(x) ? 6.0 : 0;
     const fav = isFav(x.title) ? 3.5 : 0;
     const reviewBonus = x.userReview && x.userReview.trim().length >= 8 ? 0.35 : 0;
     const theatreBonus = x.watchedVia === 'theatre' ? 0.2 : 0;
     const posterBonus = x.poster ? 0.15 : 0;
     const watchedParts = Array.isArray(x.parts) ? x.parts.filter((p) => p.status === 'Watched').length : 0;
     const depthBonus = watchedParts >= 2 ? Math.min(0.45, watchedParts * 0.12) : 0;
-    return fav + eff * 2.0 + reviewBonus + theatreBonus + posterBonus + depthBonus;
+    return goat + fav + eff * 2.0 + reviewBonus + theatreBonus + posterBonus + depthBonus;
   };
 
   const sortedByPrestige = [...vault].sort((a, b) => {
@@ -273,7 +286,7 @@ export function computeVaultTasteDna(
   const topActresses = finalizePerformers(actressMap);
 
   const totalTitles = mov + ser;
-  const fingerprint = `${totalTitles}|${avg}|${topGenres.join(',')}|${crownJewel?.id || ''}|${topActors[0]?.name || ''}|${topActresses[0]?.name || ''}`;
+  const fingerprint = `${totalTitles}|${avg}|${goatCount}|${topGenres.join(',')}|${crownJewel?.id || ''}|${topActors[0]?.name || ''}|${topActresses[0]?.name || ''}`;
 
   return {
     totalTitles,
@@ -284,6 +297,7 @@ export function computeVaultTasteDna(
     estHours: Math.max(1, Math.round(estMins / 60)),
     avg,
     fiveStarCount,
+    goatCount,
     topGenres,
     topGenreShares,
     topOtt,

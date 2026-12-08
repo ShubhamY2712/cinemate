@@ -3,8 +3,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
-import { computeVaultTasteDna } from '@/lib/tasteDna';
-import { X, Play, Film, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw, Volume2 } from 'lucide-react';
+import { computeVaultTasteDna, isGoatItem } from '@/lib/tasteDna';
+import { X, Play, Film, Crown, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw, Volume2 } from 'lucide-react';
 
 function ChronoRewindIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string }) {
   return (
@@ -235,7 +235,8 @@ export function DetailDrawer({
     item: WatchlistItem,
     partIndex: number,
     rating: number,
-    resolvedParts: Array<{ label: string; title: string; year?: string; runtime?: string; note?: string; ott?: string; status: string; rating?: number }>
+    resolvedParts: Array<{ label: string; title: string; year?: string; runtime?: string; note?: string; ott?: string; status: string; rating?: number; isMasterpiece?: boolean }>,
+    isMasterpiece?: boolean
   ) => void;
 }) {
   type ResolvedPart = {
@@ -248,6 +249,7 @@ export function DetailDrawer({
     ott?: string;
     status: string;
     rating?: number;
+    isMasterpiece?: boolean;
     seasonNumber: number;
     episodeCount?: number;
     poster?: string;
@@ -275,6 +277,7 @@ export function DetailDrawer({
   const [partLoadingKey, setPartLoadingKey] = useState('');
   const [inlineRateOpen, setInlineRateOpen] = useState(false);
   const [inlineStars, setInlineStars] = useState<number>(5);
+  const [inlineGoat, setInlineGoat] = useState<boolean>(false);
   const [inlineTrailerOpen, setInlineTrailerOpen] = useState(false);
   const [inlineTrailerKey, setInlineTrailerKey] = useState('');
   const [inlineTrailerLoading, setInlineTrailerLoading] = useState(false);
@@ -339,6 +342,7 @@ export function DetailDrawer({
           ott: p.ott || '',
           status: p.status || (item.status === 'Watched' ? 'Watched' : 'To Watch'),
           rating: p.rating,
+          isMasterpiece: Boolean((p as any).isMasterpiece),
           seasonNumber: sNum,
           episodeCount: tSeason?.episodeCount,
           poster: (p as any).poster || tSeason?.poster || '',
@@ -792,6 +796,11 @@ export function DetailDrawer({
                               ★ {slideUserRating.toFixed(1)}
                             </span>
                           )}
+                          {(activePart ? Boolean(activePart.isMasterpiece) : isGoatItem(item)) && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#F5E6B8]/70 bg-gradient-to-r from-[#2c2108]/95 via-[#3d2d0a]/95 to-[#221906]/95 px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-[#F7E8BC] shadow-[0_0_18px_rgba(212,175,55,0.32)]">
+                              <Crown className="h-3 w-3 text-[#E6B84F]" /> GOAT
+                            </span>
+                          )}
                         </div>
                         <h3 className="mt-1.5 font-display text-xl font-bold leading-tight tracking-tight text-white drop-shadow-md sm:text-2xl">
                           {slideTitle}{' '}
@@ -1113,6 +1122,7 @@ export function DetailDrawer({
                               onClick={() => {
                                 if (activePart && onRateSinglePart) {
                                   setInlineStars(activePart.rating || 5);
+                                  setInlineGoat(Boolean(activePart.isMasterpiece));
                                   setInlineRateOpen((v) => !v);
                                 } else if (onMarkWatched) {
                                   onMarkWatched(item);
@@ -1315,7 +1325,10 @@ export function DetailDrawer({
                                     <button
                                       key={val}
                                       type="button"
-                                      onClick={() => setInlineStars(val)}
+                                      onClick={() => {
+                                        setInlineStars(val);
+                                        if (val < 5) setInlineGoat(false);
+                                      }}
                                       className={`rounded-lg border px-2 py-1 text-[11px] font-bold tabular-nums transition ${
                                         inlineStars === val
                                           ? 'border-gold bg-gold/25 text-gold shadow-[0_0_12px_rgba(212,175,55,0.2)]'
@@ -1325,6 +1338,19 @@ export function DetailDrawer({
                                       ★ {val}
                                     </button>
                                   ))}
+                                  {inlineStars === 5 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setInlineGoat((g) => !g)}
+                                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider transition ${
+                                        inlineGoat
+                                          ? 'border-[#F5E6B8] bg-gradient-to-r from-[#D4AF37]/30 to-[#F5E6B8]/25 text-[#F7E8BC] shadow-[0_0_16px_rgba(212,175,55,0.35)]'
+                                          : 'border-gold/35 bg-black/40 text-gold/80 hover:border-gold/70 hover:text-gold'
+                                      }`}
+                                    >
+                                      <Crown className="h-3 w-3" /> GOAT
+                                    </button>
+                                  )}
                                 </div>
                                 <button
                                   type="button"
@@ -1337,14 +1363,15 @@ export function DetailDrawer({
                                       ...(p.note ? { note: p.note } : {}),
                                       ...(p.ott ? { ott: p.ott } : {}),
                                       status: p.status,
-                                      ...(p.rating ? { rating: p.rating } : {})
+                                      ...(p.rating ? { rating: p.rating } : {}),
+                                      ...(p.isMasterpiece ? { isMasterpiece: true } : {})
                                     }));
-                                    onRateSinglePart(item, activePart.origIdx, inlineStars, cleanParts);
+                                    onRateSinglePart(item, activePart.origIdx, inlineStars, cleanParts, inlineStars === 5 && inlineGoat);
                                     setInlineRateOpen(false);
                                   }}
                                   className="btn-gold-luxury rounded-xl px-3.5 py-1.5 text-xs font-bold"
                                 >
-                                  Save ★ {inlineStars}
+                                  {inlineStars === 5 && inlineGoat ? 'Save GOAT ★ 5' : `Save ★ ${inlineStars}`}
                                 </button>
                               </div>
                             </motion.div>
@@ -1642,23 +1669,27 @@ export function DetailDrawer({
 
 export function WatchedRatingModal({
   item,
+  goatCount = 0,
   onClose,
   onSave
 }: {
   item: WatchlistItem | null;
+  goatCount?: number;
   onClose: () => void;
   onSave: (
     rating: number,
     review: string,
     meta?: {
       status?: 'Watched' | 'Half-Watched';
-      parts?: Array<{ label: string; title: string; year?: string; status: string; rating?: number }>;
+      isMasterpiece?: boolean;
+      parts?: Array<{ label: string; title: string; year?: string; status: string; rating?: number; isMasterpiece?: boolean }>;
       progressNote?: string;
     }
   ) => void;
 }) {
-  type PartEntry = { label: string; title: string; year?: string; status: string; rating?: number };
+  type PartEntry = { label: string; title: string; year?: string; status: string; rating?: number; isMasterpiece?: boolean };
   const [stars, setStars] = useState<number>(5);
+  const [isGoat, setIsGoat] = useState<boolean>(false);
   const [review, setReview] = useState('');
   const [partsList, setPartsList] = useState<PartEntry[]>([]);
   const [loadingParts, setLoadingParts] = useState(false);
@@ -1675,7 +1706,9 @@ export function WatchedRatingModal({
       return;
     }
     const defaultR = Number(item.rating) || 4.5;
-    setStars(Number(item.rating) || 5);
+    const initStars = Number(item.rating) || 5;
+    setStars(initStars);
+    setIsGoat(initStars === 5 && Boolean(item.isMasterpiece));
     setReview(item.userReview || '');
 
     // 1. Existing structured parts on the card (e.g., Panchayat S1..S5, Princess Switch Trilogy, Christmas Chronicles)
@@ -1791,7 +1824,23 @@ export function WatchedRatingModal({
   };
 
   const setPartRating = (idx: number, val: number) => {
-    setPartsList((prev) => prev.map((pt, i) => (i === idx ? { ...pt, status: 'Watched', rating: val } : pt)));
+    setPartsList((prev) =>
+      prev.map((pt, i) =>
+        i === idx
+          ? { ...pt, status: 'Watched', rating: val, isMasterpiece: val === 5 ? Boolean(pt.isMasterpiece) : false }
+          : pt
+      )
+    );
+  };
+
+  const togglePartGoat = (idx: number) => {
+    setPartsList((prev) =>
+      prev.map((pt, i) =>
+        i === idx && Number(pt.rating) === 5
+          ? { ...pt, isMasterpiece: !pt.isMasterpiece }
+          : pt
+      )
+    );
   };
 
   const toggleSelectAllParts = () => {
@@ -1816,7 +1865,7 @@ export function WatchedRatingModal({
 
   const handleConfirm = () => {
     if (!isMulti) {
-      onSave(stars, review.trim(), { status: 'Watched' });
+      onSave(stars, review.trim(), { status: 'Watched', isMasterpiece: stars === 5 && isGoat });
       return;
     }
     if (!watchedParts.length) return;
@@ -1824,8 +1873,10 @@ export function WatchedRatingModal({
     const progressNote = isPartial
       ? `Watched ${formatLabels(watchedParts)} • Up Next: ${formatLabels(remainingParts)}`
       : '';
+    const anyGoatPart = watchedParts.some((p) => Boolean(p.isMasterpiece));
     onSave(computedAvg, review.trim(), {
       status: isPartial ? 'Half-Watched' : 'Watched',
+      isMasterpiece: anyGoatPart,
       parts: partsList,
       progressNote
     });
@@ -1948,6 +1999,20 @@ export function WatchedRatingModal({
                                   {v.toFixed(1)}
                                 </button>
                               ))}
+                              {Number(pt.rating) === 5 && (
+                                <button
+                                  type="button"
+                                  onClick={() => togglePartGoat(idx)}
+                                  title="Crown this installment as GOAT (5★+)"
+                                  className={`ml-auto inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-extrabold uppercase tracking-wider transition ${
+                                    pt.isMasterpiece
+                                      ? 'border-[#F5E6B8] bg-gradient-to-r from-[#D4AF37]/30 to-[#F5E6B8]/25 text-[#F7E8BC] shadow-[0_0_14px_rgba(212,175,55,0.3)]'
+                                      : 'border-gold/35 bg-black/35 text-gold/80 hover:border-gold/65 hover:text-gold'
+                                  }`}
+                                >
+                                  <Crown className="h-3 w-3" /> GOAT
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1979,7 +2044,10 @@ export function WatchedRatingModal({
                       <button
                         key={v}
                         type="button"
-                        onClick={() => setStars(v)}
+                        onClick={() => {
+                          setStars(v);
+                          if (v < 5) setIsGoat(false);
+                        }}
                         className={`min-h-[40px] rounded-xl border text-xs font-bold transition ${v === 5 ? 'col-span-2' : ''} ${
                           stars === v
                             ? 'border-gold/70 bg-gold/20 text-gold shadow-[0_0_16px_rgba(212,175,55,0.16)]'
@@ -1990,6 +2058,27 @@ export function WatchedRatingModal({
                       </button>
                     ))}
                   </div>
+                  {stars === 5 && (
+                    <motion.button
+                      type="button"
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      onClick={() => setIsGoat((g) => !g)}
+                      className={`mt-3 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-left transition ${
+                        isGoat
+                          ? 'border-[#F5E6B8]/75 bg-gradient-to-r from-[#2c2108]/95 via-[#3b2c0a]/95 to-[#1f1706]/95 text-[#F7E8BC] shadow-[0_0_24px_rgba(212,175,55,0.28)]'
+                          : 'border-gold/30 bg-gold/[0.05] text-zinc-200 hover:border-gold/60 hover:bg-gold/[0.1]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 text-xs font-bold">
+                        <Crown className={`h-4 w-4 ${isGoat ? 'text-[#E6B84F]' : 'text-gold/75'}`} />
+                        {isGoat ? 'Crowned as GOAT (5★+ Masterpiece)' : 'Crown as GOAT (Beyond 5★)'}
+                      </span>
+                      <span className="shrink-0 text-[10.5px] font-semibold text-gold/80 tabular-nums">
+                        {goatCount > 0 ? `${goatCount} in vault` : 'Rare Tier'}
+                      </span>
+                    </motion.button>
+                  )}
                 </div>
               )}
 
@@ -3488,9 +3577,11 @@ export function WrappedModal({
                         </motion.div>
                       ))}
                     </div>
-                    {dna.fiveStarCount > 0 && (
+                    {(dna.goatCount > 0 || dna.fiveStarCount > 0) && (
                       <p className="mt-4 text-[11px] font-medium tracking-wide text-[#D4AF37]/85">
-                        {dna.fiveStarCount} top-rated masterpieces (4.5★+) in your personal vault
+                        {dna.goatCount > 0
+                          ? `${dna.goatCount} crowned GOAT ${dna.goatCount === 1 ? 'masterpiece' : 'masterpieces'} • ${dna.fiveStarCount} top-rated (4.5★+)`
+                          : `${dna.fiveStarCount} top-rated masterpieces (4.5★+) in your personal vault`}
                       </p>
                     )}
                   </>
@@ -3531,6 +3622,14 @@ export function WrappedModal({
                           <span className="text-[#D4AF37]">
                             ★ {Number(summary.crownJewel.rating || 5).toFixed(1)}
                           </span>
+                          {isGoatItem(summary.crownJewel) && (
+                            <>
+                              <span className="text-[#D4AF37]/50">•</span>
+                              <span className="inline-flex items-center gap-1 font-extrabold uppercase tracking-wider text-[#F7E8BC]">
+                                <Crown className="h-3 w-3 text-[#E6B84F]" /> GOAT
+                              </span>
+                            </>
+                          )}
                           {summary.crownJewel.ott && (
                             <>
                               <span className="text-[#D4AF37]/50">•</span>

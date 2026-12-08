@@ -2,6 +2,13 @@
 
 All notable changes to **CineMate** are documented in this file following [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.6.0] - 2026-12-08
+### Added
+- **GOAT Crown Tier (5★+ Masterpiece Seal):** Unlocked automatically when rating a title or individual season/part `5.0★` in `WatchedRatingModal` and `DetailDrawer`, keeping the `1–5★` average rating mathematically clean while letting you crown generational masterpieces.
+- **Tier-0 Crown Jewel & 3.5× Taste DNA Weighting:** Crowned GOAT titles automatically lead Crown Jewel selection and receive a `3.5×` genre & star-cast weight in `lib/tasteDna.ts`.
+- **Cinepicks North-Star Benchmarks:** Crowned GOAT titles (including individual crowned seasons/parts) are injected into `buildProfilePrompt` as top-priority craft benchmarks for weekly Cinepicks and Chat recommendations.
+- **Watched Vault GOAT Filter & Quiet-Luxury Seals:** Added a one-tap champagne-gold `GOAT` filter pill in Watched Vault plus subtle `<Crown /> GOAT` badges on poster tiles, `DetailDrawer`, and `WrappedModal`.
+
 ## [3.5.0] - 2026-12-08
 ### Added
 - **Most Watched Stars (Actors & Actresses):** Weighted Top 3 (expandable to Top 5) Actors & Actresses with official TMDB headshots in **History & Taste DNA** and **CineMate Wrapped**, backed by one-time + automatic TMDB credits enrichment and wired into weekly **Cinepicks** as a positive Star Affinity signal.

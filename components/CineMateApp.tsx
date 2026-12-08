@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import {
   Film,
+  Crown,
   Sparkles,
   Volume2,
   Bell,
@@ -41,7 +42,7 @@ import type { ChatMessage, ProfileMemory, RadarItem, RecommendedItem, WatchlistI
 import { AVATAR_DATA_URI, FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
 import { formatStars, getReleaseAlertInfo, isStaleForBell, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass, formatLanguagePill, splitOttList } from '@/lib/formatChat';
 import { generateAndShareCard } from '@/lib/shareCard';
-import { computeVaultTasteDna } from '@/lib/tasteDna';
+import { computeVaultTasteDna, isGoatItem } from '@/lib/tasteDna';
 import CuratorChat from './CuratorChat';
 import { LuxuryBackdropPlate, SmartPosterImg } from './LuxuryPosterFallback';
 import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
@@ -236,6 +237,7 @@ export default function CineMateApp() {
   const [dismissModalItem, setDismissModalItem] = useState<(RecommendedItem | WatchlistItem) | null>(null);
   const [dismissModalSource, setDismissModalSource] = useState<'recommended' | 'cinelounge' | 'cinephile'>('recommended');
   const [showAllStars, setShowAllStars] = useState(false);
+  const [goatOnly, setGoatOnly] = useState(false);
   const [pendingChatPrompt, setPendingChatPrompt] = useState('');
   const [sharedIncoming, setSharedIncoming] = useState<{ text?: string; files?: File[] } | null>(null);
   const [pushSupported, setPushSupported] = useState(false);
@@ -845,6 +847,7 @@ export default function CineMateApp() {
       if (st === 'Watched') return false;
     } else if (statusFilter === 'Watched') {
       if (st !== 'Watched' && !(st === 'Half-Watched' && hasWatchedSeasons(item))) return false;
+      if (goatOnly && !isGoatItem(item)) return false;
     } else if (st !== statusFilter) {
       return false;
     }
@@ -1056,7 +1059,8 @@ export default function CineMateApp() {
     review: string,
     meta?: {
       status?: 'Watched' | 'Half-Watched';
-      parts?: Array<{ label: string; title: string; year?: string; status: string; rating?: number }>;
+      isMasterpiece?: boolean;
+      parts?: Array<{ label: string; title: string; year?: string; status: string; rating?: number; isMasterpiece?: boolean }>;
       progressNote?: string;
     }
   ) => {
@@ -1068,12 +1072,14 @@ export default function CineMateApp() {
       const watchedAt = nextStatus === 'Watched' ? new Date().toISOString().slice(0, 10) : target.watchedAt || '';
       const nextParts = meta?.parts !== undefined ? meta.parts : target.parts;
       const nextProgress = meta?.progressNote !== undefined ? meta.progressNote : nextStatus === 'Watched' ? '' : target.progressNote || '';
+      const nextGoat = meta?.isMasterpiece !== undefined ? Boolean(meta.isMasterpiece) : Boolean(target.isMasterpiece && rating >= 5);
       const next = watchlist.map((x) =>
         x.id === target.id
           ? {
               ...x,
               status: nextStatus,
               rating,
+              isMasterpiece: nextGoat,
               userReview: review,
               watchedAt,
               parts: nextParts,
@@ -1089,6 +1095,7 @@ export default function CineMateApp() {
           id: target.id,
           status: nextStatus,
           rating,
+          isMasterpiece: nextGoat,
           userReview: review,
           watchedAt,
           parts: nextParts,
@@ -1096,7 +1103,9 @@ export default function CineMateApp() {
         },
         pin
       );
-      if (nextStatus === 'Half-Watched' && nextProgress) {
+      if (nextGoat) {
+        showToast(`Crowned ${target.title} as GOAT (5.0★+) in Watched Vault!`, 'gold');
+      } else if (nextStatus === 'Half-Watched' && nextProgress) {
         showToast(`Saved ${target.title} (★ ${rating.toFixed(1)} • ${nextProgress})`);
       } else {
         showToast(`Saved ${target.title} (★ ${rating.toFixed(1)}) to Watched Vault!`);
@@ -1108,11 +1117,12 @@ export default function CineMateApp() {
     target: WatchlistItem,
     partIndex: number,
     partRating: number,
-    resolvedParts: Array<{ label: string; title: string; year?: string; runtime?: string; note?: string; ott?: string; status: string; rating?: number }>
+    resolvedParts: Array<{ label: string; title: string; year?: string; runtime?: string; note?: string; ott?: string; status: string; rating?: number; isMasterpiece?: boolean }>,
+    partIsGoat = false
   ) => {
     requireUnlock(async (pin) => {
       const updatedParts = resolvedParts.map((p, idx) =>
-        idx === partIndex ? { ...p, status: 'Watched', rating: partRating } : p
+        idx === partIndex ? { ...p, status: 'Watched', rating: partRating, isMasterpiece: partRating === 5 && Boolean(partIsGoat) } : p
       );
       const watchedParts = updatedParts.filter((p) => p.status === 'Watched');
       const unwatchedParts = updatedParts.filter((p) => p.status !== 'Watched');
@@ -1137,10 +1147,12 @@ export default function CineMateApp() {
         }
       }
 
+      const anyGoatPart = updatedParts.some((p) => p.status === 'Watched' && Boolean(p.isMasterpiece));
       const updatedItem: WatchlistItem = {
         ...target,
         status: nextStatus,
         rating: avgRating,
+        isMasterpiece: anyGoatPart,
         watchedAt: target.watchedAt || watchedAt,
         parts: updatedParts,
         progressNote: nextProgress
@@ -1157,6 +1169,7 @@ export default function CineMateApp() {
           id: target.id,
           status: nextStatus,
           rating: avgRating,
+          isMasterpiece: anyGoatPart,
           watchedAt: updatedItem.watchedAt,
           parts: updatedParts,
           progressNote: nextProgress
@@ -1638,8 +1651,13 @@ export default function CineMateApp() {
           <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 via-black/30 to-transparent" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#070910] via-[#070910]/80 to-transparent" />
 
-          {(vibePct || item.ottShiftAlert) && (
+          {(vibePct || item.ottShiftAlert || (statusFilter === 'Watched' && isGoatItem(item))) && (
             <div className="pointer-events-none absolute left-2 top-9 z-10 flex flex-col items-start gap-1">
+              {statusFilter === 'Watched' && isGoatItem(item) && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#F5E6B8]/70 bg-gradient-to-r from-[#2c2108]/95 to-[#1a1305]/95 px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-[0.12em] text-[#F7E8BC] shadow-[0_0_14px_rgba(212,175,55,0.35)] backdrop-blur-md">
+                  <Crown className="h-2.5 w-2.5 text-[#E6B84F]" /> GOAT
+                </span>
+              )}
               {vibePct && (
                 <span className="rounded-full border border-gold/55 bg-black/80 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md">
                   ✨ {vibePct}% Vibe
@@ -2524,6 +2542,20 @@ export default function CineMateApp() {
                 </div>
               </div>
               <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {statusFilter === 'Watched' && (
+                  <button
+                    type="button"
+                    onClick={() => setGoatOnly((v) => !v)}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.12em] transition ${
+                      goatOnly
+                        ? 'border-[#F5E6B8] bg-gradient-to-r from-[#D4AF37]/30 to-[#F5E6B8]/25 text-[#F7E8BC] shadow-[0_0_16px_rgba(212,175,55,0.3)]'
+                        : 'border-gold/35 bg-gold/[0.06] text-gold hover:border-gold/65 hover:bg-gold/15'
+                    }`}
+                  >
+                    <Crown className="h-3 w-3" />
+                    <span>GOAT{vaultDna.goatCount > 0 ? ` · ${vaultDna.goatCount}` : ''}</span>
+                  </button>
+                )}
                 {ottOptions.map((o) => {
                   const active = ottFilter === o;
                   return (
@@ -4534,7 +4566,7 @@ export default function CineMateApp() {
           setHalfModalItem(it);
         }}
       />
-      <WatchedRatingModal item={watchedModalItem} onClose={() => setWatchedModalItem(null)} onSave={handleSaveWatched} />
+      <WatchedRatingModal item={watchedModalItem} goatCount={vaultDna.goatCount} onClose={() => setWatchedModalItem(null)} onSave={handleSaveWatched} />
       <HalfWatchedModal item={halfModalItem} onClose={() => setHalfModalItem(null)} onSave={handleSaveHalf} onWatchedInTheatre={handleWatchedInTheatreFromCinephile} />
       <DismissRecModal item={dismissModalItem} source={dismissModalSource} onClose={() => setDismissModalItem(null)} onConfirm={handleConfirmDismissRec} />
       <PickForMeModal
