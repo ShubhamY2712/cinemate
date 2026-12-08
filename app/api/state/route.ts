@@ -1025,6 +1025,7 @@ export async function POST(req: NextRequest) {
     if (action === 'markWatchedFromChat') {
       const rec = body.item || {};
       const rating = Math.max(1, Math.min(5, Math.round(Number(body.rating || 5) * 2) / 2));
+      const isGoat = rating === 5 && Boolean(body.isMasterpiece);
       const cleanTitle = String(rec.title || '').trim();
       if (!cleanTitle) return NextResponse.json({ ok: false, error: 'Missing title' }, { status: 400 });
       const now = new Date().toISOString();
@@ -1086,10 +1087,11 @@ export async function POST(req: NextRequest) {
             note: String(pt?.note || prev?.note || ''),
             status: isTarget ? 'Watched' : String(prev?.status || 'Watched'),
             ...(isTarget
-              ? { rating }
-              : prev?.rating !== undefined
-              ? { rating: prev.rating }
-              : {})
+              ? { rating, isMasterpiece: isGoat }
+              : {
+                  ...(prev?.rating !== undefined ? { rating: prev.rating } : {}),
+                  ...(prev?.isMasterpiece !== undefined ? { isMasterpiece: Boolean(prev.isMasterpiece) } : {})
+                })
           });
         });
 
@@ -1134,7 +1136,12 @@ export async function POST(req: NextRequest) {
                   label: `S${s}`,
                   title: `Season ${s}`,
                   status: sWatched ? 'Watched' : String(prev?.status === 'Watched' ? 'Watched' : 'To Watch'),
-                  ...(sWatched ? { rating } : prev?.rating !== undefined ? { rating: prev.rating } : {})
+                  ...(sWatched
+                    ? { rating, isMasterpiece: isGoat }
+                    : {
+                        ...(prev?.rating !== undefined ? { rating: prev.rating } : {}),
+                        ...(prev?.isMasterpiece !== undefined ? { isMasterpiece: Boolean(prev.isMasterpiece) } : {})
+                      })
                 };
               })
             : Array.isArray(rec.parts) && rec.parts.length >= 2
@@ -1146,7 +1153,8 @@ export async function POST(req: NextRequest) {
                 ott: String(pt?.ott || ''),
                 note: String(pt?.note || ''),
                 status: 'Watched',
-                rating
+                rating,
+                isMasterpiece: isGoat
               }))
             : [];
       }
@@ -1183,6 +1191,9 @@ export async function POST(req: NextRequest) {
         existing.section = 'active';
         existing.status = nextStatus;
         existing.rating = rating;
+        existing.isMasterpiece = nextParts.length
+          ? nextParts.some((p: any) => p.status === 'Watched' && Boolean(p.isMasterpiece))
+          : isGoat;
         existing.progressNote = nextProgress;
         if (nextParts.length) existing.parts = nextParts;
         if (!isPartial) existing.watchedAt = existing.watchedAt || watchedAt;
@@ -1207,6 +1218,9 @@ export async function POST(req: NextRequest) {
           url: rec.url || '',
           status: nextStatus,
           rating,
+          isMasterpiece: nextParts.length
+            ? nextParts.some((p: any) => p.status === 'Watched' && Boolean(p.isMasterpiece))
+            : isGoat,
           watchedAt: isPartial ? '' : watchedAt,
           addedAt: now,
           progressNote: nextProgress,

@@ -24,6 +24,7 @@ import {
   Headphones
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
+import { GoatCrestIcon } from '@/components/GoatCrestIcon';
 import { GUEST_CHAT_SHOWCASE } from '@/lib/guestShowcase';
 import { FALLBACK_POSTER } from '@/lib/seed';
 import { SmartPosterImg } from './LuxuryPosterFallback';
@@ -121,7 +122,7 @@ export default function CuratorChat({
   onMarkWatched: (
     rec: RecommendedItem,
     rating: number,
-    seasonOpts?: { watchedSeasons?: number[]; totalSeasons?: number; partIndex?: number; partLabel?: string }
+    seasonOpts?: { watchedSeasons?: number[]; totalSeasons?: number; partIndex?: number; partLabel?: string; isMasterpiece?: boolean }
   ) => void;
   onToggleFavourite: (rec: RecommendedItem) => void;
   onOpenTrailer: (t: { title: string; year?: string; type?: string; key?: string }) => void;
@@ -790,6 +791,9 @@ export default function CuratorChat({
                       const activeRating = activePart
                         ? Number(matchedPartObj?.rating ?? matchedSlideWl?.rating ?? 0)
                         : Number(matchedParentWl?.rating ?? 0);
+                      const activeGoat = activePart
+                        ? Boolean(matchedPartObj?.isMasterpiece || matchedSlideWl?.isMasterpiece)
+                        : Boolean(matchedParentWl?.isMasterpiece);
                       const savedWlItem = activePart
                         ? (matchedPartObj ? matchedParentWl : matchedSlideWl) || null
                         : matchedParentWl || null;
@@ -1153,21 +1157,20 @@ export default function CuratorChat({
                                           <Star className="h-3.5 w-3.5 fill-gold text-gold" /> {activePart ? `Rate ${activePart.label}` : 'Rate for Taste DNA'}
                                         </span>
                                         <div className="flex flex-wrap items-center gap-1">
-                                          {[1, 2, 3, 3.5, 4, 4.5, 5].map((val) => (
+                                          {[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((val) => (
                                             <button
                                               key={val}
                                               type="button"
                                               onClick={() => {
-                                                onMarkWatched(
-                                                  r,
-                                                  val,
-                                                  activePart
-                                                    ? { partIndex: activePartIdx, partLabel: activePart.label }
-                                                    : isMulti
-                                                    ? { watchedSeasons: selectedSeasons, totalSeasons: totalS }
-                                                    : undefined
-                                                );
-                                                setRatingPickerKey(null);
+                                                const opts = activePart
+                                                  ? { partIndex: activePartIdx, partLabel: activePart.label, isMasterpiece: val === 5 ? activeGoat : false }
+                                                  : isMulti
+                                                  ? { watchedSeasons: selectedSeasons, totalSeasons: totalS, isMasterpiece: val === 5 ? activeGoat : false }
+                                                  : { isMasterpiece: val === 5 ? activeGoat : false };
+                                                onMarkWatched(r, val, opts);
+                                                if (val !== 5) {
+                                                  setRatingPickerKey(null);
+                                                }
                                               }}
                                               className={`rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums transition active:scale-95 ${
                                                 isWatched && activeRating === val
@@ -1178,6 +1181,28 @@ export default function CuratorChat({
                                               {val.toFixed(1)}
                                             </button>
                                           ))}
+                                          {isWatched && activeRating === 5 && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const opts = activePart
+                                                  ? { partIndex: activePartIdx, partLabel: activePart.label, isMasterpiece: !activeGoat }
+                                                  : isMulti
+                                                  ? { watchedSeasons: selectedSeasons, totalSeasons: totalS, isMasterpiece: !activeGoat }
+                                                  : { isMasterpiece: !activeGoat };
+                                                onMarkWatched(r, 5, opts);
+                                                setRatingPickerKey(null);
+                                              }}
+                                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-extrabold uppercase tracking-[0.12em] transition active:scale-95 ${
+                                                activeGoat
+                                                  ? 'border-[#F5E6B8] bg-gradient-to-r from-[#2c2108] via-[#3d2d0a] to-[#1a1305] text-[#F7E8BC] shadow-[0_0_14px_rgba(212,175,55,0.35)]'
+                                                  : 'border-gold/40 bg-gold/10 text-gold hover:border-gold/70 hover:bg-gold/20'
+                                              }`}
+                                            >
+                                              <GoatCrestIcon className="h-3 w-3 shrink-0" />
+                                              <span>{activeGoat ? 'GOAT ✓' : 'GOAT'}</span>
+                                            </button>
+                                          )}
                                         </div>
                                       </div>
                                     </motion.div>

@@ -1538,7 +1538,7 @@ export default function CineMateApp() {
   const handleMarkWatchedFromChat = (
     rec: RecommendedItem,
     rating: number,
-    seasonOpts?: { watchedSeasons?: number[]; totalSeasons?: number; partIndex?: number; partLabel?: string }
+    seasonOpts?: { watchedSeasons?: number[]; totalSeasons?: number; partIndex?: number; partLabel?: string; isMasterpiece?: boolean }
   ) => {
     requireUnlock(async (pin) => {
       const res = await apiPost(
@@ -1546,6 +1546,7 @@ export default function CineMateApp() {
           action: 'markWatchedFromChat',
           item: rec,
           rating,
+          isMasterpiece: rating === 5 ? Boolean(seasonOpts?.isMasterpiece) : false,
           watchedSeasons: seasonOpts?.watchedSeasons,
           totalSeasons: seasonOpts?.totalSeasons,
           partIndex: seasonOpts?.partIndex
