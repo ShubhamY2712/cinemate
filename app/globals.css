@@ -223,3 +223,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   animation: luxuryBackdropAura 7.5s ease-in-out infinite;
   will-change: transform, opacity;
 }
+
+@keyframes cineloungeSweep {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.cinelounge-hand {
+  transform-origin: 12px 12px;
+  animation: cineloungeSweep 18s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-drift,
+  .cinelounge-hand,
+  .live-pulse {
+    animation: none !important;
+  }
+}

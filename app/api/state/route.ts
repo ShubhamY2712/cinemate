@@ -461,6 +461,52 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, added });
     }
 
+    if (action === 'backfillVaultCast') {
+      const watchedItems = (state.watchlist || []).filter(
+        (x: any) =>
+          x.status === 'Watched' ||
+          (Array.isArray(x.parts) && x.parts.some((p: any) => p?.status === 'Watched'))
+      );
+      const targets = watchedItems.filter(
+        (x: any) => !Array.isArray(x.castProfiles) || x.castProfiles.length === 0 || !x.poster || !x.watchedAt
+      );
+      const limit = Math.min(targets.length, Number(body.limit) || 40);
+      const slice = targets.slice(0, limit);
+      let updated = 0;
+      const batchSize = 8;
+      for (let i = 0; i < slice.length; i += batchSize) {
+        const batch = slice.slice(i, i + batchSize);
+        await Promise.all(
+          batch.map(async (item: any) => {
+            try {
+              if (!item.watchedAt) {
+                item.watchedAt = String(item.updatedAt || item.addedAt || new Date().toISOString()).slice(0, 10);
+                updated += 1;
+              }
+              if (!Array.isArray(item.castProfiles) || item.castProfiles.length === 0 || !item.poster) {
+                const meta: any = await fetchTmdbIndiaInfo(item.title, item.year || '', item.type || 'auto');
+                if (Array.isArray(meta?.castProfiles) && meta.castProfiles.length > 0) {
+                  item.castProfiles = meta.castProfiles;
+                  updated += 1;
+                }
+                if ((!Array.isArray(item.cast) || item.cast.length === 0) && Array.isArray(meta?.cast) && meta.cast.length > 0) {
+                  item.cast = meta.cast;
+                }
+                if (!item.poster && meta?.poster) item.poster = meta.poster;
+                if (!item.backdrop && meta?.backdrop) item.backdrop = meta.backdrop;
+                if (!item.trailerKey && meta?.trailerKey) item.trailerKey = meta.trailerKey;
+              }
+            } catch {}
+          })
+        );
+      }
+      await saveState(redis, state);
+      const remaining = watchedItems.filter(
+        (x: any) => !Array.isArray(x.castProfiles) || x.castProfiles.length === 0
+      ).length;
+      return NextResponse.json({ ok: true, processed: slice.length, updated, remaining });
+    }
+
     if (action === 'updateStatus') {
       const item = state.watchlist.find((x: any) => String(x.id) === String(body.id));
       if (!item) return NextResponse.json({ ok: false, error: 'Title not found in Watchlist' }, { status: 404 });
@@ -483,9 +529,26 @@ export async function POST(req: NextRequest) {
       }
       if (body.userReview !== undefined) item.userReview = body.userReview;
       if (body.watchedAt !== undefined) item.watchedAt = body.watchedAt;
+      if (body.watchedVia === 'theatre' || body.watchedVia === 'ott') item.watchedVia = body.watchedVia;
+      const becameWatched =
+        item.status === 'Watched' ||
+        (Array.isArray(item.parts) && item.parts.some((p: any) => p?.status === 'Watched'));
+      if (becameWatched && (!Array.isArray(item.castProfiles) || item.castProfiles.length === 0)) {
+        try {
+          const meta: any = await fetchTmdbIndiaInfo(item.title, item.year || '', item.type || 'auto');
+          if (Array.isArray(meta?.castProfiles) && meta.castProfiles.length > 0) {
+            item.castProfiles = meta.castProfiles;
+          }
+          if ((!Array.isArray(item.cast) || item.cast.length === 0) && Array.isArray(meta?.cast) && meta.cast.length > 0) {
+            item.cast = meta.cast;
+          }
+          if (!item.poster && meta?.poster) item.poster = meta.poster;
+          if (!item.trailerKey && meta?.trailerKey) item.trailerKey = meta.trailerKey;
+        } catch {}
+      }
       item.updatedAt = new Date().toISOString();
       await saveState(redis, state);
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true, watchlist: state.watchlist });
     }
 
     if (action === 'approve') {
@@ -744,7 +807,8 @@ export async function POST(req: NextRequest) {
           : body.item;
 
       const reasonStr = String(body.reason || (isFromWatchlist ? 'Dropped from Cinelounge' : 'Skip'));
-      const isAlreadyWatched = /^already watched/i.test(reasonStr);
+      const isTheatreWatch = /^watched in theatre/i.test(reasonStr) || body.watchedVia === 'theatre';
+      const isAlreadyWatched = /^(already watched|watched in theatre)/i.test(reasonStr);
       const isUnavailableIn = /not available on india ott/i.test(reasonStr);
       const isLater = /recommend later|\blater\b|not right now|sometime later/i.test(reasonStr);
 
@@ -752,6 +816,20 @@ export async function POST(req: NextRequest) {
         const rating = Math.max(1, Math.min(5, Number(body.rating) || 4));
         const review = String(body.review || '').trim();
         const watchedAt = new Date().toISOString().slice(0, 10);
+        const watchedVia = isTheatreWatch ? 'theatre' : 'ott';
+        let enrichedCast = Array.isArray(target.cast) ? target.cast : [];
+        let enrichedCastProfiles = Array.isArray(target.castProfiles) ? target.castProfiles : [];
+        let enrichedPoster = target.poster || '';
+        let enrichedTrailer = target.trailerKey || '';
+        if (enrichedCastProfiles.length === 0) {
+          try {
+            const meta: any = await fetchTmdbIndiaInfo(target.title, target.year || '', target.type || 'auto');
+            if (Array.isArray(meta?.castProfiles) && meta.castProfiles.length > 0) enrichedCastProfiles = meta.castProfiles;
+            if (enrichedCast.length === 0 && Array.isArray(meta?.cast) && meta.cast.length > 0) enrichedCast = meta.cast;
+            if (!enrichedPoster && meta?.poster) enrichedPoster = meta.poster;
+            if (!enrichedTrailer && meta?.trailerKey) enrichedTrailer = meta.trailerKey;
+          } catch {}
+        }
         const { cleanedGenres: watchedGenres, cleanedMoods: watchedMoods } = promoteAndNormalizeTasteTags(
           state,
           target.genres,
@@ -777,8 +855,13 @@ export async function POST(req: NextRequest) {
             ...state.watchlist[existingIdx],
             section: 'active',
             status: 'Watched',
+            watchedVia,
             rating,
             userReview: review || state.watchlist[existingIdx].userReview || '',
+            cast: enrichedCast.length ? enrichedCast : state.watchlist[existingIdx].cast || [],
+            castProfiles: enrichedCastProfiles.length ? enrichedCastProfiles : state.watchlist[existingIdx].castProfiles || [],
+            poster: enrichedPoster || state.watchlist[existingIdx].poster || '',
+            trailerKey: enrichedTrailer || state.watchlist[existingIdx].trailerKey || '',
             watchedAt,
             updatedAt: new Date().toISOString()
           };
@@ -796,13 +879,15 @@ export async function POST(req: NextRequest) {
             language: target.language || 'English',
             mood: watchedMoods,
             hook: target.summary || target.hook || '',
-            poster: target.poster || '',
+            poster: enrichedPoster,
             backdrop: target.backdrop || '',
-            trailerKey: target.trailerKey || '',
+            trailerKey: enrichedTrailer,
             voteAverage: target.voteAverage || '',
-            cast: Array.isArray(target.cast) ? target.cast : [],
+            cast: enrichedCast,
+            castProfiles: enrichedCastProfiles,
             url: target.url || '',
             status: 'Watched',
+            watchedVia,
             rating,
             userReview: review,
             watchedAt,
@@ -824,6 +909,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           ok: true,
           savedToVault: true,
+          watchedVia,
           watchlist: state.watchlist,
           recommended: state.recommended,
           profileMemory: state.profileMemory

@@ -1,3 +1,9 @@
+export interface CastProfile {
+  name: string;
+  gender: number; // 1 = female (Actress), 2 = male (Actor), 0 = unspecified (backend/DNA only)
+  profileUrl?: string;
+}
+
 export interface WatchlistItem {
   id: string;
   type: 'movie' | 'series';
@@ -17,8 +23,10 @@ export interface WatchlistItem {
   trailerKey?: string;
   voteAverage?: string;
   cast?: string[];
+  castProfiles?: CastProfile[];
   url?: string;
   status?: 'To Watch' | 'Half-Watched' | 'Watched' | 'Dropped';
+  watchedVia?: 'ott' | 'theatre';
   rating?: number;
   userReview?: string;
   progressNote?: string;
@@ -67,6 +75,7 @@ export interface RecommendedItem {
   trailerKey?: string;
   voteAverage?: string;
   cast?: string[];
+  castProfiles?: CastProfile[];
   url?: string;
   releaseDate?: string;
   alreadyWatched?: boolean;

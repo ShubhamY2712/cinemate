@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import {
   Film,
   Sparkles,
@@ -234,7 +234,8 @@ export default function CineMateApp() {
   const [watchedModalItem, setWatchedModalItem] = useState<WatchlistItem | null>(null);
   const [halfModalItem, setHalfModalItem] = useState<WatchlistItem | null>(null);
   const [dismissModalItem, setDismissModalItem] = useState<(RecommendedItem | WatchlistItem) | null>(null);
-  const [dismissModalSource, setDismissModalSource] = useState<'recommended' | 'cinelounge'>('recommended');
+  const [dismissModalSource, setDismissModalSource] = useState<'recommended' | 'cinelounge' | 'cinephile'>('recommended');
+  const [showAllStars, setShowAllStars] = useState(false);
   const [pendingChatPrompt, setPendingChatPrompt] = useState('');
   const [sharedIncoming, setSharedIncoming] = useState<{ text?: string; files?: File[] } | null>(null);
   const [pushSupported, setPushSupported] = useState(false);
@@ -1412,6 +1413,38 @@ export default function CineMateApp() {
     });
   };
 
+  const handleWatchedInTheatreFromCinephile = (item: WatchlistItem, rating: number, review: string) => {
+    setHalfModalItem(null);
+    requireUnlock(async (pin) => {
+      const watchedAt = new Date().toISOString().slice(0, 10);
+      const res = await apiPost(
+        {
+          action: 'updateStatus',
+          id: item.id,
+          status: 'Watched',
+          section: 'active',
+          watchedVia: 'theatre',
+          rating,
+          userReview: review,
+          watchedAt
+        },
+        pin
+      );
+      if (res?.ok) {
+        const nextWl = Array.isArray(res.watchlist)
+          ? res.watchlist
+          : watchlist.map((w) =>
+              w.id === item.id
+                ? { ...w, status: 'Watched' as const, section: 'active' as const, watchedVia: 'theatre' as const, rating, userReview: review, watchedAt }
+                : w
+            );
+        setWatchlist(nextWl);
+        persistCache(nextWl, recommended);
+        showToast(`Logged ${item.title} as Theatre Watch (${rating}★) in Watched Vault!`, 'gold');
+      }
+    });
+  };
+
   const handleDismissRec = (rec: RecommendedItem) => {
     requireUnlock(() => {
       setDismissModalSource('recommended');
@@ -1422,20 +1455,21 @@ export default function CineMateApp() {
   const handleConfirmDismissRec = (
     target: RecommendedItem | WatchlistItem,
     reason: string,
-    extra?: { rating?: number; review?: string }
+    extra?: { rating?: number; review?: string; watchedVia?: 'ott' | 'theatre' }
   ) => {
     const src = dismissModalSource;
     setDismissModalItem(null);
     requireUnlock(async (pin) => {
-      const action = src === 'cinelounge' ? 'dropFromWatchlist' : 'dismiss';
+      const action = src === 'cinelounge' || src === 'cinephile' ? 'dropFromWatchlist' : 'dismiss';
       const res = await apiPost(
         {
           action,
           id: target.id,
           item: target,
-          reason: reason || (src === 'cinelounge' ? 'Dropped from Cinelounge' : 'Not Approved'),
+          reason: reason || (src === 'cinelounge' ? 'Dropped from Cinelounge' : src === 'cinephile' ? 'Dropped from Cinephile' : 'Not Approved'),
           ...(extra?.rating ? { rating: extra.rating } : {}),
-          ...(extra?.review ? { review: extra.review } : {})
+          ...(extra?.review ? { review: extra.review } : {}),
+          ...(extra?.watchedVia ? { watchedVia: extra.watchedVia } : {})
         },
         pin
       );
@@ -1448,7 +1482,11 @@ export default function CineMateApp() {
         persistCache(nextWl, nextRec);
 
         if (res.savedToVault) {
-          showToast(`Saved ${target.title} (${extra?.rating || 4}★) to Watched Vault!`);
+          showToast(
+            res.watchedVia === 'theatre' || extra?.watchedVia === 'theatre'
+              ? `Logged ${target.title} as Theatre Watch (${extra?.rating || 4}★) in Watched Vault!`
+              : `Saved ${target.title} (${extra?.rating || 4}★) to Watched Vault!`
+          );
         } else if (/not available on india ott/i.test(reason)) {
           showToast(`Snoozed ${target.title} — Cinepicks will re-check India OTT in 45 days.`);
         } else if (/recommend later|\blater\b|not right now|sometime later/i.test(reason)) {
@@ -2575,10 +2613,7 @@ export default function CineMateApp() {
                         className="h-11 w-11 shrink-0 rounded-xl border border-gold/40 object-cover shadow-[0_6px_20px_rgba(212,175,55,0.18)]"
                       />
                       <div className="min-w-0">
-                        <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-gold/85">
-                          Private Archive • Taste DNA
-                        </p>
-                        <h3 className="mt-0.5 font-display text-xl font-bold tracking-tight text-white sm:text-2xl">
+                        <h3 className="font-display text-xl font-bold tracking-tight text-white sm:text-2xl">
                           Watched History &amp; Taste DNA
                         </h3>
                       </div>
@@ -2601,7 +2636,7 @@ export default function CineMateApp() {
                         Completed
                       </p>
                       <p className="mt-1 font-display text-2xl font-bold tabular-nums text-white">
-                        {watchedVaultPool.length}
+                        {vaultDna.totalTitles}
                       </p>
                       <p className="mt-0.5 text-[11px] text-zinc-400">
                         {vaultDna.mov} Movies • {vaultDna.ser} Series
@@ -2645,7 +2680,7 @@ export default function CineMateApp() {
                     <div className="mt-4 flex flex-col gap-3 border-t border-white/[0.08] pt-4 sm:flex-row sm:items-center sm:justify-between">
                       {vaultDna.topGenres.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                          <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
                             Signature Genres
                           </span>
                           {vaultDna.topGenres.map((g) => (
@@ -2665,7 +2700,7 @@ export default function CineMateApp() {
                           onClick={() => setDetailItem(vaultDna.crownJewel)}
                           className="group inline-flex max-w-full shrink-0 items-center gap-2 self-start rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1.5 text-left transition hover:border-gold/40 hover:bg-gold/[0.07] sm:self-auto"
                         >
-                          <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/80">
+                          <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/85">
                             Crown Jewel
                           </span>
                           <span className="h-3 w-px shrink-0 bg-white/15" />
@@ -2679,6 +2714,98 @@ export default function CineMateApp() {
                           )}
                         </button>
                       )}
+                    </div>
+                  )}
+
+                  {/* Most Watched Actors & Actresses (Top 3, expandable to Top 5) */}
+                  {(vaultDna.topActors.length > 0 || vaultDna.topActresses.length > 0) && (
+                    <div className="mt-4 border-t border-white/[0.08] pt-4">
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
+                          Most Watched Stars
+                        </span>
+                        {(vaultDna.topActors.length > 3 || vaultDna.topActresses.length > 3) && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllStars((v) => !v)}
+                            className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-gold/25 bg-gold/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-gold/90 transition hover:border-gold/50 hover:bg-gold/15"
+                          >
+                            {showAllStars ? 'Show Top 3' : 'Show Top 5'}
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {vaultDna.topActors.length > 0 && (
+                          <div className="rounded-2xl border border-white/[0.07] bg-black/30 p-3 backdrop-blur-sm">
+                            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-gold/85">
+                              Top Actors
+                            </p>
+                            <div className="space-y-2">
+                              {vaultDna.topActors.slice(0, showAllStars ? 5 : 3).map((star, sIdx) => (
+                                <div key={star.name} className="flex items-center gap-2.5">
+                                  {star.profileUrl ? (
+                                    <img
+                                      referrerPolicy="no-referrer"
+                                      src={star.profileUrl}
+                                      alt={star.name}
+                                      className="h-8 w-8 shrink-0 rounded-full border border-gold/35 object-cover object-top"
+                                    />
+                                  ) : (
+                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gold/30 bg-gold/10 text-[11px] font-bold text-gold">
+                                      {star.name.slice(0, 1)}
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-xs font-semibold text-zinc-100">
+                                      <span className="mr-1 font-mono text-[10px] text-gold/75">{sIdx + 1}.</span>
+                                      {star.name}
+                                    </p>
+                                    <p className="text-[11px] text-zinc-400 tabular-nums">
+                                      {star.count} {star.count === 1 ? 'title' : 'titles'}
+                                      {star.avgRating > 0 ? ` • ★ ${star.avgRating.toFixed(1)}` : ''}
+                                    </p>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {vaultDna.topActresses.length > 0 && (
+                          <div className="rounded-2xl border border-white/[0.07] bg-black/30 p-3 backdrop-blur-sm">
+                            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-300/90">
+                              Top Actresses
+                            </p>
+                            <div className="space-y-2">
+                              {vaultDna.topActresses.slice(0, showAllStars ? 5 : 3).map((star, sIdx) => (
+                                <div key={star.name} className="flex items-center gap-2.5">
+                                  {star.profileUrl ? (
+                                    <img
+                                      referrerPolicy="no-referrer"
+                                      src={star.profileUrl}
+                                      alt={star.name}
+                                      className="h-8 w-8 shrink-0 rounded-full border border-emerald-400/35 object-cover object-top"
+                                    />
+                                  ) : (
+                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-400/30 bg-emerald-500/10 text-[11px] font-bold text-emerald-200">
+                                      {star.name.slice(0, 1)}
+                                    </div>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-xs font-semibold text-zinc-100">
+                                      <span className="mr-1 font-mono text-[10px] text-emerald-300/80">{sIdx + 1}.</span>
+                                      {star.name}
+                                    </p>
+                                    <p className="text-[11px] text-zinc-400 tabular-nums">
+                                      {star.count} {star.count === 1 ? 'title' : 'titles'}
+                                      {star.avgRating > 0 ? ` • ★ ${star.avgRating.toFixed(1)}` : ''}
+                                    </p>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2786,8 +2913,22 @@ export default function CineMateApp() {
                 >
                   <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-emerald-300/50 to-transparent" />
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-gradient-to-b from-emerald-950/90 to-[#07120e] text-emerald-300 shadow-[inset_0_1px_0_rgba(167,243,208,0.18)]">
-                      <Clock className="h-4.5 w-4.5" />
+                    <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-400/35 bg-gradient-to-b from-[#0b2e23] to-[#06140f] shadow-[inset_0_1px_0_rgba(167,243,208,0.22)]">
+                      <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="cineloungeEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#D1FAE5" />
+                            <stop offset="55%" stopColor="#6EE7B7" />
+                            <stop offset="100%" stopColor="#10B981" />
+                          </linearGradient>
+                        </defs>
+                        <circle cx="12" cy="12" r="9" fill="none" stroke="url(#cineloungeEmerald)" strokeWidth="1.2" strokeOpacity="0.55" />
+                        <circle cx="12" cy="12" r="5.5" fill="none" stroke="url(#cineloungeEmerald)" strokeWidth="1.05" strokeDasharray="2.5 2.5" strokeOpacity="0.75" />
+                        <line x1="12" y1="12" x2="12" y2="6.5" stroke="url(#cineloungeEmerald)" strokeWidth="1.4" strokeLinecap="round" className="cinelounge-hand" />
+                        <line x1="12" y1="12" x2="15.8" y2="12" stroke="url(#cineloungeEmerald)" strokeWidth="1.3" strokeLinecap="round" strokeOpacity="0.9" />
+                        <circle cx="12" cy="12" r="1.6" fill="url(#cineloungeEmerald)" />
+                      </svg>
+                      <span className="live-pulse absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#06140f]" />
                     </span>
                     <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                       <h3 className="font-display text-lg font-bold leading-none tracking-wide text-emerald-100 sm:text-xl">
@@ -4394,7 +4535,7 @@ export default function CineMateApp() {
         }}
       />
       <WatchedRatingModal item={watchedModalItem} onClose={() => setWatchedModalItem(null)} onSave={handleSaveWatched} />
-      <HalfWatchedModal item={halfModalItem} onClose={() => setHalfModalItem(null)} onSave={handleSaveHalf} />
+      <HalfWatchedModal item={halfModalItem} onClose={() => setHalfModalItem(null)} onSave={handleSaveHalf} onWatchedInTheatre={handleWatchedInTheatreFromCinephile} />
       <DismissRecModal item={dismissModalItem} source={dismissModalSource} onClose={() => setDismissModalItem(null)} onConfirm={handleConfirmDismissRec} />
       <PickForMeModal
         open={pick2Open}

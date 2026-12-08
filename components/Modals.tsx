@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
 import { computeVaultTasteDna } from '@/lib/tasteDna';
-import { X, Play, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw, Volume2 } from 'lucide-react';
+import { X, Play, Film, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw, Volume2 } from 'lucide-react';
 
 function ChronoRewindIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string }) {
   return (
@@ -275,6 +275,9 @@ export function DetailDrawer({
   const [partLoadingKey, setPartLoadingKey] = useState('');
   const [inlineRateOpen, setInlineRateOpen] = useState(false);
   const [inlineStars, setInlineStars] = useState<number>(5);
+  const [inlineTrailerOpen, setInlineTrailerOpen] = useState(false);
+  const [inlineTrailerKey, setInlineTrailerKey] = useState('');
+  const [inlineTrailerLoading, setInlineTrailerLoading] = useState(false);
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
 
   const isMultiMovieBundle = (it: WatchlistItem) =>
@@ -295,6 +298,9 @@ export function DetailDrawer({
     setPartLoadingKey('');
     setInlineRateOpen(false);
     setInlineStars(5);
+    setInlineTrailerOpen(false);
+    setInlineTrailerKey('');
+    setInlineTrailerLoading(false);
     fetch(
       `/api/state?action=details&title=${encodeURIComponent(item.title)}&year=${encodeURIComponent(item.year || '')}&type=${encodeURIComponent(item.type || 'auto')}`
     )
@@ -433,6 +439,9 @@ export function DetailDrawer({
     setSlideDir(clamped > safeSlideIdx ? 1 : -1);
     setSlideIdx(clamped);
     setInlineRateOpen(false);
+    setInlineTrailerOpen(false);
+    setInlineTrailerKey('');
+    setInlineTrailerLoading(false);
     setVerdictErr('');
     if (recapAudioRef.current) {
       recapAudioRef.current.pause();
@@ -803,6 +812,70 @@ export function DetailDrawer({
                     </div>
                   </div>
 
+                  {/* Inline Trailer Preview Drawer (Smoothly expands right inside DetailDrawer) */}
+                  <AnimatePresence initial={false}>
+                    {inlineTrailerOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                        className="overflow-hidden border-b border-gold/20 bg-black/90"
+                      >
+                        <div className="px-5 pt-3.5 pb-4 sm:px-6">
+                          <div className="mb-2.5 flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-gold">
+                              <Play className="h-3 w-3 fill-current" /> Official Trailer Preview
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <a
+                                href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${activePart ? slideTitle : item.title} ${slideYear || ''} official trailer`)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-zinc-200 transition hover:border-gold/45 hover:text-gold"
+                              >
+                                YouTube <ExternalLink className="h-3 w-3" />
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => setInlineTrailerOpen(false)}
+                                aria-label="Close trailer preview"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.04] text-zinc-300 transition hover:border-gold/50 hover:text-gold"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-2xl border border-gold/25 bg-obsidian shadow-[0_14px_36px_rgba(0,0,0,0.8)]">
+                            {inlineTrailerLoading ? (
+                              <p className="text-xs font-medium text-zinc-400">Loading official trailer from TMDB…</p>
+                            ) : inlineTrailerKey ? (
+                              <iframe
+                                className="h-full w-full"
+                                src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(inlineTrailerKey)}?autoplay=1&rel=0`}
+                                title={`${slideTitle} Official Trailer`}
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                              />
+                            ) : (
+                              <div className="p-5 text-center">
+                                <p className="text-xs text-zinc-300">Official embed unavailable for this title.</p>
+                                <a
+                                  href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${activePart ? slideTitle : item.title} ${slideYear || ''} official trailer`)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="btn-gold-luxury mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-bold"
+                                >
+                                  Watch on YouTube <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
                   {/* Editorial Content Body */}
                   <div className="space-y-5 p-5 sm:p-6">
                     {radarItem && (
@@ -982,18 +1055,47 @@ export function DetailDrawer({
                           )}
                           <button
                             type="button"
-                            onClick={() =>
-                              onOpenTrailer({
-                                title: activePart ? slideTitle : item.title,
-                                year: slideYear,
-                                type: item.type,
-                                key: activePart ? activePartDetails?.trailerKey || '' : live?.trailerKey || item.trailerKey,
-                                skipAutoFetch: Boolean(activePart && activePartDetails && !activePartDetails.trailerKey)
-                              })
-                            }
-                            className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-gold/35 bg-white/[0.03] px-4 py-2 text-xs font-semibold text-gold transition hover:border-gold/60 hover:bg-gold/10 active:scale-[0.98]"
+                            onClick={() => {
+                              if (inlineTrailerOpen) {
+                                setInlineTrailerOpen(false);
+                                return;
+                              }
+                              const directKey = activePart
+                                ? activePartDetails?.trailerKey || ''
+                                : live?.trailerKey || item.trailerKey || '';
+                              setInlineTrailerOpen(true);
+                              if (directKey) {
+                                setInlineTrailerKey(directKey);
+                                setInlineTrailerLoading(false);
+                                return;
+                              }
+                              const skipAuto = Boolean(activePart && activePartDetails && !activePartDetails.trailerKey);
+                              if (skipAuto) {
+                                setInlineTrailerKey('');
+                                setInlineTrailerLoading(false);
+                                return;
+                              }
+                              setInlineTrailerKey('');
+                              setInlineTrailerLoading(true);
+                              const targetTitle = activePart ? slideTitle : item.title;
+                              fetch(
+                                `/api/state?action=details&title=${encodeURIComponent(targetTitle)}&year=${encodeURIComponent(slideYear || '')}&type=${encodeURIComponent(item.type || 'auto')}`
+                              )
+                                .then((r) => r.json())
+                                .then((d) => {
+                                  if (d?.ok && d?.details?.trailerKey) setInlineTrailerKey(d.details.trailerKey);
+                                })
+                                .catch(() => {})
+                                .finally(() => setInlineTrailerLoading(false));
+                            }}
+                            className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                              inlineTrailerOpen
+                                ? 'border-gold/70 bg-gold/20 text-[#F7E8BC] shadow-[0_0_18px_rgba(212,175,55,0.2)]'
+                                : 'border-gold/35 bg-white/[0.03] text-gold hover:border-gold/60 hover:bg-gold/10'
+                            }`}
                           >
-                            <Play className="h-3.5 w-3.5 fill-current" /> Watch Trailer
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                            {inlineTrailerOpen ? 'Hide Trailer' : 'Watch Trailer'}
                           </button>
                         </div>
 
@@ -1931,20 +2033,24 @@ const DROP_REASONS = ['Too Slow', 'Weak Story', 'Not My Vibe', 'Bad Dub / Acting
 export function HalfWatchedModal({
   item,
   onClose,
-  onSave
+  onSave,
+  onWatchedInTheatre
 }: {
   item: WatchlistItem | null;
   onClose: () => void;
   onSave: (note: string, status: 'Half-Watched' | 'Dropped') => void;
+  onWatchedInTheatre?: (item: WatchlistItem, rating: number, review: string) => void;
 }) {
-  const [mode, setMode] = useState<'Half-Watched' | 'Dropped'>('Half-Watched');
+  const [mode, setMode] = useState<'Half-Watched' | 'Theatre' | 'Dropped'>('Half-Watched');
   const [note, setNote] = useState('');
+  const [theatreRating, setTheatreRating] = useState<number>(4);
   const [selectedReasons, setSelectedReasons] = useState<string[]>([]);
 
   useEffect(() => {
     if (item) {
       setMode(item.status === 'Dropped' ? 'Dropped' : 'Half-Watched');
       setNote(item.progressNote || '');
+      setTheatreRating(4);
       setSelectedReasons([]);
     }
   }, [item]);
@@ -1956,6 +2062,10 @@ export function HalfWatchedModal({
   };
 
   const handleConfirm = () => {
+    if (mode === 'Theatre' && item && onWatchedInTheatre) {
+      onWatchedInTheatre(item, theatreRating, note.trim());
+      return;
+    }
     if (mode === 'Dropped') {
       const parts = [...selectedReasons, note.trim()].filter(Boolean);
       onSave(parts.join(' • '), 'Dropped');
@@ -1997,34 +2107,79 @@ export function HalfWatchedModal({
               </button>
             </div>
 
-            {/* 2-Choice Mode Selector */}
-            <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-white/[0.08] bg-black/35 p-1.5">
+            {/* 3-Choice Mode Selector (Paused / Watched in Theatre / Drop) */}
+            <div className={`mt-4 grid gap-1.5 rounded-xl border border-white/[0.08] bg-black/35 p-1.5 ${onWatchedInTheatre ? 'grid-cols-3' : 'grid-cols-2'}`}>
               <button
                 type="button"
                 onClick={() => setMode('Half-Watched')}
-                className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold transition ${
                   mode === 'Half-Watched'
                     ? 'border border-gold/45 bg-gold/15 text-gold shadow-[0_0_16px_rgba(212,175,55,0.12)]'
                     : 'border border-transparent text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                <Pause className="h-3.5 w-3.5" /> Paused (Continue)
+                <Pause className="h-3.5 w-3.5 shrink-0" /> Paused
               </button>
+              {onWatchedInTheatre && (
+                <button
+                  type="button"
+                  onClick={() => setMode('Theatre')}
+                  className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold transition ${
+                    mode === 'Theatre'
+                      ? 'border border-amber-400/55 bg-amber-500/18 text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.18)]'
+                      : 'border border-transparent text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Film className="h-3.5 w-3.5 shrink-0" /> Theatre
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setMode('Dropped')}
-                className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold transition ${
                   mode === 'Dropped'
                     ? 'border border-rose-500/45 bg-[#2A1015]/90 text-rose-200 shadow-[0_0_16px_rgba(225,29,72,0.14)]'
                     : 'border border-transparent text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                <X className="h-3.5 w-3.5" /> Not Liked (Drop)
+                <X className="h-3.5 w-3.5 shrink-0" /> Drop
               </button>
             </div>
 
             <div className="mt-4 space-y-3.5">
-              {mode === 'Half-Watched' ? (
+              {mode === 'Theatre' ? (
+                <div className="space-y-3">
+                  <p className="text-xs leading-relaxed text-zinc-300">
+                    Log as <span className="font-semibold text-amber-200">Watched in Theatre</span> — moves straight into your Watched Vault with positive cinema taste signal (no drop penalty).
+                  </p>
+                  <div className="rounded-2xl border border-amber-400/30 bg-amber-500/[0.06] p-3">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-300">Your Theatre Rating</p>
+                    <div className="mt-2 flex items-center gap-2">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setTheatreRating(star)}
+                          className={`flex h-10 w-10 items-center justify-center rounded-xl border text-sm font-bold transition ${
+                            star <= theatreRating
+                              ? 'border-gold/65 bg-gold/20 text-gold shadow-[0_0_12px_rgba(230,184,79,0.2)]'
+                              : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-gold/35 hover:text-gold/80'
+                          }`}
+                        >
+                          ★
+                        </button>
+                      ))}
+                      <span className="ml-auto text-xs font-bold text-gold tabular-nums">{theatreRating} / 5</span>
+                    </div>
+                  </div>
+                  <input
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="Optional note (e.g., Watched in IMAX / PVR with friends)..."
+                    className="min-h-[44px] w-full rounded-xl border border-white/15 bg-obsidian/90 px-3.5 py-2 text-sm text-white placeholder-zinc-400 focus:border-gold focus:outline-none"
+                  />
+                </div>
+              ) : mode === 'Half-Watched' ? (
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-zinc-300">
                     Where did you stop?
@@ -2088,7 +2243,7 @@ export function HalfWatchedModal({
                       : 'btn-gold-luxury min-h-[42px] rounded-xl px-5 py-2 text-xs font-bold'
                   }
                 >
-                  {mode === 'Dropped' ? 'Drop Title' : 'Save Progress'}
+                  {mode === 'Dropped' ? 'Drop Title' : mode === 'Theatre' ? `Save Theatre Watch (${theatreRating}★)` : 'Save Progress'}
                 </button>
               </div>
             </div>
@@ -2303,7 +2458,7 @@ export function PickForMeModal({
                       key={id}
                       type="button"
                       onClick={() => setTimeOpt(id as any)}
-                      className={`min-h-[34px] rounded-xl border px-3 py-1 text-xs transition ${
+                      className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs transition ${
                         timeOpt === id
                           ? 'border-gold/55 bg-gold/15 font-bold text-gold shadow-[0_0_16px_rgba(230,184,79,0.14)]'
                           : 'border-white/10 bg-white/[0.03] font-medium text-zinc-300 hover:border-gold/35 hover:text-white'
@@ -2823,8 +2978,9 @@ export function SettingsModal({
               </button>
             </div>
 
-            {/* Scrollable Luxury Taste Dossier Body */}
-            <div className="relative z-10 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+            {/* Scrollable Luxury Taste Dossier Body with subtle scroll fade cue */}
+            <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 pb-8 sm:px-6 [scrollbar-color:rgba(212,175,55,0.45)_transparent] [scrollbar-width:thin]">
               {/* 1. Active India OTT Platforms (All 8 with authentic brand colors) */}
               <div>
                 <div className="mb-2.5 flex items-center justify-between">
@@ -2963,6 +3119,11 @@ export function SettingsModal({
                   className="w-full resize-none rounded-2xl border border-white/12 bg-white/[0.03] p-3.5 text-xs leading-relaxed text-white placeholder-zinc-500 transition focus:border-gold/55 focus:outline-none"
                 />
               </div>
+              </div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#0A0C13] to-transparent"
+              />
             </div>
 
             {/* Pinned Balanced 2-Column Footer */}
@@ -3149,9 +3310,12 @@ export function WrappedModal({
 
   const dna = useMemo(() => computeVaultTasteDna(vault, profileMemory), [vault, profileMemory]);
 
+  const lastPersonaFpRef = React.useRef<string>('');
   useEffect(() => {
     if (!open || !vault.length) return;
+    if (lastPersonaFpRef.current === dna.fingerprint && aiPersona) return;
     let cancelled = false;
+    setAiPersona(null);
     fetch('/api/insights', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -3166,6 +3330,7 @@ export function WrappedModal({
       .then((r) => r.json())
       .then((d) => {
         if (!cancelled && d?.ok && d.persona?.personaTitle) {
+          lastPersonaFpRef.current = dna.fingerprint;
           setAiPersona(d.persona);
         }
       })
@@ -3173,7 +3338,7 @@ export function WrappedModal({
     return () => {
       cancelled = true;
     };
-  }, [open, dna.crownJewel?.title, dna.avg, dna.topGenres.join('|')]);
+  }, [open, dna.fingerprint]);
 
   const summary = useMemo<WrappedSummary>(() => {
     const gLow = dna.topGenres.join(' ').toLowerCase();
@@ -3201,7 +3366,10 @@ export function WrappedModal({
     };
   }, [dna, aiPersona]);
 
-  const totalSlides = 4;
+  const hasStarCast = dna.topActors.length > 0 || dna.topActresses.length > 0;
+  const totalSlides = hasStarCast ? 5 : 4;
+  const personaSlideIdx = hasStarCast ? 4 : 3;
+  const editionYear = new Date().getFullYear();
 
   return (
     <AnimatePresence>
@@ -3219,7 +3387,7 @@ export function WrappedModal({
             exit={{ opacity: 0, scale: 0.96, y: 10 }}
             transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="relative flex min-h-[600px] w-full max-w-md flex-col justify-between overflow-hidden rounded-[28px] border border-[#D4AF37]/40 bg-[#06070B] p-6 shadow-[0_36px_110px_rgba(0,0,0,0.98)] ring-1 ring-inset ring-[#D4AF37]/15"
+            className="relative flex max-h-[90dvh] min-h-[540px] w-full max-w-md flex-col justify-between overflow-y-auto rounded-[28px] border border-[#D4AF37]/40 bg-[#06070B] p-5 shadow-[0_36px_110px_rgba(0,0,0,0.98)] ring-1 ring-inset ring-[#D4AF37]/15 sm:min-h-[600px] sm:p-6"
           >
             {/* Inner Architectural Gold Hairline Frame */}
             <div
@@ -3278,7 +3446,7 @@ export function WrappedModal({
                   className="h-5 w-5 rounded-md border border-[#D4AF37]/45 object-cover"
                 />
                 <p className="text-[9.5px] font-bold uppercase tracking-[0.28em] text-[#D4AF37]">
-                  Private Archive • {slide + 1} / {totalSlides}
+                  CineMate Wrapped • {slide + 1} / {totalSlides}
                 </p>
               </div>
             </div>
@@ -3296,7 +3464,7 @@ export function WrappedModal({
                 {slide === 0 && (
                   <>
                     <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#D4AF37]/85">
-                      Edition 2026 • Watched Vault
+                      Edition {editionYear} • Watched Vault
                     </span>
                     <h3 className="mt-2.5 font-display text-3xl font-bold tracking-tight text-[#FAF6EC]">
                       Your Cinema Ledger
@@ -3388,29 +3556,130 @@ export function WrappedModal({
                     <p className="mt-1.5 text-xs tracking-wide text-zinc-400">
                       Your #1 home theatre{dna.topOttPct > 0 ? ` · ${dna.topOttPct}% of archive plays` : ''}
                     </p>
-                    <div className="mt-6 w-full space-y-2.5">
-                      <p className="text-[9.5px] font-bold uppercase tracking-[0.24em] text-[#D4AF37]/75">
+                    <div className="mt-6 w-full space-y-3 text-left">
+                      <p className="text-center text-[10px] font-bold uppercase tracking-[0.24em] text-[#D4AF37]/85">
                         Signature Genres
                       </p>
-                      <div className="flex flex-wrap justify-center gap-2">
-                        {summary.topGenres.map((g, idx) => (
-                          <motion.span
-                            key={g}
-                            initial={{ opacity: 0, y: 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.25, delay: idx * 0.07 }}
-                            className="rounded-xl border border-[#D4AF37]/35 bg-gradient-to-b from-[#17140d] to-[#0b0a08] px-4 py-2 text-xs font-semibold tracking-wide text-[#F5E6B8] shadow-[inset_0_1px_0_rgba(247,232,188,0.1)]"
-                          >
-                            {idx === 0 ? 'I. ' : idx === 1 ? 'II. ' : 'III. '}
-                            {g}
-                          </motion.span>
-                        ))}
+                      <div className="space-y-2.5">
+                        {(dna.topGenreShares.length > 0
+                          ? dna.topGenreShares.slice(0, 4)
+                          : summary.topGenres.map((g) => ({ name: g, pct: 33 }))
+                        ).map((gs, idx) => {
+                          const maxPct = dna.topGenreShares[0]?.pct || 100;
+                          const barWidth = Math.max(18, Math.round((gs.pct / maxPct) * 100));
+                          return (
+                            <motion.div
+                              key={gs.name}
+                              initial={{ opacity: 0, x: -8 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              transition={{ duration: 0.28, delay: idx * 0.07 }}
+                              className="rounded-xl border border-[#D4AF37]/25 bg-gradient-to-b from-[#17140d]/90 to-[#0b0a08]/90 px-3.5 py-2.5"
+                            >
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-semibold text-[#F5E6B8]">
+                                  {idx === 0 ? 'I. ' : idx === 1 ? 'II. ' : idx === 2 ? 'III. ' : 'IV. '}
+                                  {gs.name}
+                                </span>
+                                <span className="font-bold tabular-nums text-[#D4AF37]">{gs.pct}%</span>
+                              </div>
+                              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                                <motion.div
+                                  initial={{ width: 0 }}
+                                  animate={{ width: `${barWidth}%` }}
+                                  transition={{ duration: 0.5, delay: 0.12 + idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                                  className="h-full rounded-full bg-gradient-to-r from-[#D4AF37] via-[#F5E6B8] to-[#C89F2F]"
+                                />
+                              </div>
+                            </motion.div>
+                          );
+                        })}
                       </div>
                     </div>
                   </>
                 )}
 
-                {slide === 3 && (
+                {hasStarCast && slide === 3 && (
+                  <>
+                    <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#D4AF37]">
+                      Star Cast Affinity
+                    </span>
+                    <h3 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#FAF6EC]">
+                      Your Most Watched Stars
+                    </h3>
+                    <div className="mt-5 grid w-full grid-cols-1 gap-3.5 text-left">
+                      {dna.topActors.length > 0 && (
+                        <div className="rounded-2xl border border-[#D4AF37]/25 bg-gradient-to-b from-[#14110b]/90 to-[#090a0f]/90 p-3.5">
+                          <p className="mb-2.5 text-[10px] font-bold uppercase tracking-[0.2em] text-[#D4AF37]/85">
+                            Top Actors
+                          </p>
+                          <div className="space-y-2">
+                            {dna.topActors.slice(0, 3).map((p, idx) => (
+                              <div key={p.name} className="flex items-center gap-2.5">
+                                {p.profileUrl ? (
+                                  <img
+                                    referrerPolicy="no-referrer"
+                                    src={p.profileUrl}
+                                    alt={p.name}
+                                    className="h-9 w-9 shrink-0 rounded-full border border-[#D4AF37]/45 object-cover object-top"
+                                  />
+                                ) : (
+                                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#D4AF37]/35 bg-[#D4AF37]/12 text-xs font-bold text-[#F5E6B8]">
+                                    {p.name.slice(0, 1)}
+                                  </div>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-xs font-semibold text-[#FAF6EC]">
+                                    {idx + 1}. {p.name}
+                                  </p>
+                                  <p className="text-[11px] text-zinc-400">
+                                    {p.count} {p.count === 1 ? 'title' : 'titles'}
+                                    {p.avgRating > 0 ? ` · ★ ${p.avgRating.toFixed(1)}` : ''}
+                                  </p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {dna.topActresses.length > 0 && (
+                        <div className="rounded-2xl border border-emerald-400/25 bg-gradient-to-b from-[#0b1713]/90 to-[#090a0f]/90 p-3.5">
+                          <p className="mb-2.5 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300/90">
+                            Top Actresses
+                          </p>
+                          <div className="space-y-2">
+                            {dna.topActresses.slice(0, 3).map((p, idx) => (
+                              <div key={p.name} className="flex items-center gap-2.5">
+                                {p.profileUrl ? (
+                                  <img
+                                    referrerPolicy="no-referrer"
+                                    src={p.profileUrl}
+                                    alt={p.name}
+                                    className="h-9 w-9 shrink-0 rounded-full border border-emerald-400/45 object-cover object-top"
+                                  />
+                                ) : (
+                                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-emerald-400/35 bg-emerald-500/12 text-xs font-bold text-emerald-200">
+                                    {p.name.slice(0, 1)}
+                                  </div>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-xs font-semibold text-[#FAF6EC]">
+                                    {idx + 1}. {p.name}
+                                  </p>
+                                  <p className="text-[11px] text-zinc-400">
+                                    {p.count} {p.count === 1 ? 'title' : 'titles'}
+                                    {p.avgRating > 0 ? ` · ★ ${p.avgRating.toFixed(1)}` : ''}
+                                  </p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {slide === personaSlideIdx && (
                   <>
                     <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#D4AF37]">
                       Cinema Persona
@@ -3539,12 +3808,12 @@ export function DismissRecModal({
   onConfirm
 }: {
   item: (RecommendedItem | WatchlistItem) | null;
-  source?: 'recommended' | 'cinelounge';
+  source?: 'recommended' | 'cinelounge' | 'cinephile';
   onClose: () => void;
   onConfirm: (
     item: RecommendedItem | WatchlistItem,
     reason: string,
-    extra?: { rating?: number; review?: string }
+    extra?: { rating?: number; review?: string; watchedVia?: 'ott' | 'theatre' }
   ) => void;
 }) {
   const [selected, setSelected] = useState<string>('');
@@ -3560,9 +3829,10 @@ export function DismissRecModal({
   }, [item]);
 
   const reasons = [
+    'Watched in Theatre',
+    'Already Watched',
     'Recommend Later',
     'Not Available on India OTT',
-    'Already Watched',
     'Not My Vibe',
     'No Hindi Dub',
     'Wrong OTT / Rent',
@@ -3570,7 +3840,8 @@ export function DismissRecModal({
     'Not Interested in Genre'
   ];
 
-  const isAlreadyWatched = selected === 'Already Watched';
+  const isTheatreWatch = selected === 'Watched in Theatre';
+  const isAlreadyWatched = selected === 'Already Watched' || isTheatreWatch;
   const isSnooze =
     selected === 'Recommend Later' ||
     selected === 'Not Available on India OTT' ||
@@ -3579,7 +3850,11 @@ export function DismissRecModal({
   const submit = (quick = false) => {
     if (!item) return;
     if (!quick && isAlreadyWatched) {
-      onConfirm(item, 'Already Watched', { rating: watchedRating, review: note.trim() });
+      onConfirm(item, isTheatreWatch ? 'Watched in Theatre' : 'Already Watched', {
+        rating: watchedRating,
+        review: note.trim(),
+        watchedVia: isTheatreWatch ? 'theatre' : 'ott'
+      });
       return;
     }
     const finalReason = quick
@@ -3610,14 +3885,16 @@ export function DismissRecModal({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/85">
-                  {source === 'cinelounge' ? 'Drop from Cinelounge' : 'Drop from Cinepicks'}
+                  {source === 'cinelounge' ? 'Drop from Cinelounge' : source === 'cinephile' ? 'Drop from Cinephile' : 'Drop from Cinepicks'}
                 </p>
                 <h3 className="mt-0.5 line-clamp-1 font-display text-lg font-bold text-white">
                   {item.title}{' '}
                   {item.year && <span className="font-sans text-xs font-semibold text-gold/90">({item.year})</span>}
                 </h3>
                 <p className="mt-0.5 text-xs text-zinc-400">
-                  {isAlreadyWatched
+                  {isTheatreWatch
+                    ? 'Logs as a Theatre Watch in your Vault — zero drop penalty & positive cinema signal for AI.'
+                    : isAlreadyWatched
                     ? 'Rate it to move straight into your Watched Vault & Taste DNA.'
                     : isSnooze
                     ? 'Snoozes for 45 days before Cinepicks re-checks or resurfaces it.'
@@ -3640,7 +3917,9 @@ export function DismissRecModal({
                 {reasons.map((r) => {
                   const active = selected === r;
                   const activeCls =
-                    r === 'Already Watched'
+                    r === 'Watched in Theatre'
+                      ? 'border-amber-400/65 bg-amber-500/20 font-semibold text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.24)]'
+                      : r === 'Already Watched'
                       ? 'border-gold/60 bg-gold/20 font-semibold text-gold shadow-[0_0_14px_rgba(230,184,79,0.2)]'
                       : r === 'Recommend Later' || r === 'Not Available on India OTT'
                       ? 'border-emerald-400/55 bg-[#0d261e]/90 font-semibold text-[#a7e3cb] shadow-[0_0_14px_rgba(16,185,129,0.16)]'
@@ -3722,7 +4001,9 @@ export function DismissRecModal({
                     : 'min-h-[42px] flex-1 rounded-xl border border-rose-400/50 bg-gradient-to-b from-[#4a1826] to-[#2c0e17] px-4 py-2 text-xs font-bold text-rose-100 transition hover:brightness-110'
                 }
               >
-                {isAlreadyWatched
+                {isTheatreWatch
+                  ? `Save Theatre Watch (${watchedRating}★)`
+                  : isAlreadyWatched
                   ? `Save to Watched Vault (${watchedRating}★)`
                   : isSnooze
                   ? 'Snooze 45 Days'

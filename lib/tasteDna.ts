@@ -1,18 +1,38 @@
 import type { ProfileMemory, WatchlistItem } from './types';
 import { normalizeGenresForDisplay, splitOttList } from './formatChat';
 
+export interface TopPerformerStat {
+  name: string;
+  count: number;
+  score: number;
+  avgRating: number;
+  profileUrl?: string;
+  sampleTitles: string[];
+}
+
+export interface GenreShareStat {
+  name: string;
+  pct: number;
+}
+
 export interface VaultTasteDna {
   totalTitles: number;
+  totalCards: number;
   mov: number;
   ser: number;
+  theatreCount: number;
   estHours: number;
   avg: string;
   fiveStarCount: number;
   topGenres: string[];
+  topGenreShares: GenreShareStat[];
   topOtt: string;
   topOttPct: number;
   crownJewel: WatchlistItem | null;
   topLovedTitles: string[];
+  topActors: TopPerformerStat[];
+  topActresses: TopPerformerStat[];
+  fingerprint: string;
 }
 
 function normTitle(t?: string): string {
@@ -23,10 +43,36 @@ function normTitle(t?: string): string {
 }
 
 function parseMins(rt?: string, fallback = 125): number {
-  const hm = String(rt || '').match(/(\d+)\s*h\s*(\d+)?\s*m?/i);
+  const s = String(rt || '');
+  const hm = s.match(/(\d+)\s*h\s*(\d+)?\s*m?/i);
   if (hm) return Number(hm[1]) * 60 + Number(hm[2] || 0);
-  const mOnly = String(rt || '').match(/(\d+)\s*m/i);
-  return mOnly ? Number(mOnly[1]) : fallback;
+  const mOnly = s.match(/(\d+)\s*m/i);
+  if (mOnly) return Number(mOnly[1]);
+  return fallback;
+}
+
+function parseSeriesMins(item: WatchlistItem, watchedParts: Array<{ runtime?: string }>): number {
+  const epPerMinMatch = String(item.runtime || '').match(/~?(\d+)\s*m\s*\/\s*ep/i);
+  const minsPerEp = epPerMinMatch ? Math.max(20, Math.min(75, Number(epPerMinMatch[1]))) : 42;
+
+  if (watchedParts.length > 0) {
+    let total = 0;
+    watchedParts.forEach((p) => {
+      const epMatch = String(p.runtime || '').match(/(\d+)\s*(?:ep|episode)/i);
+      if (epMatch) {
+        total += Number(epMatch[1]) * minsPerEp;
+      } else {
+        total += 6 * minsPerEp; // realistic 6-ep average season fallback
+      }
+    });
+    return total;
+  }
+
+  const epMatch = String(item.runtime || '').match(/(\d+)\s*(?:ep|episode)/i);
+  if (epMatch) return Number(epMatch[1]) * minsPerEp;
+  const seasonMatch = String(item.runtime || '').match(/(\d+)\s*season/i);
+  const seasons = seasonMatch ? Number(seasonMatch[1]) : 1;
+  return seasons * 6 * minsPerEp;
 }
 
 export function getEffectiveRating(item: WatchlistItem): number {
@@ -36,8 +82,11 @@ export function getEffectiveRating(item: WatchlistItem): number {
     .filter((p) => p.status === 'Watched' && Number(p.rating || 0) > 0)
     .map((p) => Number(p.rating || 0));
   if (!watchedPartRatings.length) return base;
-  const maxPart = Math.max(...watchedPartRatings);
-  return Math.max(base, maxPart);
+  const avgPart = watchedPartRatings.reduce((a, b) => a + b, 0) / watchedPartRatings.length;
+  if (base > 0) {
+    return Number(((avgPart * 0.7 + base * 0.3)).toFixed(2));
+  }
+  return Number(avgPart.toFixed(2));
 }
 
 export function computeVaultTasteDna(
@@ -49,42 +98,68 @@ export function computeVaultTasteDna(
 
   let mov = 0;
   let ser = 0;
+  let theatreCount = 0;
   let estMins = 0;
   const genreWeights: Record<string, number> = {};
   const ottCounts: Record<string, number> = {};
   let totalOttMentions = 0;
 
+  type PerfAcc = {
+    name: string;
+    count: number;
+    score: number;
+    ratingSum: number;
+    ratingCount: number;
+    profileUrl?: string;
+    titles: Set<string>;
+  };
+  const actorMap: Record<string, PerfAcc> = {};
+  const actressMap: Record<string, PerfAcc> = {};
+
   vault.forEach((x) => {
     const watchedParts = Array.isArray(x.parts) ? x.parts.filter((p) => p.status === 'Watched') : [];
+    const partMultiplier =
+      x.type === 'series' ? 1 : watchedParts.length >= 2 ? watchedParts.length : 1;
+
     if (x.type === 'series') {
       ser += 1;
-      const seasonMult = watchedParts.length > 0 ? watchedParts.length : 1;
-      estMins += seasonMult * 240;
+      estMins += parseSeriesMins(x, watchedParts);
     } else if (watchedParts.length >= 2) {
       mov += watchedParts.length;
       watchedParts.forEach((p) => {
-        estMins += parseMins(p.runtime, 120);
+        estMins += parseMins(p.runtime, 125);
       });
     } else {
       mov += 1;
       estMins += parseMins(x.runtime, 125);
     }
 
+    if (x.watchedVia === 'theatre') {
+      theatreCount += 1;
+    }
+
     const effRating = getEffectiveRating(x);
     const favBoost = isFav(x.title) ? 1.8 : 0;
     const ratingWeight =
-      effRating >= 4.5 ? 2.5 : effRating >= 4 ? 1.6 : effRating >= 3 ? 1.0 : effRating > 0 ? 0.6 : 1.0;
+      effRating >= 4.5 ? 2.5 : effRating >= 4 ? 1.7 : effRating >= 3 ? 1.0 : effRating > 0 ? 0.55 : 1.0;
     const totalWeight = ratingWeight + favBoost;
 
-    normalizeGenresForDisplay(x.genres, profileMemory?.extraGenres || [], false).forEach((g) => {
-      if (g && g !== 'Watched & Loved') {
-        genreWeights[g] = (genreWeights[g] || 0) + totalWeight;
-      }
-    });
+    // Normalized per-title genre weighting so multi-tagged titles don't inflate broad tags like Drama
+    const cleanGenres = normalizeGenresForDisplay(x.genres, profileMemory?.extraGenres || [], false).filter(
+      (g) => g && g !== 'Watched & Loved'
+    );
+    if (cleanGenres.length > 0) {
+      const baseShare = totalWeight / cleanGenres.length;
+      cleanGenres.forEach((g, idx) => {
+        const primaryBoost = idx === 0 ? 1.25 : 1.0;
+        genreWeights[g] = (genreWeights[g] || 0) + baseShare * primaryBoost;
+      });
+    }
 
+    // OTT counts (skip theatre-only entries if ott is empty/Theatre)
     const addOtt = (raw?: string) => {
       splitOttList(raw).forEach((plat) => {
-        if (plat && plat !== 'Check OTT') {
+        if (plat && plat !== 'Check OTT' && !/^theatre/i.test(plat)) {
           ottCounts[plat] = (ottCounts[plat] || 0) + 1;
           totalOttMentions += 1;
         }
@@ -96,6 +171,43 @@ export function computeVaultTasteDna(
     } else if (x.ott && x.ott !== 'Check OTT') {
       addOtt(x.ott);
     }
+
+    // Weighted Actor (gender=2) & Actress (gender=1) stats from backend castProfiles
+    const profiles = Array.isArray(x.castProfiles) ? x.castProfiles : [];
+    if (profiles.length > 0) {
+      const seenPerTitle = new Set<string>();
+      profiles.slice(0, 8).forEach((cp, billingIdx) => {
+        const name = String(cp?.name || '').trim();
+        const gender = Number(cp?.gender || 0);
+        if (!name || (gender !== 1 && gender !== 2)) return;
+        const key = name.toLowerCase();
+        if (seenPerTitle.has(key)) return;
+        seenPerTitle.add(key);
+
+        const billingWeight = billingIdx < 2 ? 1.25 : billingIdx < 4 ? 1.0 : 0.75;
+        const targetMap = gender === 1 ? actressMap : actorMap;
+        if (!targetMap[key]) {
+          targetMap[key] = {
+            name,
+            count: 0,
+            score: 0,
+            ratingSum: 0,
+            ratingCount: 0,
+            profileUrl: cp.profileUrl || '',
+            titles: new Set<string>()
+          };
+        }
+        const acc = targetMap[key];
+        acc.count += partMultiplier;
+        acc.score += totalWeight * billingWeight * (1 + (partMultiplier - 1) * 0.45);
+        if (effRating > 0) {
+          acc.ratingSum += effRating;
+          acc.ratingCount += 1;
+        }
+        if (!acc.profileUrl && cp.profileUrl) acc.profileUrl = cp.profileUrl;
+        acc.titles.add(x.title);
+      });
+    }
   });
 
   const rated = vault.filter((x) => getEffectiveRating(x) > 0);
@@ -104,40 +216,82 @@ export function computeVaultTasteDna(
     : '—';
   const fiveStarCount = rated.filter((x) => getEffectiveRating(x) >= 4.5).length;
 
-  const topGenres = Object.entries(genreWeights)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map((e) => e[0]);
+  const sortedGenres = Object.entries(genreWeights).sort((a, b) => b[1] - a[1]);
+  const totalGenreWeight = sortedGenres.reduce((s, [, w]) => s + w, 0) || 1;
+  const topGenres = sortedGenres.slice(0, 3).map((e) => e[0]);
+  const topGenreShares: GenreShareStat[] = sortedGenres.slice(0, 4).map(([name, w]) => ({
+    name,
+    pct: Math.max(1, Math.round((w / totalGenreWeight) * 100))
+  }));
 
   const sortedOtts = Object.entries(ottCounts).sort((a, b) => b[1] - a[1]);
   const topOtt = sortedOtts[0]?.[0] || '';
   const topOttPct =
     sortedOtts[0] && totalOttMentions > 0 ? Math.round((sortedOtts[0][1] / totalOttMentions) * 100) : 0;
 
+  // Dynamic composite prestige scoring for Crown Jewel (auto-computed, no manual pin)
+  const prestigeScore = (x: WatchlistItem): number => {
+    const eff = getEffectiveRating(x);
+    const fav = isFav(x.title) ? 3.5 : 0;
+    const reviewBonus = x.userReview && x.userReview.trim().length >= 8 ? 0.35 : 0;
+    const theatreBonus = x.watchedVia === 'theatre' ? 0.2 : 0;
+    const posterBonus = x.poster ? 0.15 : 0;
+    const watchedParts = Array.isArray(x.parts) ? x.parts.filter((p) => p.status === 'Watched').length : 0;
+    const depthBonus = watchedParts >= 2 ? Math.min(0.45, watchedParts * 0.12) : 0;
+    return fav + eff * 2.0 + reviewBonus + theatreBonus + posterBonus + depthBonus;
+  };
+
   const sortedByPrestige = [...vault].sort((a, b) => {
-    const favDiff = (isFav(b.title) ? 1 : 0) - (isFav(a.title) ? 1 : 0);
-    if (favDiff !== 0) return favDiff;
-    const ratingDiff = getEffectiveRating(b) - getEffectiveRating(a);
-    if (ratingDiff !== 0) return ratingDiff;
+    const scoreDiff = prestigeScore(b) - prestigeScore(a);
+    if (Math.abs(scoreDiff) > 0.001) return scoreDiff;
     const dateDiff = String(b.watchedAt || '').localeCompare(String(a.watchedAt || ''));
     if (dateDiff !== 0) return dateDiff;
-    return (b.poster ? 1 : 0) - (a.poster ? 1 : 0);
+    return a.title.localeCompare(b.title);
   });
 
   const crownJewel = sortedByPrestige[0] || null;
   const topLovedTitles = sortedByPrestige.slice(0, 5).map((x) => x.title);
 
+  const finalizePerformers = (map: Record<string, PerfAcc>): TopPerformerStat[] =>
+    Object.values(map)
+      .sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        if (Math.abs(b.score - a.score) > 0.05) return b.score - a.score;
+        return a.name.localeCompare(b.name);
+      })
+      .slice(0, 5)
+      .map((p) => ({
+        name: p.name,
+        count: p.count,
+        score: Number(p.score.toFixed(2)),
+        avgRating: p.ratingCount > 0 ? Number((p.ratingSum / p.ratingCount).toFixed(1)) : 0,
+        profileUrl: p.profileUrl || undefined,
+        sampleTitles: Array.from(p.titles).slice(0, 3)
+      }));
+
+  const topActors = finalizePerformers(actorMap);
+  const topActresses = finalizePerformers(actressMap);
+
+  const totalTitles = mov + ser;
+  const fingerprint = `${totalTitles}|${avg}|${topGenres.join(',')}|${crownJewel?.id || ''}|${topActors[0]?.name || ''}|${topActresses[0]?.name || ''}`;
+
   return {
-    totalTitles: mov + ser,
+    totalTitles,
+    totalCards: vault.length,
     mov,
     ser,
+    theatreCount,
     estHours: Math.max(1, Math.round(estMins / 60)),
     avg,
     fiveStarCount,
     topGenres,
+    topGenreShares,
     topOtt,
     topOttPct,
     crownJewel,
-    topLovedTitles
+    topLovedTitles,
+    topActors,
+    topActresses,
+    fingerprint
   };
 }
