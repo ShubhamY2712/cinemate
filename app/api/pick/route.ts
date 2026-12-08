@@ -262,17 +262,22 @@ export async function POST(req: NextRequest) {
       )
       .join('\n');
 
+    const goatTitles = watched
+      .filter((w) => w.isMasterpiece || (Array.isArray(w.parts) && w.parts.some((p: any) => p.status === 'Watched' && p.isMasterpiece)))
+      .map((w) => w.title)
+      .slice(0, 6);
+
     const prompt = [
-      buildProfilePrompt(state),
+      'You are CineMate, a sharp private cinema concierge for an Indian OTT viewer.',
+      `GOAT 5★+ BENCHMARKS: ${goatTitles.length ? goatTitles.join(', ') : 'None yet'}`,
+      `USER FAVOURITES: ${favTitles.length ? favTitles.join(', ') : 'None yet'}`,
+      `TONIGHT: ${timeOfDay} | Time: ${timeOpt} | Setting: ${SETTING_LABELS[settingOpt] || settingOpt} | Genre: ${genreOpt} | Mood: ${moodOpt}`,
       '',
-      `USER FAVOURITES IN WATCHED VAULT: ${favTitles.length ? favTitles.join(', ') : 'None marked yet'}`,
-      `CURRENT CONTEXT: ${timeOfDay} watch | Time: ${timeOpt} | Setting: ${SETTING_LABELS[settingOpt] || settingOpt} | Genre: ${genreOpt} | Mood: ${moodOpt}`,
-      '',
-      'TOP RANKED CANDIDATES FROM USER ACTIVE QUEUE (already scored honestly out of 100%):',
+      'TOP RANKED CANDIDATES (already scored honestly out of 100%):',
       candidateLines,
       '',
-      'Task: Act as CineMate, a sharp private cinema concierge. Pick the SINGLE best title from the top candidates above for right now (preferring top-scoring titles unless a close runner-up clearly fits tonight’s nuance better).',
-      'Return ONLY valid JSON: { "id": "<exact candidate id>", "whyTonight": "<1 vivid, title-specific, spoiler-free sentence max 22 words naming what makes THIS title special for tonight’s setting and tying it to a real Watched Vault favourite or cast connection if relevant — zero generic phrases like fits your taste or ready to stream>", "pacingLabel": "<e.g. 2h 10m Movie or ~45m/ep Easy Binge>" }'
+      'Pick the SINGLE best candidate id for tonight (prefer top-scoring unless a close runner-up clearly fits tonight’s nuance better).',
+      'Return ONLY valid JSON: {"id":"<exact id>","whyTonight":"<1 vivid spoiler-free sentence max 22 words explaining why THIS title fits tonight, citing a real Favourite/GOAT or cast link if present — no generic filler>","pacingLabel":"<e.g. 2h 10m Movie or ~45m/ep Easy Binge>"}'
     ].join('\n');
 
     let chosenItem = fallbackBest.item;
@@ -282,8 +287,8 @@ export async function POST(req: NextRequest) {
 
     try {
       const raw = await Promise.race([
-        callGemini({ parts: [{ text: prompt }], temperature: 0.45, jsonMode: true, model: 'gemini-4-hydrogen', thinkingBudget: 256, timeoutMs: 12000 }),
-        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('timeout')), 12000))
+        callGemini({ parts: [{ text: prompt }], temperature: 0.45, jsonMode: true, model: 'gemini-4-hydrogen', thinkingBudget: 0, timeoutMs: 10000 }),
+        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000))
       ]);
       const parsed = parseJsonObject(raw);
       if (parsed?.id) {
