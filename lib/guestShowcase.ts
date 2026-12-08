@@ -262,8 +262,9 @@ export function computeExplainableMatch(
   // 3. CRAFT & RATING (0–20%): Honest TMDB scaling (unrated = neutral 10%)
   // =========================================================================
   const ratingNum = parseFloat(String(item.voteAverage || '0'));
+  const ratingSrc = String((item as any).reviewSource || 'TMDB').trim() || 'TMDB';
   let craftPts = 10;
-  let craftDetail = 'TMDB rating unavailable (neutral)';
+  let craftDetail = 'No TMDB or web reviews yet (neutral)';
   if (Number.isFinite(ratingNum) && ratingNum > 0) {
     if (ratingNum >= 8.5) craftPts = 20;
     else if (ratingNum >= 8.0) craftPts = 18;
@@ -275,7 +276,7 @@ export function computeExplainableMatch(
 
     const tierLabel =
       ratingNum >= 7.8 ? 'Acclaimed craft' : ratingNum >= 6.8 ? 'Strong crowd-pleaser' : 'Mixed reception';
-    craftDetail = `TMDB ★${ratingNum.toFixed(1)} • ${tierLabel}`;
+    craftDetail = `${ratingSrc} ★${ratingNum.toFixed(1)} • ${tierLabel}`;
   }
 
   // =========================================================================

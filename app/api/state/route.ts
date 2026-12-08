@@ -225,6 +225,37 @@ export async function GET(req: NextRequest) {
       state.pickTagNormV1 = true;
       stateDirty = true;
     }
+    if (!state.tmdbRatingsBackfillV1) {
+      const targets = (state.watchlist || []).filter(
+        (x: any) =>
+          x.section !== 'future' &&
+          ((x.status || 'To Watch') === 'To Watch' || x.status === 'Half-Watched') &&
+          (!x.voteAverage || parseFloat(String(x.voteAverage)) <= 0)
+      );
+      const BATCH = 10;
+      for (let i = 0; i < targets.length; i += BATCH) {
+        const chunk = targets.slice(i, i + BATCH);
+        await Promise.all(
+          chunk.map(async (item: any) => {
+            try {
+              const info = await fetchTmdbIndiaInfo(item.title, item.year || '', item.type || 'auto');
+              if (info?.voteAverage && parseFloat(String(info.voteAverage)) > 0) {
+                item.voteAverage = String(info.voteAverage);
+                item.reviewSource = 'TMDB';
+              }
+              if ((!Array.isArray(item.cast) || !item.cast.length) && Array.isArray(info?.cast) && info.cast.length) {
+                item.cast = info.cast;
+              }
+              if ((!Array.isArray(item.castProfiles) || !item.castProfiles.length) && Array.isArray(info?.castProfiles) && info.castProfiles.length) {
+                item.castProfiles = info.castProfiles;
+              }
+            } catch {}
+          })
+        );
+      }
+      state.tmdbRatingsBackfillV1 = true;
+      stateDirty = true;
+    }
     if (stateDirty) await saveState(redis, state);
 
     // Auto-resume a missed Friday 9:00 PM IST Cinepicks + New Chapters run (only inside Friday 9 PM–midnight IST window)

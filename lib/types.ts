@@ -22,6 +22,7 @@ export interface WatchlistItem {
   backdrop?: string;
   trailerKey?: string;
   voteAverage?: string;
+  reviewSource?: string;
   cast?: string[];
   castProfiles?: CastProfile[];
   url?: string;

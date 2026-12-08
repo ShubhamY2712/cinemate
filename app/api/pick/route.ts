@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getRedis, loadState, buildProfilePrompt, callGemini } from '@/lib/curator.js';
+import { getRedis, loadState, saveState, fetchTmdbIndiaInfo, callGemini } from '@/lib/curator.js';
 import { normalizeGenresForDisplay, normalizeMoodsForDisplay } from '@/lib/formatChat';
 import { computeExplainableMatch } from '@/lib/guestShowcase';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 30;
+export const maxDuration = 45;
 
 function parseJsonObject(raw: string): any {
   const m = String(raw || '').match(/\{[\s\S]*\}/);
@@ -284,11 +284,12 @@ export async function POST(req: NextRequest) {
     let whyTonight = '';
     let pacingLabel = '';
     let aiPowered = false;
+    let aiDebug = 'ok';
 
     try {
       const raw = await Promise.race([
-        callGemini({ parts: [{ text: prompt }], temperature: 0.45, jsonMode: true, model: 'gemini-4-hydrogen', thinkingBudget: 0, timeoutMs: 10000 }),
-        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000))
+        callGemini({ parts: [{ text: prompt }], temperature: 0.45, jsonMode: true, model: 'gemini-4-hydrogen', thinkingBudget: 0, timeoutMs: 22000 }),
+        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('concierge_timeout_22s')), 22000))
       ]);
       const parsed = parseJsonObject(raw);
       if (parsed?.id) {
@@ -298,10 +299,56 @@ export async function POST(req: NextRequest) {
           whyTonight = String(parsed.whyTonight || '').trim();
           pacingLabel = String(parsed.pacingLabel || '').trim();
           aiPowered = true;
+        } else {
+          aiDebug = `id_mismatch:${String(parsed.id)}`;
         }
+      } else {
+        aiDebug = 'empty_json';
       }
-    } catch {
-      // Seamless fallback to Taste-DNA top pick below
+    } catch (err: any) {
+      aiDebug = String(err?.message || err || 'unknown_error').slice(0, 180);
+    }
+
+    // Tier 1 (TMDB) -> Tier 2 (Gemini Google Search reviews) rating fallback if chosenItem lacks a rating
+    const curRating = parseFloat(String(chosenItem?.voteAverage || '0'));
+    if (chosenItem && (!Number.isFinite(curRating) || curRating <= 0)) {
+      let updatedRating = false;
+      try {
+        const info = await fetchTmdbIndiaInfo(chosenItem.title, chosenItem.year || '', chosenItem.type || 'auto');
+        if (info?.voteAverage && parseFloat(String(info.voteAverage)) > 0) {
+          chosenItem.voteAverage = String(info.voteAverage);
+          chosenItem.reviewSource = 'TMDB';
+          updatedRating = true;
+        }
+      } catch {}
+
+      if (!updatedRating) {
+        try {
+          const revPrompt = `Search for the IMDb or audience/critic review score (on a 0 to 10 scale) for the ${chosenItem.type || 'movie'} "${chosenItem.title}" (${chosenItem.year || ''}). Return ONLY valid JSON: {"rating": 7.4, "source": "IMDb"} or {"rating": 0, "source": ""} if no real reviews exist yet.`;
+          const revRaw = await Promise.race([
+            callGemini({ parts: [{ text: revPrompt }], temperature: 0.2, jsonMode: true, useSearch: true, model: 'gemini-4-hydrogen', thinkingBudget: 0, timeoutMs: 12000 }),
+            new Promise<string>((_, reject) => setTimeout(() => reject(new Error('review_search_timeout')), 12000))
+          ]);
+          const revParsed = parseJsonObject(revRaw);
+          const num = Number(revParsed?.rating || 0);
+          if (Number.isFinite(num) && num > 0 && num <= 10) {
+            chosenItem.voteAverage = num.toFixed(1);
+            chosenItem.reviewSource = String(revParsed?.source || 'Web Reviews').trim() || 'Web Reviews';
+            updatedRating = true;
+          }
+        } catch {}
+      }
+
+      if (updatedRating) {
+        try {
+          const targetInState = watchlist.find((w) => String(w.id) === String(chosenItem.id));
+          if (targetInState) {
+            targetInState.voteAverage = chosenItem.voteAverage;
+            targetInState.reviewSource = chosenItem.reviewSource;
+            await saveState(redis, state);
+          }
+        } catch {}
+      }
     }
 
     if (!whyTonight) {
@@ -320,7 +367,8 @@ export async function POST(req: NextRequest) {
       pick: chosenItem,
       whyTonight,
       pacingLabel: pacingLabel || chosenItem.runtime || (chosenItem.type === 'series' ? 'Series Binge' : 'Feature Film'),
-      aiPowered
+      aiPowered,
+      aiDebug
     });
   } catch (err: any) {
     return NextResponse.json(
