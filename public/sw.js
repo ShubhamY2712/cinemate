@@ -87,7 +87,7 @@ self.addEventListener('push', (event) => {
   const notifOpts = {
     body: payload.body,
     icon: payload.icon || '/icon-192.png',
-    badge: '/favicon.png',
+    badge: payload.badge || '/badge-monochrome.png',
     tag: payload.tag || 'cinemate-alert',
     renotify: true,
     vibrate: Array.isArray(payload.vibrate) ? payload.vibrate : [70, 45, 110],

@@ -797,12 +797,14 @@ async function runOttShiftRadar(state: any, redis: any) {
     if (alerts.length > 0) {
       const top = alerts[0];
       await sendPushToAll(redis, {
-        title: alerts.length === 1 ? `OTT Shift • ${top.title}` : `${alerts.length} Watchlist OTT Shifts`,
-        body: alerts.length === 1 ? top.alertLabel : alerts.slice(0, 3).map((a) => `${a.title}: ${a.alertLabel}`).join(' • '),
+        title: alerts.length === 1 ? `OTT Shift • ${top.title}` : `${alerts.length} Watchlist Titles • Shifted OTT`,
+        body: alerts.length === 1 ? `${top.alertLabel} — updated in your Cinephile list.` : alerts.slice(0, 3).map((a) => `${a.title}: ${a.alertLabel}`).join(' • '),
         url: '/?tab=watchlist',
         tag: 'cinemate-ott-shift',
         image: top.image || '',
         icon: '/icon-192.png',
+        badge: '/badge-monochrome.png',
+        vibrate: [60, 40, 90],
         actions: [{ action: 'open', title: 'Open Cinephile' }]
       }).catch(() => {});
     }
@@ -940,18 +942,24 @@ export async function runDiscoveryTask(redis: any) {
         .slice(0, 3)
         .map((r: any) => `${r.title} (${r.ott || 'OTT'})`)
         .join(' • ');
+      const heroScore = hero.rating ? `★ ${hero.rating} • ` : '';
       await sendPushToAll(redis, {
         title:
           added === 1
             ? `Friday Cinepick • ${hero.title || newlyAddedTitles[0]}`
-            : `${added} Friday Cinepicks Curated`,
-        body: bodyLine
-          ? `${bodyLine} — tailored to your Taste DNA.`
-          : `${newlyAddedTitles.slice(0, 3).join(' • ')} — ready in Cinepicks.`,
+            : `${added} Friday Cinepicks • Curated`,
+        body:
+          added === 1
+            ? `${heroScore}On ${hero.ott || 'OTT'} — matched to your Taste DNA.`
+            : bodyLine
+              ? `${bodyLine} — matched to your Taste DNA.`
+              : `${newlyAddedTitles.slice(0, 3).join(' • ')} — ready in Cinepicks.`,
         url: '/?tab=recommended',
         tag: 'cinemate-recommended',
         image: hero.backdrop || hero.poster || '',
         icon: hero.poster || '/icon-192.png',
+        badge: '/badge-monochrome.png',
+        vibrate: [50, 40, 70, 40, 110],
         actions: [{ action: 'open', title: 'Review Cinepicks' }]
       });
     } catch {}
@@ -976,8 +984,8 @@ export async function runDiscoveryTask(redis: any) {
       await sendPushToAll(redis, {
         title:
           freshOttAnnounced.length === 1
-            ? `Premiere Locked • ${top.title}`
-            : `${freshOttAnnounced.length} India OTT Dates Locked`,
+            ? `Date Locked • ${top.title}`
+            : `${freshOttAnnounced.length} India OTT Dates • Locked`,
         body:
           freshOttAnnounced.length === 1
             ? `Arriving ${dtFmt} on ${top.ott} — tracked in Cinebell.`
@@ -986,6 +994,8 @@ export async function runDiscoveryTask(redis: any) {
         tag: 'cinemate-ott-announced',
         image: top.image || '',
         icon: top.icon || '/icon-192.png',
+        badge: '/badge-monochrome.png',
+        vibrate: [50, 40, 80],
         actions: [{ action: 'open', title: 'Open Cinebell' }]
       });
     } catch {}
@@ -1026,17 +1036,19 @@ export async function runDiscoveryTask(redis: any) {
       await sendPushToAll(redis, {
         title:
           newlyLive.length === 1
-            ? `Streaming Tonight • ${top.title}`
-            : `${newlyLive.length} Watchlist Drops Now Live`,
+            ? `Streaming Now • ${top.title}`
+            : `${newlyLive.length} Watchlist Drops • Now Live`,
         body:
           newlyLive.length === 1
-            ? `Live on ${top.ott}${top.runtime ? ` • ${top.runtime}` : ''} — queued in Cinephile.`
+            ? `Live on ${top.ott}${top.runtime ? ` • ${top.runtime}` : ''} — queued in your Cinephile list.`
             : newlyLive.slice(0, 3).map((x) => `${x.title} (${x.ott})`).join(' • '),
         url: '/?tab=cinebell',
         actionUrl: top.url || '/?tab=cinebell',
         tag: 'cinemate-live-ott',
         image: top.image || '',
         icon: top.icon || '/icon-192.png',
+        badge: '/badge-monochrome.png',
+        vibrate: [80, 45, 130],
         actions: top.url
           ? [{ action: 'watch', title: 'Watch Now' }, { action: 'open', title: 'Open Cinebell' }]
           : [{ action: 'open', title: 'Open Cinebell' }]
@@ -1091,16 +1103,18 @@ export async function runDiscoveryTask(redis: any) {
       await sendPushToAll(redis, {
         title:
           newChaptersDetected.length === 1
-            ? `Next Chapter Detected • ${top.chapterTitle}`
-            : `${newChaptersDetected.length} New Seasons & Sequels Detected`,
+            ? `Chapter Ahead • ${top.chapterTitle}`
+            : `${newChaptersDetected.length} New Chapters • Detected`,
         body:
           newChaptersDetected.length === 1
-            ? `${top.alert} — linked from your Watched Vault.`
+            ? `${top.alert} — tracked from your Watched Vault.`
             : newChaptersDetected.slice(0, 2).map((x) => `${x.chapterTitle}: ${x.alert}`).join(' • '),
         url: '/?tab=cinebell',
         tag: 'cinemate-next-chapters-detected',
         image: top.image || '',
         icon: top.icon || '/icon-192.png',
+        badge: '/badge-monochrome.png',
+        vibrate: [50, 40, 80],
         actions: [{ action: 'open', title: 'Open Cinebell' }]
       });
     } catch {}
@@ -1112,17 +1126,19 @@ export async function runDiscoveryTask(redis: any) {
       await sendPushToAll(redis, {
         title:
           newChaptersLive.length === 1
-            ? `Returning Now Live • ${top.chapterTitle}`
-            : `${newChaptersLive.length} Returning Seasons & Sequels Now Live`,
+            ? `New Chapter Live • ${top.chapterTitle}`
+            : `${newChaptersLive.length} Returning Chapters • Now Live`,
         body:
           newChaptersLive.length === 1
-            ? `Now streaming on ${top.ott} — pick up where you left off.`
+            ? `Now streaming on ${top.ott} — pick up right where you left off.`
             : newChaptersLive.slice(0, 2).map((x) => `${x.chapterTitle} (${x.ott})`).join(' • '),
         url: '/?tab=cinebell',
         actionUrl: top.url || '/?tab=cinebell',
         tag: 'cinemate-next-chapters-live',
         image: top.image || '',
         icon: top.icon || '/icon-192.png',
+        badge: '/badge-monochrome.png',
+        vibrate: [80, 45, 130],
         actions: top.url
           ? [{ action: 'watch', title: 'Watch Now' }, { action: 'open', title: 'Open Cinebell' }]
           : [{ action: 'open', title: 'Open Cinebell' }]

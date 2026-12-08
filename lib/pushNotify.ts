@@ -20,6 +20,8 @@ export interface RichPushPayload {
   tag?: string;
   image?: string;
   icon?: string;
+  badge?: string;
+  vibrate?: number[];
   actionUrl?: string;
   actions?: Array<{ action: string; title: string }>;
 }
@@ -66,6 +68,9 @@ export async function sendPushToAll(
     tag: payload.tag || 'cinemate-alert',
     image: payload.image || '',
     icon: payload.icon || '/icon-192.png',
+    badge: payload.badge || '/badge-monochrome.png',
+    vibrate: Array.isArray(payload.vibrate) ? payload.vibrate : [60, 40, 90],
+    timestamp: Date.now(),
     actionUrl: payload.actionUrl || '',
     actions: Array.isArray(payload.actions) ? payload.actions.slice(0, 2) : []
   });
@@ -77,7 +82,7 @@ export async function sendPushToAll(
   await Promise.all(
     subs.map(async (sub) => {
       try {
-        await webpush.sendNotification(sub as any, body);
+        await webpush.sendNotification(sub as any, body, { urgency: 'high', TTL: 86400 });
         sent++;
         keep.push(sub);
       } catch (err: any) {
