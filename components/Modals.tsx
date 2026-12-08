@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
 import { computeVaultTasteDna, isGoatItem } from '@/lib/tasteDna';
+import { GoatCrestIcon } from '@/components/GoatCrestIcon';
 import { X, Play, Film, Crown, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw, Volume2 } from 'lucide-react';
 
 function ChronoRewindIcon({ className = 'h-4 w-4 shrink-0' }: { className?: string }) {
@@ -797,8 +798,8 @@ export function DetailDrawer({
                             </span>
                           )}
                           {(activePart ? Boolean(activePart.isMasterpiece) : isGoatItem(item)) && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#F5E6B8]/70 bg-gradient-to-r from-[#2c2108]/95 via-[#3d2d0a]/95 to-[#221906]/95 px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-[#F7E8BC] shadow-[0_0_18px_rgba(212,175,55,0.32)]">
-                              <Crown className="h-3 w-3 text-[#E6B84F]" /> GOAT
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#F5E6B8]/70 bg-gradient-to-r from-[#2c2108]/95 via-[#3d2d0a]/95 to-[#221906]/95 px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-[#F7E8BC] goat-pill-sheen shadow-[0_0_18px_rgba(212,175,55,0.32)]">
+                              <GoatCrestIcon className="h-3.5 w-3.5 shrink-0" /> GOAT
                             </span>
                           )}
                         </div>
@@ -1348,7 +1349,7 @@ export function DetailDrawer({
                                           : 'border-gold/35 bg-black/40 text-gold/80 hover:border-gold/70 hover:text-gold'
                                       }`}
                                     >
-                                      <Crown className="h-3 w-3" /> GOAT
+                                      <GoatCrestIcon className="h-3.5 w-3.5 shrink-0" /> GOAT
                                     </button>
                                   )}
                                 </div>
@@ -2010,7 +2011,7 @@ export function WatchedRatingModal({
                                       : 'border-gold/35 bg-black/35 text-gold/80 hover:border-gold/65 hover:text-gold'
                                   }`}
                                 >
-                                  <Crown className="h-3 w-3" /> GOAT
+                                  <GoatCrestIcon className="h-3.5 w-3.5 shrink-0" /> GOAT
                                 </button>
                               )}
                             </div>
@@ -2071,7 +2072,7 @@ export function WatchedRatingModal({
                       }`}
                     >
                       <span className="flex items-center gap-2 text-xs font-bold">
-                        <Crown className={`h-4 w-4 ${isGoat ? 'text-[#E6B84F]' : 'text-gold/75'}`} />
+                        <GoatCrestIcon className={`h-4 w-4 shrink-0 transition ${isGoat ? 'opacity-100' : 'opacity-80'}`} />
                         {isGoat ? 'Crowned as GOAT (5★+ Masterpiece)' : 'Crown as GOAT (Beyond 5★)'}
                       </span>
                       <span className="shrink-0 text-[10.5px] font-semibold text-gold/80 tabular-nums">
@@ -3626,7 +3627,7 @@ export function WrappedModal({
                             <>
                               <span className="text-[#D4AF37]/50">•</span>
                               <span className="inline-flex items-center gap-1 font-extrabold uppercase tracking-wider text-[#F7E8BC]">
-                                <Crown className="h-3 w-3 text-[#E6B84F]" /> GOAT
+                                <GoatCrestIcon className="h-3.5 w-3.5 shrink-0" /> GOAT
                               </span>
                             </>
                           )}
