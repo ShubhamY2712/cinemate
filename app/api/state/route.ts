@@ -121,7 +121,45 @@ export async function GET(req: NextRequest) {
     const redis = getRedis();
     const state = await loadState(redis);
     const { mutated } = await syncWatchlistAndHealPosters(state);
-    if (mutated) await saveState(redis, state);
+    let stateDirty = Boolean(mutated);
+    if (!state.vaultCastBackfillV1) {
+      const watchedItems = (state.watchlist || []).filter(
+        (x: any) =>
+          x.status === 'Watched' ||
+          (Array.isArray(x.parts) && x.parts.some((p: any) => p?.status === 'Watched'))
+      );
+      const targets = watchedItems.filter(
+        (x: any) => !Array.isArray(x.castProfiles) || x.castProfiles.length === 0 || !x.poster || !x.watchedAt
+      );
+      const batchSize = 12;
+      for (let i = 0; i < targets.length; i += batchSize) {
+        const batch = targets.slice(i, i + batchSize);
+        await Promise.all(
+          batch.map(async (item: any) => {
+            try {
+              if (!item.watchedAt) {
+                item.watchedAt = String(item.updatedAt || item.addedAt || new Date().toISOString()).slice(0, 10);
+              }
+              if (!Array.isArray(item.castProfiles) || item.castProfiles.length === 0 || !item.poster) {
+                const meta: any = await fetchTmdbIndiaInfo(item.title, item.year || '', item.type || 'auto');
+                if (Array.isArray(meta?.castProfiles) && meta.castProfiles.length > 0) {
+                  item.castProfiles = meta.castProfiles;
+                }
+                if ((!Array.isArray(item.cast) || item.cast.length === 0) && Array.isArray(meta?.cast) && meta.cast.length > 0) {
+                  item.cast = meta.cast;
+                }
+                if (!item.poster && meta?.poster) item.poster = meta.poster;
+                if (!item.backdrop && meta?.backdrop) item.backdrop = meta.backdrop;
+                if (!item.trailerKey && meta?.trailerKey) item.trailerKey = meta.trailerKey;
+              }
+            } catch {}
+          })
+        );
+      }
+      state.vaultCastBackfillV1 = true;
+      stateDirty = true;
+    }
+    if (stateDirty) await saveState(redis, state);
 
     // Auto-resume a missed Friday 9:00 PM IST Cinepicks + New Chapters run (only inside Friday 9 PM–midnight IST window)
     if (state.pendingDiscoveryRetry) {
