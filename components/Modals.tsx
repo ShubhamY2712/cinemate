@@ -2384,15 +2384,43 @@ export function PickForMeModal({
     }
   }, [open]);
 
-  // Full approved Taste Profile Genres & Moods (core + any learned extras)
+  // Approved Taste Profile Genres & Moods filtered to chips with >= 1 active To Watch match
   const { availableGenres, availableMoods } = useMemo(() => {
-    const gSet = new Set<string>([...APPROVED_CORE_GENRES, ...(extraGenres || [])]);
-    const mSet = new Set<string>([...APPROVED_CORE_MOODS, ...(extraMoods || [])]);
-    return {
-      availableGenres: Array.from(gSet),
-      availableMoods: Array.from(mSet)
+    const active = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
+    const compact = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const blobOf = (x: WatchlistItem) =>
+      compact(`${x.title || ''} ${(x.genres || []).join(' ')} ${(Array.isArray(x.mood) ? x.mood : x.mood ? [x.mood] : []).join(' ')} ${x.hook || ''}`);
+
+    const gAll = Array.from(new Set<string>([...APPROVED_CORE_GENRES, ...(extraGenres || [])]));
+    const mAll = Array.from(new Set<string>([...APPROVED_CORE_MOODS, ...(extraMoods || [])]));
+
+    const hasGenreMatch = (g: string) => {
+      const gc = compact(g);
+      return active.some(
+        (x) => (x.genres || []).some((xg) => compact(xg).includes(gc)) || blobOf(x).includes(gc)
+      );
     };
-  }, [extraGenres, extraMoods]);
+    const hasMoodMatch = (m: string) => {
+      const mc = compact(m);
+      const isComedyMood = mc.includes('laughoutloud') || mc === 'comedy';
+      return active.some((x) => {
+        const mList = Array.isArray(x.mood) ? x.mood : x.mood ? [x.mood] : [];
+        if (mList.some((xm) => compact(xm).includes(mc)) || blobOf(x).includes(mc)) return true;
+        if (isComedyMood) {
+          const gStr = (x.genres || []).join(' ').toLowerCase();
+          if (/comedy|satire|rom-?com|funny|humor/.test(gStr)) return true;
+        }
+        return false;
+      });
+    };
+
+    const gFiltered = gAll.filter(hasGenreMatch);
+    const mFiltered = mAll.filter(hasMoodMatch);
+    return {
+      availableGenres: gFiltered.length ? gFiltered : gAll,
+      availableMoods: mFiltered.length ? mFiltered : mAll
+    };
+  }, [watchlist, extraGenres, extraMoods]);
 
   const runLocalFallback = (excluded: string[]) => {
     const base = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
@@ -2401,8 +2429,18 @@ export function PickForMeModal({
     if (timeOpt === 'movie') {
       const m = pool.filter((x) => x.type !== 'series');
       if (m.length) pool = m;
-    } else if (timeOpt === 'short' || timeOpt === 'binge') {
-      const s = pool.filter((x) => x.type === 'series' || /min|4\dm|3\dm|trilogy|parts/i.test(x.runtime || x.title || ''));
+    } else if (timeOpt === 'short') {
+      const s = pool.filter((x) => {
+        if (x.type === 'series') return true;
+        const rt = String(x.runtime || '');
+        if (/\bep(?:isode)?s?\b/i.test(rt)) return true;
+        if (/\d+\s*h/i.test(rt)) return false;
+        const m = rt.match(/(\d+)\s*(?:m|min)/i);
+        return Boolean(m && Number(m[1]) < 60);
+      });
+      if (s.length) pool = s;
+    } else if (timeOpt === 'binge') {
+      const s = pool.filter((x) => x.type === 'series' || /trilogy|parts|2 films|seasons|episodes/i.test(x.runtime || x.title || ''));
       if (s.length) pool = s;
     }
     const blobOf = (x: WatchlistItem) =>

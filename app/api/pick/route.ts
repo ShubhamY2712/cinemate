@@ -86,11 +86,14 @@ export async function POST(req: NextRequest) {
     const filterByTime = (list: any[]) => {
       if (timeOpt === 'movie') return list.filter((x) => x.type !== 'series');
       if (timeOpt === 'short') {
-        return list.filter(
-          (x) =>
-            x.type === 'series' ||
-            /\b(2\d|3\d|4\d|5\d)\s*m\b|min|ep/i.test(String(x.runtime || ''))
-        );
+        return list.filter((x) => {
+          if (x.type === 'series') return true;
+          const rt = String(x.runtime || '');
+          if (/\bep(?:isode)?s?\b/i.test(rt)) return true;
+          if (/\d+\s*h/i.test(rt)) return false;
+          const m = rt.match(/(\d+)\s*(?:m|min)/i);
+          return Boolean(m && Number(m[1]) < 60);
+        });
       }
       if (timeOpt === 'binge') {
         return list.filter(
