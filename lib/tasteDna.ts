@@ -1,5 +1,5 @@
 import type { ProfileMemory, WatchlistItem } from './types';
-import { normalizeGenresForDisplay, splitOttList } from './formatChat';
+import { normalizeGenresForDisplay, getDisplayOtt, splitOttList } from './formatChat';
 
 export interface TopPerformerStat {
   name: string;
@@ -91,9 +91,6 @@ export function getEffectiveRating(item: WatchlistItem): number {
     .map((p) => Number(p.rating || 0));
   if (!watchedPartRatings.length) return base;
   const avgPart = watchedPartRatings.reduce((a, b) => a + b, 0) / watchedPartRatings.length;
-  if (base > 0) {
-    return Number(((avgPart * 0.7 + base * 0.3)).toFixed(2));
-  }
   return Number(avgPart.toFixed(2));
 }
 
@@ -178,10 +175,11 @@ export function computeVaultTasteDna(
       });
     };
 
+    const resolvedOtt = getDisplayOtt(x.ott, x.language);
     if (watchedParts.length > 0 && watchedParts.some((p) => p.ott)) {
-      watchedParts.forEach((p) => addOtt(p.ott || x.ott));
-    } else if (x.ott && x.ott !== 'Check OTT') {
-      addOtt(x.ott);
+      watchedParts.forEach((p) => addOtt(getDisplayOtt(p.ott || x.ott, x.language)));
+    } else if (resolvedOtt && resolvedOtt !== 'Check OTT') {
+      addOtt(resolvedOtt);
     }
 
     // Weighted Actor (gender=2) & Actress (gender=1) stats from backend castProfiles

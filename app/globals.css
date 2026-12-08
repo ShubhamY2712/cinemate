@@ -275,11 +275,35 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   will-change: transform, opacity;
 }
 
+.crown-jewel-sheen {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.crown-jewel-sheen::after {
+  content: '';
+  position: absolute;
+  inset: -2px auto -2px 0;
+  width: 38%;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 244, 210, 0.22) 48%,
+    rgba(255, 255, 255, 0.3) 52%,
+    transparent 100%
+  );
+  animation: goatPillSheen 6.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-drift,
   .cinelounge-hand,
   .live-pulse,
-  .goat-pill-sheen::after {
+  .goat-pill-sheen::after,
+  .crown-jewel-sheen::after {
     animation: none !important;
   }
 }

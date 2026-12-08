@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateAndShareCard, generateAndShareWrappedCard, type WrappedSummary } from '@/lib/shareCard';
-import { computeVaultTasteDna, isGoatItem } from '@/lib/tasteDna';
+import { computeVaultTasteDna, getEffectiveRating, isGoatItem } from '@/lib/tasteDna';
 import { GoatCrestIcon } from '@/components/GoatCrestIcon';
 import { X, Play, Film, Crown, ExternalLink, Sparkles, Star, Download, Lock, Save, Share2, ChevronLeft, ChevronRight, Flame, Award, Eye, Pause, Heart, RefreshCw, Volume2 } from 'lucide-react';
 
@@ -86,7 +86,7 @@ import { getCanonicalOttUrl, handleSmartWatchClick } from '@/lib/watchLink';
 import { computeExplainableMatch } from '@/lib/guestShowcase';
 import { AVATAR_DATA_URI, FALLBACK_POSTER } from '@/lib/seed';
 import { LuxuryBackdropPlate, SmartPosterImg } from './LuxuryPosterFallback';
-import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, formatLanguagePill, formatStars, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass, splitOttList } from '@/lib/formatChat';
+import { APPROVED_CORE_GENRES, APPROVED_CORE_MOODS, formatLanguagePill, formatStars, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass, getDisplayOtt, splitOttList } from '@/lib/formatChat';
 
 export function TrailerModal({
   trailer,
@@ -564,9 +564,10 @@ export function DetailDrawer({
       ? overviewYearRange
       : item?.year || '';
 
-  const slideOtt = activePart
-    ? activePart.ott || item?.ott || live?.ott || ''
-    : item?.ott || live?.ott || '';
+  const slideOtt = getDisplayOtt(
+    activePart ? activePart.ott || item?.ott || live?.ott || '' : item?.ott || live?.ott || '',
+    item?.language
+  );
 
   const slideRuntime = (() => {
     if (!item) return 'TBA';
@@ -598,10 +599,11 @@ export function DetailDrawer({
     : live?.voteAverage || '';
 
   // User's star rating shown ONLY in Watched Vault (never in Cinephile)
-  const slideUserRating = vaultMode
+  // On Slide 0 (Overview Card), compute exact arithmetic average of rated watched parts when present
+  const slideUserRating = vaultMode && item
     ? activePart
-      ? Number(activePart.rating || item?.rating || 0)
-      : Number(item?.rating || 0)
+      ? Number(activePart.rating || item.rating || 0)
+      : Number(getEffectiveRating(item).toFixed(1))
     : 0;
 
   // Strict synopsis separation: Card 0 = overall summary; Cards 1..N = ONLY that season/part's own summary (never let a short TMDB stub override a richer saved synopsis)
@@ -3590,8 +3592,8 @@ export function WrappedModal({
 
                 {slide === 1 && (
                   <>
-                    <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#D4AF37]">
-                      ★ Crown Jewel
+                    <span className="crown-jewel-sheen inline-flex items-center gap-1.5 rounded-full border border-[#F5E6B8]/45 bg-gradient-to-r from-[#241b07]/90 via-[#312409]/90 to-[#1a1305]/90 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.24em] text-[#F7E8BC] shadow-[0_0_16px_rgba(212,175,55,0.22)]">
+                      <GoatCrestIcon className="h-3.5 w-3.5 shrink-0" /> Crown Jewel
                     </span>
                     {summary.crownJewel ? (
                       <>

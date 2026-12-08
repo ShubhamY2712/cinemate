@@ -40,9 +40,9 @@ import {
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RadarItem, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { AVATAR_DATA_URI, FALLBACK_POSTER, PROFILE_MOODS, SEED_WATCHLIST } from '@/lib/seed';
-import { formatStars, getReleaseAlertInfo, isStaleForBell, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass, formatLanguagePill, splitOttList } from '@/lib/formatChat';
+import { formatStars, getDisplayOtt, getReleaseAlertInfo, isStaleForBell, normalizeGenresForDisplay, normalizeMoodsForDisplay, ottBadgeClass, formatLanguagePill, splitOttList } from '@/lib/formatChat';
 import { generateAndShareCard } from '@/lib/shareCard';
-import { computeVaultTasteDna, isGoatItem } from '@/lib/tasteDna';
+import { computeVaultTasteDna, getEffectiveRating, isGoatItem } from '@/lib/tasteDna';
 import { GoatCrestIcon } from '@/components/GoatCrestIcon';
 import CuratorChat from './CuratorChat';
 import { LuxuryBackdropPlate, SmartPosterImg } from './LuxuryPosterFallback';
@@ -793,8 +793,9 @@ export default function CineMateApp() {
   const ottOptions = useMemo(() => {
     const s = new Set<string>();
     watchlist.forEach((x) => {
-      if (x.ott && x.ott !== 'Check OTT') {
-        splitOttList(x.ott).forEach((plat) => {
+      const dispOtt = getDisplayOtt(x.ott, x.language);
+      if (dispOtt && dispOtt !== 'Check OTT') {
+        splitOttList(dispOtt).forEach((plat) => {
           if (plat && plat !== 'Check OTT') s.add(plat);
         });
       }
@@ -840,7 +841,7 @@ export default function CineMateApp() {
         if (!hay.includes(q)) return false;
       }
     }
-    if (ottFilter !== 'All' && !(item.ott || '').toLowerCase().includes(ottFilter.toLowerCase())) return false;
+    if (ottFilter !== 'All' && !getDisplayOtt(item.ott, item.language).toLowerCase().includes(ottFilter.toLowerCase())) return false;
     if (genreFilter !== 'All' && !normGenres.some((g) => g.toLowerCase() === genreFilter.toLowerCase())) return false;
     if (moodFilter !== 'All' && !normMoods.some((m) => m.toLowerCase() === moodFilter.toLowerCase())) return false;
     const st = item.status || 'To Watch';
@@ -1620,7 +1621,9 @@ export default function CineMateApp() {
   const renderPosterTile = (item: WatchlistItem, isParked = false, idx = 0) => {
     const isWatched = item.status === 'Watched';
     const lockedParked = isParked && !unlockedPin;
-    const ottCls = ottBadgeClass(item.ott);
+    const displayOtt = getDisplayOtt(item.ott, item.language);
+    const ottCls = ottBadgeClass(displayOtt);
+    const effRating = getEffectiveRating(item);
     const relInfo = getReleaseAlertInfo(item, 'watchlist');
     const vibePct = vibeMode ? vibeMap[item.id]?.vibePct : undefined;
     const dnaPct = !vibePct ? dnaMatchMap[item.id] : undefined;
@@ -1687,23 +1690,23 @@ export default function CineMateApp() {
               })()
             ) : (
               <span className={`${(isVaultTab || isWatched) && isGoatItem(item) ? 'max-w-[52%]' : 'max-w-[72%]'} truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${ottCls}`}>
-                {item.ott}
+                {displayOtt}
               </span>
             )}
             {(() => {
               const { upNextLabel, watchedLabel } = getSeasonBadgeInfo(item);
               const inVaultView = isVaultTab;
-              if ((inVaultView || isWatched) && item.rating) {
+              if ((inVaultView || isWatched) && effRating > 0) {
                 if (isGoatItem(item)) {
                   return (
                     <span className="goat-pill-sheen inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F5E6B8]/70 bg-gradient-to-r from-[#2c2108]/95 via-[#3b2c0a]/95 to-[#1a1305]/95 px-2 py-0.5 text-[10px] font-extrabold tracking-[0.06em] text-[#F7E8BC] shadow-[0_0_14px_rgba(212,175,55,0.32)] backdrop-blur-md tabular-nums">
-                      <GoatCrestIcon className="h-3 w-3 shrink-0" /> {Number(item.rating).toFixed(1)} GOAT
+                      <GoatCrestIcon className="h-3 w-3 shrink-0" /> {effRating.toFixed(1)} GOAT
                     </span>
                   );
                 }
                 return (
                   <span className="shrink-0 rounded-full border border-gold/50 bg-black/70 px-2 py-0.5 text-[10px] font-bold text-gold tabular-nums">
-                    ★ {Number(item.rating).toFixed(1).replace(/\.0$/, '')}
+                    ★ {effRating.toFixed(1).replace(/\.0$/, '')}
                   </span>
                 );
               }
@@ -1763,7 +1766,9 @@ export default function CineMateApp() {
   const renderCard = (item: WatchlistItem, isParked = false, idx = 0) => {
     const isWatched = item.status === 'Watched';
     const lockedParked = isParked && !unlockedPin;
-    const ottCls = ottBadgeClass(item.ott);
+    const displayOtt = getDisplayOtt(item.ott, item.language);
+    const ottCls = ottBadgeClass(displayOtt);
+    const effRating = getEffectiveRating(item);
     const formatLabel = item.type === 'series' ? 'Web Series' : 'Movie';
     const genresList = normalizeGenresForDisplay(item.genres, profileMemory?.extraGenres || [], false).slice(0, 3);
     const moodsList = normalizeMoodsForDisplay(item.mood, profileMemory?.extraMoods || [], false).slice(0, 2);
@@ -1822,7 +1827,7 @@ export default function CineMateApp() {
                 <Play className="h-2.5 w-2.5 fill-current" /> Details
               </span>
             </button>
-            {isVaultTab && item.rating ? (
+            {isVaultTab && effRating > 0 ? (
               item.userReview ? (
                 <button
                   type="button"
@@ -1834,13 +1839,13 @@ export default function CineMateApp() {
                       : 'text-gold/90 hover:text-gold hover:drop-shadow-[0_0_8px_rgba(212,175,55,0.55)]'
                   }`}
                 >
-                  <span className="tracking-tight">{formatStars(item.rating)}</span>
-                  <span className="text-[#f3df9e]">{Number(item.rating).toFixed(1)}</span>
+                  <span className="tracking-tight">{formatStars(effRating)}</span>
+                  <span className="text-[#f3df9e]">{effRating.toFixed(1)}</span>
                 </button>
               ) : (
                 <div className="mt-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold tabular-nums text-gold/90 transition duration-200 hover:text-gold hover:drop-shadow-[0_0_8px_rgba(212,175,55,0.55)]">
-                  <span className="tracking-tight">{formatStars(item.rating)}</span>
-                  <span className="text-[#f3df9e]">{Number(item.rating).toFixed(1)}</span>
+                  <span className="tracking-tight">{formatStars(effRating)}</span>
+                  <span className="text-[#f3df9e]">{effRating.toFixed(1)}</span>
                 </div>
               )
             ) : null}
@@ -1867,7 +1872,7 @@ export default function CineMateApp() {
                     className="h-full w-full object-cover object-top"
                   />
                 </button>
-                {isVaultTab && item.rating ? (
+                {isVaultTab && effRating > 0 ? (
                   item.userReview ? (
                     <button
                       type="button"
@@ -2720,18 +2725,19 @@ export default function CineMateApp() {
                         <button
                           type="button"
                           onClick={() => setDetailItem(vaultDna.crownJewel)}
-                          className="group inline-flex max-w-full shrink-0 items-center gap-2 self-start rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1.5 text-left transition hover:border-gold/40 hover:bg-gold/[0.07] sm:self-auto"
+                          className="crown-jewel-sheen group inline-flex max-w-full shrink-0 items-center gap-2 self-start rounded-full border border-[#F5E6B8]/40 bg-gradient-to-r from-[#241b07]/90 via-[#2e2208]/85 to-[#171207]/90 px-3.5 py-1.5 text-left shadow-[0_0_18px_rgba(212,175,55,0.16)] transition hover:border-[#F5E6B8]/70 hover:shadow-[0_0_22px_rgba(212,175,55,0.28)] sm:self-auto"
                         >
-                          <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.16em] text-gold/85">
+                          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#F7E8BC]">
+                            <GoatCrestIcon className="h-3.5 w-3.5 shrink-0" />
                             Crown Jewel
                           </span>
-                          <span className="h-3 w-px shrink-0 bg-white/15" />
+                          <span className="h-3 w-px shrink-0 bg-[#F5E6B8]/25" />
                           <span className="truncate text-xs font-semibold text-zinc-100 group-hover:text-white">
                             {vaultDna.crownJewel.title}
                           </span>
-                          {Number(vaultDna.crownJewel.rating) > 0 && (
-                            <span className="shrink-0 text-[11px] font-bold text-gold">
-                              ★ {Number(vaultDna.crownJewel.rating).toFixed(1)}
+                          {getEffectiveRating(vaultDna.crownJewel) > 0 && (
+                            <span className="shrink-0 text-[11px] font-bold text-gold tabular-nums">
+                              ★ {getEffectiveRating(vaultDna.crownJewel).toFixed(1)}
                             </span>
                           )}
                         </button>

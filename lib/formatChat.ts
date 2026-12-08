@@ -446,3 +446,30 @@ export function splitOttList(raw?: string): string[] {
   const parts = s.split(/\s*[\/|,&+]\s*/).map((p) => p.trim()).filter(Boolean);
   return parts.length ? Array.from(new Set(parts)) : [s];
 }
+
+export function getDisplayOtt(ott?: string, language?: string): string {
+  const rawOtt = String(ott || '').trim();
+  const rawLang = String(language || '').trim();
+  if (!rawOtt) return '';
+  // For South Indian language titles, if language explicitly names the Hindi-dubbed OTT platform,
+  // display ONLY the Hindi-dubbed platform(s) and hide original-language-only OTT pills.
+  const isSouthLang = /\b(telugu|tamil|malayalam|kannada)\b/i.test(rawLang);
+  if (isSouthLang) {
+    const dubMatch = rawLang.match(/hindi\s*dub(?:bed)?\s*(?:on|via)\s*([^),;]+)/i);
+    if (dubMatch && dubMatch[1]) {
+      const dubPlatforms = splitOttList(dubMatch[1]).map((p) => {
+        const low = p.toLowerCase();
+        if (low === 'hotstar' || low === 'disney+ hotstar') return 'JioHotstar';
+        if (low === 'amazon prime' || low === 'amazon prime video' || low === 'prime') return 'Prime Video';
+        if (low === 'mx player') return 'Amazon MX Player';
+        if (low === 'zee5') return 'ZEE5';
+        if (low === 'sonyliv') return 'SonyLIV';
+        return p.trim();
+      });
+      if (dubPlatforms.length > 0) {
+        return Array.from(new Set(dubPlatforms)).join(' / ');
+      }
+    }
+  }
+  return rawOtt;
+}
