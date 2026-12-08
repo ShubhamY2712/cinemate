@@ -2384,7 +2384,7 @@ export function PickForMeModal({
     }
   }, [open]);
 
-  // Approved Taste Profile Genres & Moods filtered to chips with >= 1 active To Watch match
+  // Keep all approved Genre & Mood chips visible; grey out & disable 0-match chips until a matching title enters Cinephile
   const { availableGenres, availableMoods } = useMemo(() => {
     const active = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
     const compact = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -2414,13 +2414,20 @@ export function PickForMeModal({
       });
     };
 
-    const gFiltered = gAll.filter(hasGenreMatch);
-    const mFiltered = mAll.filter(hasMoodMatch);
     return {
-      availableGenres: gFiltered.length ? gFiltered : gAll,
-      availableMoods: mFiltered.length ? mFiltered : mAll
+      availableGenres: gAll.map((label) => ({ label, enabled: hasGenreMatch(label) })),
+      availableMoods: mAll.map((label) => ({ label, enabled: hasMoodMatch(label) }))
     };
   }, [watchlist, extraGenres, extraMoods]);
+
+  useEffect(() => {
+    if (genreOpt !== 'any' && !availableGenres.some((g) => g.label === genreOpt && g.enabled)) {
+      setGenreOpt('any');
+    }
+    if (moodOpt !== 'any' && !availableMoods.some((m) => m.label === moodOpt && m.enabled)) {
+      setMoodOpt('any');
+    }
+  }, [availableGenres, availableMoods, genreOpt, moodOpt]);
 
   const runLocalFallback = (excluded: string[]) => {
     const base = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
@@ -2646,16 +2653,20 @@ export function PickForMeModal({
                     </button>
                     {availableGenres.map((g) => (
                       <button
-                        key={g}
+                        key={g.label}
                         type="button"
-                        onClick={() => setGenreOpt(g)}
+                        disabled={!g.enabled}
+                        title={g.enabled ? g.label : `No "${g.label}" titles in Cinephile yet`}
+                        onClick={() => g.enabled && setGenreOpt(g.label)}
                         className={`min-h-[32px] shrink-0 rounded-full border px-3 py-1 text-[11px] transition ${
-                          genreOpt === g
-                            ? 'border-gold/55 bg-gold/15 font-semibold text-[#ebd594]'
-                            : 'border-white/10 bg-white/[0.03] font-medium text-zinc-400 hover:border-gold/35 hover:text-zinc-200'
+                          !g.enabled
+                            ? 'cursor-not-allowed border-white/[0.05] bg-white/[0.015] font-medium text-zinc-600 opacity-45'
+                            : genreOpt === g.label
+                              ? 'border-gold/55 bg-gold/15 font-semibold text-[#ebd594]'
+                              : 'border-white/10 bg-white/[0.03] font-medium text-zinc-400 hover:border-gold/35 hover:text-zinc-200'
                         }`}
                       >
-                        {g}
+                        {g.label}
                       </button>
                     ))}
                   </div>
@@ -2680,16 +2691,20 @@ export function PickForMeModal({
                     </button>
                     {availableMoods.map((m) => (
                       <button
-                        key={m}
+                        key={m.label}
                         type="button"
-                        onClick={() => setMoodOpt(m)}
+                        disabled={!m.enabled}
+                        title={m.enabled ? m.label : `No "${m.label}" titles in Cinephile yet`}
+                        onClick={() => m.enabled && setMoodOpt(m.label)}
                         className={`min-h-[32px] shrink-0 rounded-full border px-3 py-1 text-[11px] transition ${
-                          moodOpt === m
-                            ? 'border-emerald-400/45 bg-[#0d261e] font-semibold text-[#a7e3cb]'
-                            : 'border-white/10 bg-white/[0.03] font-medium text-zinc-400 hover:border-emerald-400/30 hover:text-zinc-200'
+                          !m.enabled
+                            ? 'cursor-not-allowed border-white/[0.05] bg-white/[0.015] font-medium text-zinc-600 opacity-45'
+                            : moodOpt === m.label
+                              ? 'border-emerald-400/45 bg-[#0d261e] font-semibold text-[#a7e3cb]'
+                              : 'border-white/10 bg-white/[0.03] font-medium text-zinc-400 hover:border-emerald-400/30 hover:text-zinc-200'
                         }`}
                       >
-                        {m}
+                        {m.label}
                       </button>
                     ))}
                   </div>
