@@ -177,7 +177,7 @@ export default function CineMateApp() {
       const res = await fetch('/api/insights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'vibeSearch', query: q, scope: statusFilter === 'Watched' ? 'watched' : 'all' })
+        body: JSON.stringify({ action: 'vibeSearch', query: q, scope: isVaultTab ? 'watched' : 'all' })
       });
       const d = await res.json();
       if (d?.ok && Array.isArray(d.matches)) {
@@ -198,6 +198,7 @@ export default function CineMateApp() {
   const [genreFilter, setGenreFilter] = useState('All');
   const [moodFilter, setMoodFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+  const isVaultTab = statusFilter === 'Watched' || statusFilter === 'GOAT';
   const [showFuture, setShowFuture] = useState(false);
   const [showRadar, setShowRadar] = useState(false);
   const [detailRadarItem, setDetailRadarItem] = useState<RadarItem | null>(null);
@@ -237,7 +238,6 @@ export default function CineMateApp() {
   const [dismissModalItem, setDismissModalItem] = useState<(RecommendedItem | WatchlistItem) | null>(null);
   const [dismissModalSource, setDismissModalSource] = useState<'recommended' | 'cinelounge' | 'cinephile'>('recommended');
   const [showAllStars, setShowAllStars] = useState(false);
-  const [goatOnly, setGoatOnly] = useState(false);
   const [pendingChatPrompt, setPendingChatPrompt] = useState('');
   const [sharedIncoming, setSharedIncoming] = useState<{ text?: string; files?: File[] } | null>(null);
   const [pushSupported, setPushSupported] = useState(false);
@@ -845,9 +845,9 @@ export default function CineMateApp() {
     const st = item.status || 'To Watch';
     if (statusFilter === 'All') {
       if (st === 'Watched') return false;
-    } else if (statusFilter === 'Watched') {
+    } else if (isVaultTab) {
       if (st !== 'Watched' && !(st === 'Half-Watched' && hasWatchedSeasons(item))) return false;
-      if (goatOnly && !isGoatItem(item)) return false;
+      if (statusFilter === 'GOAT' && !isGoatItem(item)) return false;
     } else if (st !== statusFilter) {
       return false;
     }
@@ -867,7 +867,7 @@ export default function CineMateApp() {
     return it.year || '';
   };
 
-  const displayPool = statusFilter === 'Watched' ? watchedVaultPool : activePool;
+  const displayPool = isVaultTab ? watchedVaultPool : activePool;
   const sortByVibe = (arr: WatchlistItem[]) => {
     if (!vibeMode || !Object.keys(vibeMap).length) return arr;
     return [...arr].sort((a, b) => (vibeMap[b.id]?.score || 0) - (vibeMap[a.id]?.score || 0));
@@ -1651,13 +1651,8 @@ export default function CineMateApp() {
           <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 via-black/30 to-transparent" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#070910] via-[#070910]/80 to-transparent" />
 
-          {(vibePct || item.ottShiftAlert || (statusFilter === 'Watched' && isGoatItem(item))) && (
+          {(vibePct || item.ottShiftAlert) && (
             <div className="pointer-events-none absolute left-2 top-9 z-10 flex flex-col items-start gap-1">
-              {statusFilter === 'Watched' && isGoatItem(item) && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#F5E6B8]/70 bg-gradient-to-r from-[#2c2108]/95 to-[#1a1305]/95 px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-[0.12em] text-[#F7E8BC] shadow-[0_0_14px_rgba(212,175,55,0.35)] backdrop-blur-md">
-                  <Crown className="h-2.5 w-2.5 text-[#E6B84F]" /> GOAT
-                </span>
-              )}
               {vibePct && (
                 <span className="rounded-full border border-gold/55 bg-black/80 px-2 py-0.5 text-[10px] font-bold text-gold backdrop-blur-md">
                   ✨ {vibePct}% Vibe
@@ -1690,14 +1685,21 @@ export default function CineMateApp() {
                 );
               })()
             ) : (
-              <span className={`max-w-[72%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${ottCls}`}>
+              <span className={`${(isVaultTab || isWatched) && isGoatItem(item) ? 'max-w-[52%]' : 'max-w-[72%]'} truncate rounded-full border px-2 py-0.5 text-[10px] font-bold ${ottCls}`}>
                 {item.ott}
               </span>
             )}
             {(() => {
               const { upNextLabel, watchedLabel } = getSeasonBadgeInfo(item);
-              const inVaultView = statusFilter === 'Watched';
+              const inVaultView = isVaultTab;
               if ((inVaultView || isWatched) && item.rating) {
+                if (isGoatItem(item)) {
+                  return (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F5E6B8]/70 bg-gradient-to-r from-[#2c2108]/95 to-[#1a1305]/95 px-2 py-0.5 text-[10px] font-extrabold tracking-[0.06em] text-[#F7E8BC] shadow-[0_0_12px_rgba(212,175,55,0.35)] backdrop-blur-md tabular-nums">
+                      <Crown className="h-2.5 w-2.5 text-[#E6B84F]" /> {Number(item.rating).toFixed(1)} GOAT
+                    </span>
+                  );
+                }
                 return (
                   <span className="shrink-0 rounded-full border border-gold/50 bg-black/70 px-2 py-0.5 text-[10px] font-bold text-gold tabular-nums">
                     ★ {Number(item.rating).toFixed(1).replace(/\.0$/, '')}
@@ -1819,7 +1821,7 @@ export default function CineMateApp() {
                 <Play className="h-2.5 w-2.5 fill-current" /> Details
               </span>
             </button>
-            {statusFilter === 'Watched' && item.rating ? (
+            {isVaultTab && item.rating ? (
               item.userReview ? (
                 <button
                   type="button"
@@ -1864,7 +1866,7 @@ export default function CineMateApp() {
                     className="h-full w-full object-cover object-top"
                   />
                 </button>
-                {statusFilter === 'Watched' && item.rating ? (
+                {isVaultTab && item.rating ? (
                   item.userReview ? (
                     <button
                       type="button"
@@ -1921,7 +1923,7 @@ export default function CineMateApp() {
                   <span className="inline-flex items-center rounded-full border border-white/20 bg-white/[0.07] px-2.5 py-0.5 text-[11px] font-medium text-zinc-100">
                     {formatLanguagePill(item.language)}
                   </span>
-                  {statusFilter !== 'Watched' && item.status === 'Half-Watched' && item.progressNote && (
+                  {!isVaultTab && item.status === 'Half-Watched' && item.progressNote && (
                     <span className="inline-flex items-center rounded-full border border-gold/50 bg-gold/[0.1] px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-gold">
                       {item.progressNote.match(/Up Next:\s*[^•]+/i)?.[0]?.trim() || 'Paused'}
                     </span>
@@ -2441,9 +2443,9 @@ export default function CineMateApp() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setStatusFilter(statusFilter === 'Watched' ? 'All' : 'Watched')}
+                  onClick={() => setStatusFilter(isVaultTab ? 'All' : 'Watched')}
                   className={`p-3.5 text-left transition hover:bg-white/[0.04] sm:px-5 sm:py-4 ${
-                    statusFilter === 'Watched' ? 'bg-emerald-400/[0.07] shadow-[inset_0_-2px_0_rgba(52,211,153,0.75)]' : ''
+                    isVaultTab ? 'bg-emerald-400/[0.07] shadow-[inset_0_-2px_0_rgba(52,211,153,0.75)]' : ''
                   }`}
                 >
                   <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Watched Vault</p>
@@ -2537,25 +2539,12 @@ export default function CineMateApp() {
                     <option value="To Watch">To Watch</option>
                     <option value="Half-Watched">Paused</option>
                     <option value="Watched">★ Watched</option>
+                    <option value="GOAT">👑 GOAT Only{vaultDna.goatCount > 0 ? ` (${vaultDna.goatCount})` : ''}</option>
                     <option value="Dropped">Dropped</option>
                   </select>
                 </div>
               </div>
               <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                {statusFilter === 'Watched' && (
-                  <button
-                    type="button"
-                    onClick={() => setGoatOnly((v) => !v)}
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.12em] transition ${
-                      goatOnly
-                        ? 'border-[#F5E6B8] bg-gradient-to-r from-[#D4AF37]/30 to-[#F5E6B8]/25 text-[#F7E8BC] shadow-[0_0_16px_rgba(212,175,55,0.3)]'
-                        : 'border-gold/35 bg-gold/[0.06] text-gold hover:border-gold/65 hover:bg-gold/15'
-                    }`}
-                  >
-                    <Crown className="h-3 w-3" />
-                    <span>GOAT{vaultDna.goatCount > 0 ? ` · ${vaultDna.goatCount}` : ''}</span>
-                  </button>
-                )}
                 {ottOptions.map((o) => {
                   const active = ottFilter === o;
                   return (
@@ -2607,7 +2596,7 @@ export default function CineMateApp() {
             </div>
 
             {/* Watched Vault Taste DNA Strip */}
-            {statusFilter === 'Watched' && (
+            {isVaultTab && (
               <motion.section
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -2931,7 +2920,7 @@ export default function CineMateApp() {
             </div>
 
             {/* ==================== CINELOUNGE (DEEP EMERALD LUXURY COLLAPSIBLE) ==================== */}
-            {statusFilter !== 'Watched' && futurePool.length > 0 && (
+            {!isVaultTab && futurePool.length > 0 && (
               <div className="pt-3">
                 <button
                   type="button"
@@ -3051,7 +3040,7 @@ export default function CineMateApp() {
             )}
 
             {/* ==================== CINERADAR (VELVET BURGUNDY LUXURY COLLAPSIBLE + GALLERY/LIST) ==================== */}
-            {statusFilter !== 'Watched' && cineradar.length > 0 && (() => {
+            {!isVaultTab && cineradar.length > 0 && (() => {
               const radarMovies = cineradar.filter((r) => r.type === 'movie' || r.kind === 'sequel');
               const radarSeries = cineradar.filter((r) => r.type !== 'movie' && r.kind !== 'sequel');
 
@@ -4542,7 +4531,7 @@ export default function CineMateApp() {
         dnaPct={detailItem ? dnaMatchMap[detailItem.id] : undefined}
         isFavourite={detailItem ? isFavouriteTitle(detailItem.title) : false}
         isFavouriteTitle={isFavouriteTitle}
-        vaultMode={statusFilter === 'Watched'}
+        vaultMode={isVaultTab}
         radarItem={detailRadarItem}
         radarBusy={Boolean(detailRadarItem && radarBusyId === detailRadarItem.id)}
         onCheckRadarDate={handleCheckRadarDate}
