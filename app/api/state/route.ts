@@ -178,6 +178,30 @@ export async function GET(req: NextRequest) {
       state.goatSeedV1 = true;
       stateDirty = true;
     }
+    if (!state.pickMoodCleanV1) {
+      const fixMoodTag = (m: string) =>
+        String(m || '').replace(/laugh-out-loudcomedy/gi, 'Laugh-Out-Loud Comedy').trim();
+      if (state.profileMemory && Array.isArray(state.profileMemory.extraMoods)) {
+        state.profileMemory.extraMoods = Array.from(
+          new Set(
+            state.profileMemory.extraMoods
+              .map(fixMoodTag)
+              .filter((m: string) => m && m.toLowerCase() !== 'laugh-out-loud comedy')
+          )
+        );
+      }
+      for (const coll of [state.watchlist || [], state.recommended || []]) {
+        for (const item of coll) {
+          if (Array.isArray(item.mood)) {
+            item.mood = Array.from(new Set(item.mood.map(fixMoodTag).filter(Boolean)));
+          } else if (typeof item.mood === 'string' && /laugh-out-loudcomedy/i.test(item.mood)) {
+            item.mood = fixMoodTag(item.mood);
+          }
+        }
+      }
+      state.pickMoodCleanV1 = true;
+      stateDirty = true;
+    }
     if (stateDirty) await saveState(redis, state);
 
     // Auto-resume a missed Friday 9:00 PM IST Cinepicks + New Chapters run (only inside Friday 9 PM–midnight IST window)

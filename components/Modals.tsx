@@ -2776,7 +2776,7 @@ export function PickForMeModal({
                         >
                           <div className="min-w-0">
                             <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">{sig.label}</p>
-                            <p className="truncate text-[11px] text-zinc-200">{sig.detail}</p>
+                            <p className="line-clamp-2 text-[11px] leading-snug text-zinc-200">{sig.detail}</p>
                           </div>
                           <span
                             className={`shrink-0 font-mono text-[10px] font-bold tabular-nums ${

@@ -41,10 +41,23 @@ export function computeExplainableMatch(
         ? `Aligned with ${profileMemory.watchedAndLoved.length} Vault favorites`
         : 'Curated from your active Taste DNA';
 
-  // 2. Context & Mood Fit
+  // 2. Context & Mood Fit (verify actual overlap before claiming a match)
+  const compact = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const blobC = compact(`${item.title || ''} ${itemGenres.join(' ')} ${itemMoods.join(' ')} ${item.hook || ''} ${item.runtime || ''}`);
   const contextParts: string[] = [];
-  if (genreOpt !== 'any') contextParts.push(genreOpt);
-  if (moodOpt !== 'any') contextParts.push(moodOpt);
+  if (genreOpt !== 'any') {
+    const gc = compact(genreOpt);
+    if (itemGenres.some((g) => compact(g).includes(gc)) || blobC.includes(gc)) {
+      contextParts.push(genreOpt);
+    }
+  }
+  if (moodOpt !== 'any') {
+    const mc = compact(moodOpt);
+    const comedyMatch = (mc.includes('laughoutloud') || mc === 'comedy') && /comedy|satire|humor|funny/.test(itemGenres.join(' ') + ' ' + itemMoods.join(' '));
+    if (itemMoods.some((m) => compact(m).includes(mc)) || blobC.includes(mc) || comedyMatch) {
+      contextParts.push(moodOpt);
+    }
+  }
   if (settingOpt !== 'any') {
     const map: Record<string, string> = {
       solo: 'Solo',
@@ -60,13 +73,15 @@ export function computeExplainableMatch(
     const tmap: Record<string, string> = { short: '<45m', movie: '~2h Movie', binge: 'Binge' };
     if (tmap[timeOpt]) contextParts.push(tmap[timeOpt]);
   }
-  const contextPts = contextParts.length >= 2 ? 31 : contextParts.length === 1 ? 27 : 24;
+  const contextPts = contextParts.length >= 2 ? 31 : contextParts.length === 1 ? 27 : 20;
   const contextDetail =
     contextParts.length > 0
       ? `Matched ${contextParts.slice(0, 2).join(' + ')}`
-      : itemMoods.length > 0
-        ? `Fits ${itemMoods[0][0].toUpperCase() + itemMoods[0].slice(1)} vibe`
-        : `Ready for ${item.runtime || 'tonight'}`;
+      : (moodOpt !== 'any' || genreOpt !== 'any')
+        ? `Closest vibe (${itemMoods[0] || itemGenres[0] || 'Queue pick'})`
+        : itemMoods.length > 0
+          ? `Fits ${itemMoods[0][0].toUpperCase() + itemMoods[0].slice(1)} vibe`
+          : `Ready for ${item.runtime || 'tonight'}`;
 
   // 3. India OTT Grounding
   const ottName = item.ott || 'India OTT';

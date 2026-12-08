@@ -142,38 +142,75 @@ export async function POST(req: NextRequest) {
       return list;
     };
 
+    const compact = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
     // Genre filter
     const filterByGenre = (list: any[]) => {
       if (!genreOpt || genreOpt === 'any') return list;
       const needle = genreOpt.toLowerCase();
+      const needleC = compact(genreOpt);
       return list.filter((x) =>
-        (x.genres || []).some((g: string) => String(g).toLowerCase().includes(needle)) ||
-        textBlob(x).includes(needle)
+        (x.genres || []).some((g: string) => {
+          const gl = String(g).toLowerCase();
+          return gl.includes(needle) || compact(gl).includes(needleC);
+        }) || compact(textBlob(x)).includes(needleC)
       );
     };
 
-    // Mood filter
+    // Mood filter (normalizes spaces/hyphens + matches Comedy genres when Laugh-Out-Loud Comedy is picked)
     const filterByMood = (list: any[]) => {
       if (!moodOpt || moodOpt === 'any') return list;
       const needle = moodOpt.toLowerCase();
+      const needleC = compact(moodOpt);
+      const isComedyMood = needleC.includes('laughoutloud') || needleC === 'comedy';
       return list.filter((x) => {
         const mList = Array.isArray(x.mood) ? x.mood : x.mood ? [x.mood] : [];
-        return mList.some((m: string) => String(m).toLowerCase().includes(needle)) || textBlob(x).includes(needle);
+        const moodHit = mList.some((m: string) => {
+          const ml = String(m).toLowerCase();
+          return ml.includes(needle) || compact(ml).includes(needleC);
+        });
+        if (moodHit || compact(textBlob(x)).includes(needleC)) return true;
+        if (isComedyMood) {
+          const gStr = (x.genres || []).join(' ').toLowerCase();
+          if (/comedy|satire|rom-?com|funny|humor/.test(gStr) || /comedy|laugh-out-loud|hilarious|slapstick/.test(textBlob(x))) {
+            return true;
+          }
+        }
+        return false;
       });
     };
 
-    // Apply filters gracefully with fallback so we always return a strong match
-    let narrowed = filterByTime(pool);
-    if (!narrowed.length) narrowed = pool;
+    // Prioritize Genre + Mood first so Time/Setting never forces an off-mood fallback
+    let narrowed = pool;
+    let exactMoodMatched = true;
+    let exactGenreMatched = true;
+
+    const afterGenre = filterByGenre(narrowed);
+    if (genreOpt !== 'any') {
+      if (afterGenre.length) narrowed = afterGenre;
+      else exactGenreMatched = false;
+    }
+
+    const afterMood = filterByMood(narrowed);
+    if (moodOpt !== 'any') {
+      if (afterMood.length) {
+        narrowed = afterMood;
+      } else {
+        // Retry mood across full pool before falling back
+        const moodAcrossPool = filterByMood(pool);
+        if (moodAcrossPool.length) {
+          narrowed = moodAcrossPool;
+        } else {
+          exactMoodMatched = false;
+        }
+      }
+    }
+
+    const afterTime = filterByTime(narrowed);
+    if (afterTime.length) narrowed = afterTime;
 
     const afterSetting = filterBySetting(narrowed);
     if (afterSetting.length) narrowed = afterSetting;
-
-    const afterGenre = filterByGenre(narrowed);
-    if (afterGenre.length) narrowed = afterGenre;
-
-    const afterMood = filterByMood(narrowed);
-    if (afterMood.length) narrowed = afterMood;
 
     // 3. Score candidates with Taste DNA + TMDB quality + slight variety jitter
     const scored = narrowed
@@ -255,8 +292,13 @@ export async function POST(req: NextRequest) {
 
     if (!whyTonight) {
       const settingTag = settingOpt !== 'any' ? `${SETTING_LABELS[settingOpt]?.split(' (')[0] || settingOpt} watch` : 'tonight';
-      const topGenre = genreOpt !== 'any' ? genreOpt : fallbackBest.matchedGenres[0] || (chosenItem.genres || [])[0] || 'your watchlist';
+      const topGenre = genreOpt !== 'any' && exactGenreMatched ? genreOpt : fallbackBest.matchedGenres[0] || (chosenItem.genres || [])[0] || 'your watchlist';
       whyTonight = `Tailored for a ${settingTag} with your ${topGenre} taste—ready to stream on ${chosenItem.ott || 'OTT'}.`;
+    }
+    if (!exactMoodMatched && moodOpt !== 'any') {
+      whyTonight = `No exact "${moodOpt}" title left in queue — closest high-match: ${whyTonight}`;
+    } else if (!exactGenreMatched && genreOpt !== 'any') {
+      whyTonight = `No exact "${genreOpt}" title left in queue — closest high-match: ${whyTonight}`;
     }
 
     return NextResponse.json({
