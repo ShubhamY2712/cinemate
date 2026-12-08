@@ -2,6 +2,20 @@
 
 All notable changes to **CineMate** are documented in this file following [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.6.1] - 2026-12-08
+### Added
+- **Bespoke Luxury GOAT Crest (`GoatCrestIcon`):** Custom sculpted 3-peak metallic champagne-gold crown hallmark SVG with embossed base band and center diamond facet across Gallery poster pills, `DetailDrawer`, `WatchedRatingModal`, `Crown Jewel`, and `WrappedModal`.
+- **Quiet-Luxury Metallic Sheen:** Subtle diagonal brushed-gold light sweep on Gallery `GOAT` rating pills (`.goat-pill-sheen`) and the `Crown Jewel` showcase pill (`.crown-jewel-sheen`), respecting `prefers-reduced-motion`.
+- **Pure White Monochrome Push Badge:** Added `/badge-monochrome.png` (`96×96` transparent white `CM` monogram silhouette) for clean Android status-bar notification icons.
+
+### Changed
+- **Real-Time High-Urgency Web Push Overhaul:** Added `{ urgency: 'high', TTL: 86400 }` in `lib/pushNotify.ts` so FCM wakes Android devices immediately instead of queuing notifications until app launch, alongside crisp 1-line collapsed headlines, 2-line previews, 16:9 TMDB backdrops, and tailored haptic vibration cadences across all 7 notification types.
+- **Gallery GOAT Rating Pill & Clean Status Filter:** Merged the floating GOAT badge into a unified top-right `5.0 GOAT` pill with `GoatCrestIcon`, removed the GOAT chip from the OTT platform bar, and added a clean-typography `GOAT Only` option in the Status dropdown.
+- **South-Language Hindi-Dub-Only OTT Pills:** Added `getDisplayOtt()` in `lib/formatChat.ts` and updated `lib/curator.js` so South Indian titles (`Telugu`, `Tamil`, `Malayalam`, `Kannada`) with confirmed Hindi dubs display strictly the Hindi-dubbed OTT platform(s) instead of mixing original-language-only platforms.
+
+### Fixed
+- **Exact Multi-Part Average Ratings Everywhere:** Removed the `70/30` blend in `getEffectiveRating()` so Watched Vault cards, History & Taste DNA, and `DetailDrawer` Overview (Slide 0) all compute and display the pure arithmetic average of rated watched parts.
+
 ## [3.6.0] - 2026-12-08
 ### Added
 - **GOAT Crown Tier (5★+ Masterpiece Seal):** Unlocked automatically when rating a title or individual season/part `5.0★` in `WatchedRatingModal` and `DetailDrawer`, keeping the `1–5★` average rating mathematically clean while letting you crown generational masterpieces.
