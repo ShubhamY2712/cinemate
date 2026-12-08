@@ -2384,9 +2384,11 @@ export function PickForMeModal({
     }
   }, [open]);
 
-  // Keep all approved Genre & Mood chips visible; grey out & disable 0-match chips until a matching title enters Cinephile
+  // Keep all approved Genre & Mood chips visible; grey out & disable 0-match chips until a matching title (To Watch or Paused) enters Cinephile
   const { availableGenres, availableMoods } = useMemo(() => {
-    const active = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
+    const active = watchlist.filter(
+      (x) => x.section !== 'future' && ((x.status || 'To Watch') === 'To Watch' || x.status === 'Half-Watched')
+    );
     const compact = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const blobOf = (x: WatchlistItem) =>
       compact(`${x.title || ''} ${(x.genres || []).join(' ')} ${(Array.isArray(x.mood) ? x.mood : x.mood ? [x.mood] : []).join(' ')} ${x.hook || ''}`);
@@ -2396,18 +2398,31 @@ export function PickForMeModal({
 
     const hasGenreMatch = (g: string) => {
       const gc = compact(g);
-      return active.some(
-        (x) => (x.genres || []).some((xg) => compact(xg).includes(gc)) || blobOf(x).includes(gc)
-      );
+      return active.some((x) => {
+        const normG = normalizeGenresForDisplay(x.genres, extraGenres, false);
+        return (
+          normG.some((xg) => compact(xg) === gc || compact(xg).includes(gc)) ||
+          (x.genres || []).some((xg) => compact(xg).includes(gc)) ||
+          blobOf(x).includes(gc)
+        );
+      });
     };
     const hasMoodMatch = (m: string) => {
       const mc = compact(m);
       const isComedyMood = mc.includes('laughoutloud') || mc === 'comedy';
       return active.some((x) => {
         const mList = Array.isArray(x.mood) ? x.mood : x.mood ? [x.mood] : [];
-        if (mList.some((xm) => compact(xm).includes(mc)) || blobOf(x).includes(mc)) return true;
+        const normM = normalizeMoodsForDisplay(x.mood, extraMoods, false);
+        if (
+          normM.some((xm) => compact(xm) === mc || compact(xm).includes(mc)) ||
+          mList.some((xm) => compact(xm).includes(mc)) ||
+          blobOf(x).includes(mc)
+        ) {
+          return true;
+        }
         if (isComedyMood) {
-          const gStr = (x.genres || []).join(' ').toLowerCase();
+          const normG = normalizeGenresForDisplay(x.genres, extraGenres, false);
+          const gStr = [...normG, ...(x.genres || [])].join(' ').toLowerCase();
           if (/comedy|satire|rom-?com|funny|humor/.test(gStr)) return true;
         }
         return false;
@@ -2430,7 +2445,7 @@ export function PickForMeModal({
   }, [availableGenres, availableMoods, genreOpt, moodOpt]);
 
   const runLocalFallback = (excluded: string[]) => {
-    const base = watchlist.filter((x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch');
+    const base = watchlist.filter((x) => x.section !== 'future' && ((x.status || 'To Watch') === 'To Watch' || x.status === 'Half-Watched'));
     let pool = base.filter((x) => !excluded.includes(x.id));
     if (!pool.length) pool = base;
     if (timeOpt === 'movie') {
@@ -2660,10 +2675,10 @@ export function PickForMeModal({
                         onClick={() => g.enabled && setGenreOpt(g.label)}
                         className={`min-h-[32px] shrink-0 rounded-full border px-3 py-1 text-[11px] transition ${
                           !g.enabled
-                            ? 'cursor-not-allowed border-white/[0.05] bg-white/[0.015] font-medium text-zinc-600 opacity-45'
+                            ? 'cursor-not-allowed border-white/[0.04] bg-transparent font-normal text-zinc-600/70 opacity-30'
                             : genreOpt === g.label
-                              ? 'border-gold/55 bg-gold/15 font-semibold text-[#ebd594]'
-                              : 'border-white/10 bg-white/[0.03] font-medium text-zinc-400 hover:border-gold/35 hover:text-zinc-200'
+                              ? 'border-gold/65 bg-gold/20 font-semibold text-[#f3df9e] shadow-[0_0_12px_rgba(230,184,79,0.16)]'
+                              : 'border-white/20 bg-white/[0.06] font-medium text-zinc-100 hover:border-gold/45 hover:bg-white/[0.09] hover:text-white'
                         }`}
                       >
                         {g.label}
@@ -2698,10 +2713,10 @@ export function PickForMeModal({
                         onClick={() => m.enabled && setMoodOpt(m.label)}
                         className={`min-h-[32px] shrink-0 rounded-full border px-3 py-1 text-[11px] transition ${
                           !m.enabled
-                            ? 'cursor-not-allowed border-white/[0.05] bg-white/[0.015] font-medium text-zinc-600 opacity-45'
+                            ? 'cursor-not-allowed border-white/[0.04] bg-transparent font-normal text-zinc-600/70 opacity-30'
                             : moodOpt === m.label
-                              ? 'border-emerald-400/45 bg-[#0d261e] font-semibold text-[#a7e3cb]'
-                              : 'border-white/10 bg-white/[0.03] font-medium text-zinc-400 hover:border-emerald-400/30 hover:text-zinc-200'
+                              ? 'border-emerald-400/55 bg-[#0f2f24] font-semibold text-[#b4ebd5] shadow-[0_0_12px_rgba(52,211,153,0.14)]'
+                              : 'border-white/20 bg-white/[0.06] font-medium text-zinc-100 hover:border-emerald-400/40 hover:bg-white/[0.09] hover:text-white'
                         }`}
                       >
                         {m.label}

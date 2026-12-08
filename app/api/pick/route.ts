@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getRedis, loadState, buildProfilePrompt, callGemini } from '@/lib/curator.js';
+import { normalizeGenresForDisplay, normalizeMoodsForDisplay } from '@/lib/formatChat';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -70,9 +71,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 2. Base eligible queue: active To Watch titles (not Cinelounge, not Watched/Dropped)
+    // 2. Base eligible queue: active To Watch + Paused (Half-Watched) titles in Cinephile
+    const extraGenres: string[] = Array.isArray(state?.profileMemory?.extraGenres) ? state.profileMemory.extraGenres : [];
+    const extraMoods: string[] = Array.isArray(state?.profileMemory?.extraMoods) ? state.profileMemory.extraMoods : [];
     const baseQueue = watchlist.filter(
-      (x) => x.section !== 'future' && (x.status || 'To Watch') === 'To Watch'
+      (x) => x.section !== 'future' && ((x.status || 'To Watch') === 'To Watch' || x.status === 'Half-Watched')
     );
     if (!baseQueue.length) {
       return NextResponse.json({ ok: false, error: 'Your active To Watch queue is empty.' }, { status: 200 });
@@ -147,20 +150,25 @@ export async function POST(req: NextRequest) {
 
     const compact = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-    // Genre filter
+    // Genre filter (includes alias-normalized genres)
     const filterByGenre = (list: any[]) => {
       if (!genreOpt || genreOpt === 'any') return list;
       const needle = genreOpt.toLowerCase();
       const needleC = compact(genreOpt);
-      return list.filter((x) =>
-        (x.genres || []).some((g: string) => {
-          const gl = String(g).toLowerCase();
-          return gl.includes(needle) || compact(gl).includes(needleC);
-        }) || compact(textBlob(x)).includes(needleC)
-      );
+      return list.filter((x) => {
+        const normG = normalizeGenresForDisplay(x.genres, extraGenres, false);
+        return (
+          normG.some((g: string) => compact(g) === needleC || compact(g).includes(needleC)) ||
+          (x.genres || []).some((g: string) => {
+            const gl = String(g).toLowerCase();
+            return gl.includes(needle) || compact(gl).includes(needleC);
+          }) ||
+          compact(textBlob(x)).includes(needleC)
+        );
+      });
     };
 
-    // Mood filter (normalizes spaces/hyphens + matches Comedy genres when Laugh-Out-Loud Comedy is picked)
+    // Mood filter (normalizes aliases/spaces/hyphens + matches Comedy genres when Laugh-Out-Loud Comedy is picked)
     const filterByMood = (list: any[]) => {
       if (!moodOpt || moodOpt === 'any') return list;
       const needle = moodOpt.toLowerCase();
@@ -168,13 +176,17 @@ export async function POST(req: NextRequest) {
       const isComedyMood = needleC.includes('laughoutloud') || needleC === 'comedy';
       return list.filter((x) => {
         const mList = Array.isArray(x.mood) ? x.mood : x.mood ? [x.mood] : [];
-        const moodHit = mList.some((m: string) => {
-          const ml = String(m).toLowerCase();
-          return ml.includes(needle) || compact(ml).includes(needleC);
-        });
+        const normM = normalizeMoodsForDisplay(x.mood, extraMoods, false);
+        const moodHit =
+          normM.some((m: string) => compact(m) === needleC || compact(m).includes(needleC)) ||
+          mList.some((m: string) => {
+            const ml = String(m).toLowerCase();
+            return ml.includes(needle) || compact(ml).includes(needleC);
+          });
         if (moodHit || compact(textBlob(x)).includes(needleC)) return true;
         if (isComedyMood) {
-          const gStr = (x.genres || []).join(' ').toLowerCase();
+          const normG = normalizeGenresForDisplay(x.genres, extraGenres, false);
+          const gStr = [...normG, ...(x.genres || [])].join(' ').toLowerCase();
           if (/comedy|satire|rom-?com|funny|humor/.test(gStr) || /comedy|laugh-out-loud|hilarious|slapstick/.test(textBlob(x))) {
             return true;
           }

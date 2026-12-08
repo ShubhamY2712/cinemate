@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { normalizeGenresForDisplay, normalizeMoodsForDisplay } from '@/lib/formatChat';
 import {
   getRedis,
   loadState,
@@ -99,8 +100,48 @@ async function applyChatActions(state: any, actions: any[], recommendations: any
         ott: validOtt,
         ottTag: String(act.ottTag || recMatch?.ottTag || tmdb?.ottTag || 'Included'),
         runtime: String(recMatch?.runtime || tmdb?.runtime || (tmdb?.seasons ? `${tmdb.seasons}` : '')),
-        genres: Array.isArray(recMatch?.genres) ? recMatch.genres : [],
-        mood: Array.isArray(recMatch?.mood) ? recMatch.mood : [],
+        genres: (() => {
+          const extraG = Array.isArray(state.profileMemory?.extraGenres) ? state.profileMemory.extraGenres : [];
+          const rawG =
+            Array.isArray(recMatch?.genres) && recMatch.genres.length
+              ? recMatch.genres
+              : Array.isArray(act.genres) && act.genres.length
+                ? act.genres
+                : Array.isArray((tmdb as any)?.genres)
+                  ? (tmdb as any).genres
+                  : [];
+          return normalizeGenresForDisplay(rawG, extraG, true);
+        })(),
+        mood: (() => {
+          const extraM = Array.isArray(state.profileMemory?.extraMoods) ? state.profileMemory.extraMoods : [];
+          const extraG = Array.isArray(state.profileMemory?.extraGenres) ? state.profileMemory.extraGenres : [];
+          const rawM =
+            Array.isArray(recMatch?.mood) && recMatch.mood.length
+              ? recMatch.mood
+              : Array.isArray(act.mood) && act.mood.length
+                ? act.mood
+                : [];
+          if (rawM.length) return normalizeMoodsForDisplay(rawM, extraM, true);
+          const rawG =
+            Array.isArray(recMatch?.genres) && recMatch.genres.length
+              ? recMatch.genres
+              : Array.isArray(act.genres) && act.genres.length
+                ? act.genres
+                : Array.isArray((tmdb as any)?.genres)
+                  ? (tmdb as any).genres
+                  : [];
+          const normG = normalizeGenresForDisplay(rawG, extraG, true).join(' ').toLowerCase();
+          const ov = String(recMatch?.summary || tmdb?.overview || '').toLowerCase();
+          const inferred: string[] = [];
+          if (/comedy|satire|horror comedy/.test(normG)) inferred.push('Laugh-Out-Loud Comedy');
+          if (/thriller|mystery|action/.test(normG)) inferred.push('Fast-Paced / Bingeable');
+          if (/crime|detective/.test(normG)) inferred.push('Mind-Bending / Smart');
+          if (/romance/.test(normG)) inferred.push('Romantic / Heartwarming');
+          if (/family/.test(normG)) inferred.push('Light & Feel-Good');
+          if (/drama|biopic/.test(normG) && !inferred.includes('Emotional / Tearjerker')) inferred.push('Emotional / Tearjerker');
+          if (/dark|gritty|murder|serial killer/.test(ov)) inferred.push('Dark & Gritty');
+          return normalizeMoodsForDisplay(inferred.slice(0, 2), extraM, true);
+        })(),
         language: recMatch?.language || 'English / Hindi',
         hook: recMatch?.summary || tmdb?.overview || '',
         poster: recMatch?.poster || tmdb?.poster || '',
