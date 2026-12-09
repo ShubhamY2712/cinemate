@@ -17,9 +17,31 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://cinemate-shubham.vercel.app'),
   title: 'CineMate — Luxury OTT Watchlist & Curator',
-  description: 'Dark Cinema OTT Watchlist, Watched Vault & AI Curator',
+  description: 'Personal OTT Curator, Watched Vault & Taste DNA',
   manifest: '/manifest.json',
+  openGraph: {
+    title: 'CineMate — Personal OTT Curator',
+    description: 'Luxury Dark Cinema OTT Watchlist, Watched Vault & Taste DNA',
+    url: 'https://cinemate-shubham.vercel.app',
+    siteName: 'CineMate',
+    type: 'website',
+    images: [
+      {
+        url: '/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'CineMate — Personal OTT Curator, Watched Vault & Taste DNA'
+      }
+    ]
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'CineMate — Personal OTT Curator',
+    description: 'Luxury Dark Cinema OTT Watchlist, Watched Vault & Taste DNA',
+    images: ['/og-image.png']
+  },
   icons: {
     icon: [
       { url: '/favicon.png', sizes: '32x32', type: 'image/png' },

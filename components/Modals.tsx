@@ -3625,6 +3625,11 @@ export function WrappedModal({
               >
                 {slide === 0 && (
                   <>
+                    <img
+                      src="/emblem-dna.png"
+                      alt=""
+                      className="mb-2.5 h-14 w-14 opacity-90 drop-shadow-[0_0_16px_rgba(212,175,55,0.28)]"
+                    />
                     <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#D4AF37]/85">
                       Edition {editionYear} • Watched Vault
                     </span>

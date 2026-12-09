@@ -2898,9 +2898,10 @@ export default function CineMateApp() {
                   {filteredMovies.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, false, idx) : renderCard(item, false, idx)))}
                 </div>
               ) : (
-                <p className="rounded-2xl border border-white/10 bg-surface/50 p-6 text-center text-sm text-zinc-400">
-                  No matching movies in this filter.
-                </p>
+                <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-gold/15 bg-surface/50 p-7 text-center">
+                  <img src="/emblem-cinelounge.png" alt="" className="h-14 w-14 opacity-80" />
+                  <p className="text-sm text-zinc-400">No matching movies in this filter.</p>
+                </div>
               )}
             </div>
 
@@ -2921,9 +2922,10 @@ export default function CineMateApp() {
                   {filteredSeries.map((item, idx) => (viewMode === 'grid' ? renderPosterTile(item, false, idx) : renderCard(item, false, idx)))}
                 </div>
               ) : (
-                <p className="rounded-2xl border border-white/10 bg-surface/50 p-6 text-center text-sm text-zinc-400">
-                  No matching web series in this filter.
-                </p>
+                <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-gold/15 bg-surface/50 p-7 text-center">
+                  <img src="/emblem-cinelounge.png" alt="" className="h-14 w-14 opacity-80" />
+                  <p className="text-sm text-zinc-400">No matching web series in this filter.</p>
+                </div>
               )}
             </div>
 

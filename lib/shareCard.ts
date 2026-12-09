@@ -376,18 +376,31 @@ export async function generateAndShareWrappedCard(
       ? `/api/poster?url=${encodeURIComponent(data.crownJewel.poster)}`
       : data.crownJewel.poster
     : '';
-  const [logoImg, posterImg] = await Promise.all([
+  const [logoImg, posterImg, frameImg, dnaEmblemImg] = await Promise.all([
     loadImage('/icon-192.png?v=a3'),
-    crownPosterUrl ? loadImage(crownPosterUrl) : Promise.resolve(null)
+    crownPosterUrl ? loadImage(crownPosterUrl) : Promise.resolve(null),
+    loadImage('/wrapped-frame.jpg'),
+    loadImage('/emblem-dna.png')
   ]);
 
-  drawArchitecturalFrame(ctx, W, H);
+  if (frameImg) {
+    ctx.drawImage(frameImg, 0, 0, W, H);
+  } else {
+    drawArchitecturalFrame(ctx, W, H);
+  }
+
+  if (dnaEmblemImg) {
+    ctx.save();
+    ctx.globalAlpha = 0.88;
+    ctx.drawImage(dnaEmblemImg, W / 2 - 28, 42, 56, 56);
+    ctx.restore();
+  }
 
   // Top Header
   ctx.textAlign = 'center';
   ctx.fillStyle = '#E6B84F';
   ctx.font = '700 20px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('CINEMATE WRAPPED  •  TASTE DNA', W / 2, 114);
+  ctx.fillText('CINEMATE WRAPPED  •  TASTE DNA', W / 2, 124);
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = '700 56px "Playfair Display", Georgia, serif';
