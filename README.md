@@ -12,8 +12,8 @@
 
 <br />
 
-[![Release](https://img.shields.io/badge/release-v3.6.1-D4AF37?style=for-the-badge&labelColor=0A0C13)](https://github.com/ShubhamY2712/cinemate/releases/tag/v3.6.1)
-[![Changelog](https://img.shields.io/badge/changelog-v1.0.0%20%E2%86%92%20v3.6.1-10B981?style=for-the-badge&labelColor=0A0C13)](./CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v3.6.2-D4AF37?style=for-the-badge&labelColor=0A0C13)](https://github.com/ShubhamY2712/cinemate/releases/tag/v3.6.2)
+[![Changelog](https://img.shields.io/badge/changelog-v1.0.0%20%E2%86%92%20v3.6.2-10B981?style=for-the-badge&labelColor=0A0C13)](./CHANGELOG.md)
 [![Live PWA](https://img.shields.io/badge/live-cinemate--shubham.vercel.app-E6B84F?style=for-the-badge&labelColor=0A0C13)](https://cinemate-shubham.vercel.app/)
 
 </div>
@@ -60,7 +60,7 @@
 
 Indian OTT viewers face acute **choice paralysis** and **catalog fragmentation** across Netflix, Prime Video, JioHotstar, SonyLIV, ZEE5, Apple TV+, Amazon MX Player, and Airtel Xstream. Existing watchlists are passive static lists, while generic LLM recommendations routinely hallucinate India streaming availability, ignore personal taste nuance (such as Hindi-dub availability, favourite actors, or genre dealbreakers), and fail to track when theatrical releases or returning seasons actually land on Indian platforms.
 
-**CineMate (`v3.6.1`)** is an end-to-end AI-native Progressive Web App (PWA) scoped, designed, and shipped from **0 → 1** to turn fragmented streaming discovery into an automated, taste-aware private cinema concierge—powered by **Vertex AI Gemini 4 + Google Search Grounding**, **Live TMDB India verification**, and **Vercel Fluid Compute**.
+**CineMate (`v3.6.2`)** is an end-to-end AI-native Progressive Web App (PWA) scoped, designed, and shipped from **0 → 1** to turn fragmented streaming discovery into an automated, taste-aware private cinema concierge—powered by **Vertex AI Gemini 4 + Google Search Grounding**, **Live TMDB India verification**, and **Vercel Fluid Compute**.
 
 <br />
 
@@ -151,9 +151,9 @@ flowchart TD
 
 ## Release History
 
-CineMate follows Semantic Versioning from Day 1 (`v1.0.0`) through the current production release (**[`v3.6.1`](https://github.com/ShubhamY2712/cinemate/releases/tag/v3.6.1)**):
+CineMate follows Semantic Versioning from Day 1 (`v1.0.0`) through the current production release (**[`v3.6.2`](https://github.com/ShubhamY2712/cinemate/releases/tag/v3.6.2)**):
 
-- **[`v3.6.1`](https://github.com/ShubhamY2712/cinemate/releases/tag/v3.6.1)** — Bespoke `GoatCrestIcon` & Crown Jewel sheen, unified `5.0 GOAT` gallery pill, exact multi-part avg ratings, South Hindi-dub-only OTT pills & real-time high-urgency Web Push overhaul
+- **[`v3.6.2`](https://github.com/ShubhamY2712/cinemate/releases/tag/v3.6.2)** — Bespoke `GoatCrestIcon` & Crown Jewel sheen, unified `5.0 GOAT` gallery pill, exact multi-part avg ratings, South Hindi-dub-only OTT pills & real-time high-urgency Web Push overhaul
 - **[`v3.6.0`](https://github.com/ShubhamY2712/cinemate/releases/tag/v3.6.0)** — GOAT Crown Tier (5★+ unlocked at 5.0★ for titles & individual seasons/parts), Tier-0 Crown Jewel & 3.5× Taste DNA boost, Cinepicks North-Star Benchmarks & Watched Vault GOAT filter
 - **[`v3.5.0`](https://github.com/ShubhamY2712/cinemate/releases/tag/v3.5.0)** — Star Cast DNA (Top Actors & Actresses + Cinepicks Affinity), Watched in Theatre, Inline 16:9 Trailer Preview Drawer, Wrapped 2.0, Cinelounge Animated Crest & Accessibility Polish
 - **[`v3.4.0`](https://github.com/ShubhamY2712/cinemate/releases/tag/v3.4.0)** — Velvet Burgundy Cineradar (Date TBA), Deep Emerald Cinelounge, Auto-Enriched Part Synopses & 300s Fluid Compute Reliability

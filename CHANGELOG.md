@@ -2,6 +2,17 @@
 
 All notable changes to **CineMate** are documented in this file following [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.6.2] - 2026-12-09
+### Added
+- **Studio-Grade Luxury Cinema Brand Assets:** Generated and wired 5 bespoke obsidian-and-champagne-gold assets across the PWA and share surfaces: `public/og-image.png` (`1200×630` OpenGraph & Twitter link-preview banner in `app/layout.tsx`), `public/icon-maskable-512.png` (`512×512` Android adaptive maskable icon in `public/manifest.json`), `public/wrapped-frame.jpg` (`1080×1920` editorial frame for `lib/shareCard.ts`), `public/emblem-cinelounge.png` (empty-state vintage projector emblem), and `public/emblem-dna.png` (Taste DNA crest in `DetailDrawer` Slide 0 & Wrapped).
+- **Read-Only Health & Deep Probe Endpoint (`GET /api/health`):** Added `app/api/health/route.ts` with safe aggregate watchlist/queue/notification metrics and an optional 10-minute Redis-cached `?deep=1` probe that verifies live Upstash Redis, TMDB, Chat Gemini (`gemini-4-hydrogen`), and Google Search grounding without exposing user data or requiring the PIN.
+- **3-Tier Live Ratings Backfill & Gemini Search Fallback:** Added `reviewSource` tracking (`lib/types.ts`), a one-time `tmdbRatingsBackfillV1` migration in `app/api/state/route.ts` (48/48 active Cinephile titles enriched with TMDB ratings & cast), and a live Gemini Google Search rating fallback in `app/api/pick/route.ts` for brand-new or unlisted titles.
+
+### Changed
+- **Decide in 15 Seconds — Honest 4-Box Taste DNA Engine:** Replaced the legacy hardcoded `India Grounded` (`+21%`) + `Guardrails` (`+7–11%`) breakdown and artificial `84%` floor with an honest, transparent 4-box rubric in `lib/guestShowcase.ts` synced into `app/api/pick/route.ts`: **Vault & GOAT DNA** (`0–35%`, honoring `3.5×` GOAT Crown weight across all `4★+` Watched Vault titles), **Context Fit** (`0–30%`, strictly matching selected Time/Setting/Genre/Mood), **Craft & Rating** (`0–20%`, scaled from real TMDB/Search scores), and **Favourites & Cast** (`0–15%`, 4 honest states including `4★+` Vault cast overlap).
+- **Reliable Fast-Concierge Hybrid Pick:** Increased `/api/pick` `maxDuration` to `45s` with a `22s` Gemini concierge timeout and `aiDebug` telemetry so live AI editorial rationale completes cleanly alongside the deterministic 4-box breakdown.
+- **Paused Queue & Picker Filter Polish:** Included `Paused` (`Half-Watched`) titles in **Decide in 15 Seconds** alongside `Unwatched`, added genre/mood alias normalization (`normalizeGenresForDisplay`/`normalizeMoodsForDisplay`), strengthened enabled vs. disabled (`opacity-30`) chip contrast in `PickForMeModal`, and auto-populated TMDB genres & inferred moods for plain-text Chat adds.
+
 ## [3.6.1] - 2026-12-08
 ### Added
 - **Bespoke Luxury GOAT Crest (`GoatCrestIcon`):** Custom sculpted 3-peak metallic champagne-gold crown hallmark SVG with embossed base band and center diamond facet across Gallery poster pills, `DetailDrawer`, `WatchedRatingModal`, `Crown Jewel`, and `WrappedModal`.
