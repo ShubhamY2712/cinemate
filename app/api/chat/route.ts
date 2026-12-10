@@ -375,11 +375,21 @@ async function processRawGeminiOutput({
     }
   }
 
+  const summarizeAttached = (items: any[]) => {
+    const vCounts = new Map<string, number>();
+    const singles: string[] = [];
+    for (const m of items) {
+      if (m?.sourceVideo) vCounts.set(String(m.sourceVideo), (vCounts.get(String(m.sourceVideo)) || 0) + 1);
+      else singles.push(String(m?.name || 'media'));
+    }
+    const out: string[] = [];
+    vCounts.forEach((cnt, vName) => out.push(`${vName} (${cnt} keyframes)`));
+    out.push(...singles);
+    return out.join(', ');
+  };
   const userText =
     message +
-    (mediaList.length
-      ? `\n[Attached (${mediaList.length}): ${mediaList.map((m: any) => m.name || 'media').join(', ')}]`
-      : '');
+    (mediaList.length ? `\n[Attached: ${summarizeAttached(mediaList)}]` : '');
   state.chatHistory = [
     ...(state.chatHistory || []),
     { role: 'user', text: userText, createdAt: new Date().toISOString() },
@@ -450,7 +460,7 @@ export async function POST(req: NextRequest) {
 
     const message = String(body.message || '').trim();
     const mediaList = Array.isArray(body.mediaList)
-      ? body.mediaList.filter((m: any) => m && m.dataBase64).slice(0, 10)
+      ? body.mediaList.filter((m: any) => m && m.dataBase64).slice(0, 16)
       : body.media && body.media.dataBase64
       ? [body.media]
       : [];

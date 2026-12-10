@@ -34,6 +34,143 @@ interface PendingMedia {
   name: string;
   mimeType: string;
   dataBase64: string;
+  sourceVideo?: string;
+}
+
+const MAX_DIRECT_VIDEO_BYTES = 3 * 1024 * 1024; // 3 MB raw (~4 MB base64, safely under Vercel 4.5 MB limit)
+const MAX_MEDIA_ITEMS = 12;
+const MAX_TOTAL_BASE64_CHARS = 3_400_000; // ~2.55 MB binary / ~3.4 MB JSON safety ceiling
+
+function summarizeAttachments(files: PendingMedia[]): string {
+  const videoCounts = new Map<string, number>();
+  const singles: string[] = [];
+  for (const m of files) {
+    if (m.sourceVideo) {
+      videoCounts.set(m.sourceVideo, (videoCounts.get(m.sourceVideo) || 0) + 1);
+    } else {
+      singles.push(m.name);
+    }
+  }
+  const parts: string[] = [];
+  videoCounts.forEach((cnt, vName) => {
+    parts.push(`${vName} (${cnt} keyframes)`);
+  });
+  parts.push(...singles);
+  return parts.join(', ');
+}
+
+async function extractVideoKeyframes(file: File, maxFrames = 10): Promise<PendingMedia[]> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    let settled = false;
+
+    const cleanup = () => {
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch {}
+      URL.revokeObjectURL(url);
+    };
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const timer = window.setTimeout(() => {
+      fail(new Error('Video decoding timed out'));
+    }, 20000);
+
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.crossOrigin = 'anonymous';
+
+    video.onerror = () => {
+      window.clearTimeout(timer);
+      fail(new Error('Unsupported video format in this browser'));
+    };
+
+    video.onloadedmetadata = async () => {
+      try {
+        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 10;
+        const idealCount = dur <= 12 ? 6 : dur <= 30 ? 8 : 10;
+        const count = Math.max(1, Math.min(maxFrames, idealCount));
+        const vw = video.videoWidth || 720;
+        const vh = video.videoHeight || 1280;
+        const maxDim = 900;
+        const scale = Math.min(1, maxDim / Math.max(vw, vh));
+        const cw = Math.max(1, Math.round(vw * scale));
+        const ch = Math.max(1, Math.round(vh * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas unavailable');
+
+        const timestamps: number[] = [];
+        if (count === 1) {
+          timestamps.push(Math.min(dur * 0.5, Math.max(0, dur - 0.1)));
+        } else {
+          const startT = Math.min(0.4, dur * 0.05);
+          const endT = Math.max(startT + 0.1, dur * 0.95);
+          for (let i = 0; i < count; i++) {
+            timestamps.push(startT + ((endT - startT) * i) / (count - 1));
+          }
+        }
+
+        const frames: PendingMedia[] = [];
+        for (let i = 0; i < timestamps.length; i++) {
+          const targetT = Math.min(Math.max(0, timestamps[i]), Math.max(0, dur - 0.05));
+          await new Promise<void>((resSeek) => {
+            const onSeeked = () => {
+              video.removeEventListener('seeked', onSeeked);
+              resSeek();
+            };
+            video.addEventListener('seeked', onSeeked);
+            try {
+              video.currentTime = targetT;
+            } catch {
+              video.removeEventListener('seeked', onSeeked);
+              resSeek();
+            }
+            window.setTimeout(() => {
+              video.removeEventListener('seeked', onSeeked);
+              resSeek();
+            }, 1800);
+          });
+          ctx.drawImage(video, 0, 0, cw, ch);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+          const b64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+          if (b64) {
+            frames.push({
+              name: `${file.name} (frame ${i + 1}/${timestamps.length})`,
+              mimeType: 'image/jpeg',
+              dataBase64: b64,
+              sourceVideo: file.name
+            });
+          }
+        }
+
+        window.clearTimeout(timer);
+        if (!settled) {
+          settled = true;
+          cleanup();
+          if (!frames.length) reject(new Error('Could not extract frames from video'));
+          else resolve(frames);
+        }
+      } catch (err: any) {
+        window.clearTimeout(timer);
+        fail(err instanceof Error ? err : new Error(String(err)));
+      }
+    };
+
+    video.src = url;
+  });
 }
 
 async function compressMediaFile(file: File): Promise<PendingMedia> {
@@ -334,18 +471,9 @@ export default function CuratorChat({
         setInput((prev) => (prev ? `${prev}\n${sharedIncoming.text}` : sharedIncoming.text || ''));
       }
       if (sharedIncoming.files && sharedIncoming.files.length > 0) {
-        const next: PendingMedia[] = [];
-        for (const f of sharedIncoming.files.slice(0, 10)) {
-          if (!f.type.startsWith('image/') && f.size > 4 * 1024 * 1024) {
-            showToast(`Skipped ${f.name} (video must be under 4 MB).`);
-            continue;
-          }
-          try {
-            next.push(await compressMediaFile(f));
-          } catch {}
-        }
+        const next = await prepareMediaFiles(sharedIncoming.files);
         if (!cancelled && next.length) {
-          setMediaList((prev) => [...prev, ...next].slice(0, 10));
+          setMediaList((prev) => [...prev, ...next].slice(0, MAX_MEDIA_ITEMS));
         }
       }
       if (!cancelled) {
@@ -359,19 +487,62 @@ export default function CuratorChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedIncoming]);
 
-  const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []).slice(0, 10);
-    if (!files.length) return;
+  const prepareMediaFiles = async (rawFiles: File[]): Promise<PendingMedia[]> => {
+    const files = rawFiles.slice(0, 10);
     const next: PendingMedia[] = [];
+    let totalB64 = 0;
+
     for (const f of files) {
-      if (!f.type.startsWith('image/') && f.size > 4 * 1024 * 1024) {
-        showToast(`Skipped ${f.name} (video must be under 4 MB).`);
+      if (next.length >= MAX_MEDIA_ITEMS) break;
+      const isImage = f.type.startsWith('image/');
+      const isVideo = f.type.startsWith('video/') || /\.(mp4|mov|webm|m4v|mkv)$/i.test(f.name);
+
+      if (!isImage && isVideo && f.size > MAX_DIRECT_VIDEO_BYTES) {
+        showToast(`Extracting keyframes from ${f.name}…`);
+        try {
+          const remainingSlots = Math.max(1, MAX_MEDIA_ITEMS - next.length);
+          const frames = await extractVideoKeyframes(f, Math.min(10, remainingSlots));
+          let added = 0;
+          for (const fr of frames) {
+            if (next.length >= MAX_MEDIA_ITEMS) break;
+            if (totalB64 + fr.dataBase64.length > MAX_TOTAL_BASE64_CHARS) break;
+            next.push(fr);
+            totalB64 += fr.dataBase64.length;
+            added++;
+          }
+          if (added > 0) {
+            showToast(`Extracted ${added} keyframes from ${f.name} ✨`);
+          } else {
+            showToast(`Could not fit keyframes from ${f.name} — try fewer files.`);
+          }
+        } catch {
+          showToast(`Could not decode ${f.name} in this browser — try screenshots instead.`);
+        }
         continue;
       }
+
+      if (!isImage && !isVideo && f.size > MAX_DIRECT_VIDEO_BYTES) {
+        showToast(`Skipped ${f.name} (unsupported file over 3 MB).`);
+        continue;
+      }
+
       try {
-        next.push(await compressMediaFile(f));
+        const item = await compressMediaFile(f);
+        if (totalB64 + item.dataBase64.length > MAX_TOTAL_BASE64_CHARS) {
+          showToast(`Payload cap reached — skipped ${f.name}.`);
+          continue;
+        }
+        next.push(item);
+        totalB64 += item.dataBase64.length;
       } catch {}
     }
+    return next;
+  };
+
+  const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const next = await prepareMediaFiles(files);
     if (next.length) setMediaList(next);
   };
 
@@ -387,7 +558,7 @@ export default function CuratorChat({
     if (sending) return;
 
     const label = files.length
-      ? `${msg}${msg ? '\n' : ''}[Attached (${files.length}): ${files.map((m) => m.name).join(', ')}]`
+      ? `${msg}${msg ? '\n' : ''}[Attached: ${summarizeAttachments(files)}]`
       : msg;
 
     setInput('');
@@ -1440,7 +1611,7 @@ export default function CuratorChat({
           {mediaList.length > 0 && (
             <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-xs text-gold">
               <span className="truncate font-medium">
-                Attached ({mediaList.length}): {mediaList.map((m) => m.name).join(', ')}
+                Attached: {summarizeAttachments(mediaList)}
               </span>
               <button
                 type="button"
