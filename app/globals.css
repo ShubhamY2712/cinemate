@@ -4,6 +4,8 @@
 
 :root {
   color-scheme: dark;
+  --font-playfair: 'Playfair Display', Georgia, serif;
+  --font-jakarta: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
 
 html, body {
