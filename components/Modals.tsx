@@ -580,19 +580,48 @@ export function DetailDrawer({
       if (activePartDetails?.runtime) return activePartDetails.runtime;
       if (activePart.runtime) return activePart.runtime;
       if (item.type === 'series' && activePart.episodeCount) {
-        return `${activePart.episodeCount} Episode${activePart.episodeCount > 1 ? 's' : ''}`;
+        return `${activePart.episodeCount} Ep${activePart.episodeCount > 1 ? 's' : ''}`;
       }
       if (item.runtime || live?.runtime) return item.runtime || live?.runtime;
-    if (item.releaseDate) {
-      const d = new Date(item.releaseDate);
-      if (!Number.isNaN(d.getTime())) {
-        return `Premieres ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+      if (item.releaseDate) {
+        const d = new Date(item.releaseDate);
+        if (!Number.isNaN(d.getTime())) {
+          return `Premieres ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+        }
       }
+      return '';
     }
-    return '';
+    // Single-season series (not multi-season Overview): prefer complete live Season 1 · X Eps · ~Ym/ep
+    if (!isOverviewSlide && item.type === 'series') {
+      if (live?.runtime && /Season 1/i.test(live.runtime)) return live.runtime;
+      if (item.runtime && /Season 1\s*·/i.test(item.runtime)) return item.runtime;
     }
     return item.runtime || live?.runtime || 'TBA';
   })();
+
+  // Uniform Season Spec formatting ONLY for individual season slides & 1-season series (Overview Slide 0 untouched!)
+  const isSeasonSpecCard = Boolean(
+    item && item.type === 'series' && !isOverviewSlide
+  );
+  const seasonSpecText = (() => {
+    if (!isSeasonSpecCard) return '';
+    const raw = String(slideRuntime || '').trim();
+    if (!raw || /^tba$/i.test(raw)) return '';
+    const epMatch = raw.match(/(\d+)\s*(?:Episodes?|Eps?)/i);
+    const minMatch = raw.match(/(~?\d+\s*m\/ep)/i);
+    const epNum = epMatch ? Number(epMatch[1]) : Number(activePart?.episodeCount || 0);
+    const minStr = minMatch ? minMatch[1].replace(/\s+/g, '') : '';
+    const normMin = minStr ? (minStr.startsWith('~') ? minStr : `~${minStr}`) : '';
+    const segs: string[] = [];
+    // Single-season show (no activePart): include Season 1; Multi-season slide (activePart): omit Season X (already in title)
+    if (!activePart) segs.push('Season 1');
+    if (epNum > 0) segs.push(`${epNum} Ep${epNum > 1 ? 's' : ''}`);
+    if (normMin) segs.push(normMin);
+    return segs.length ? segs.join(' · ') : raw.replace(/\s*•\s*/g, ' · ').replace(/\bEpisodes\b/g, 'Eps');
+  })();
+  const isSeasonSpecLoading = Boolean(
+    isSeasonSpecCard && ((activePart && isPartLoading && !activePartDetails) || (!activePart && !live && !/·/.test(seasonSpecText)))
+  );
 
   const slideTmdbRating = activePart
     ? activePartDetails?.voteAverage || activePart.voteAverage || live?.voteAverage || ''
@@ -810,7 +839,27 @@ export function DetailDrawer({
                           {slideYear && <span className="text-base font-normal text-gold/90 sm:text-lg">({slideYear})</span>}
                         </h3>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          {slideRuntime ? <span className="text-xs font-medium text-zinc-300/95">{slideRuntime}</span> : null}
+                          {isSeasonSpecCard ? (
+                            isSeasonSpecLoading ? (
+                              <span
+                                aria-label="Loading season details"
+                                className="inline-flex h-[22px] w-36 animate-pulse items-center rounded-full border border-gold/25 bg-gradient-to-r from-black/70 via-gold/15 to-black/70"
+                              />
+                            ) : seasonSpecText ? (
+                              <motion.span
+                                key={`spec_${safeSlideIdx}_${seasonSpecText}`}
+                                initial={{ opacity: 0, y: 4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -3 }}
+                                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                                className="inline-flex items-center whitespace-nowrap rounded-full border border-white/15 bg-black/65 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-[#F5E6B8] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-sm"
+                              >
+                                {seasonSpecText}
+                              </motion.span>
+                            ) : null
+                          ) : slideRuntime ? (
+                            <span className="text-xs font-medium text-zinc-300/95">{slideRuntime}</span>
+                          ) : null}
                           <span className="inline-flex items-center rounded-full border border-white/15 bg-black/60 px-2.5 py-0.5 text-[10.5px] font-medium text-zinc-200">
                             {formatLanguagePill(item.language)}
                           </span>
@@ -824,14 +873,21 @@ export function DetailDrawer({
                     </div>
                   </div>
 
-                  {/* Inline Trailer Preview Drawer (Smoothly expands right inside DetailDrawer) */}
+                  {/* Inline Trailer Preview Drawer (Asymmetric luxury reveal + zero-CLS shimmer + backdrop fallback) */}
                   <AnimatePresence initial={false}>
                     {inlineTrailerOpen && (
                       <motion.div
                         initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                        animate={{
+                          opacity: 1,
+                          height: 'auto',
+                          transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+                        }}
+                        exit={{
+                          opacity: 0,
+                          height: 0,
+                          transition: { duration: 0.18, ease: [0.4, 0, 1, 1] }
+                        }}
                         className="overflow-hidden border-b border-gold/20 bg-black/90"
                       >
                         <div className="px-5 pt-3.5 pb-4 sm:px-6">
@@ -844,7 +900,8 @@ export function DetailDrawer({
                                 href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${activePart ? slideTitle : item.title} ${slideYear || ''} official trailer`)}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-zinc-200 transition hover:border-gold/45 hover:text-gold"
+                                aria-label={`Open ${slideTitle} trailer on YouTube`}
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-zinc-200 transition hover:border-gold/45 hover:text-gold active:scale-95"
                               >
                                 YouTube <ExternalLink className="h-3 w-3" />
                               </a>
@@ -852,15 +909,32 @@ export function DetailDrawer({
                                 type="button"
                                 onClick={() => setInlineTrailerOpen(false)}
                                 aria-label="Close trailer preview"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.04] text-zinc-300 transition hover:border-gold/50 hover:text-gold"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] text-zinc-300 transition hover:border-gold/50 hover:text-gold active:scale-95"
                               >
-                                <X className="h-3.5 w-3.5" />
+                                <X className="h-4 w-4" />
                               </button>
                             </div>
                           </div>
-                          <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-2xl border border-gold/25 bg-obsidian shadow-[0_14px_36px_rgba(0,0,0,0.8)]">
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.985 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.985 }}
+                            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                            className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-2xl border border-gold/25 bg-obsidian shadow-[0_14px_36px_rgba(0,0,0,0.8)]"
+                          >
                             {inlineTrailerLoading ? (
-                              <p className="text-xs font-medium text-zinc-400">Loading official trailer from TMDB…</p>
+                              <div className="relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden bg-[#090B12]">
+                                <motion.div
+                                  initial={{ x: '-100%' }}
+                                  animate={{ x: '200%' }}
+                                  transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
+                                  className="pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-gold/10 to-transparent"
+                                />
+                                <div className="flex h-11 w-11 items-center justify-center rounded-full border border-gold/35 bg-gold/10 text-gold">
+                                  <Play className="h-4 w-4 fill-current" />
+                                </div>
+                                <p className="text-xs font-medium text-zinc-300">Verifying live official trailer…</p>
+                              </div>
                             ) : inlineTrailerKey ? (
                               <iframe
                                 className="h-full w-full"
@@ -870,19 +944,42 @@ export function DetailDrawer({
                                 allowFullScreen
                               />
                             ) : (
-                              <div className="p-5 text-center">
-                                <p className="text-xs text-zinc-300">Official embed unavailable for this title.</p>
-                                <a
-                                  href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${activePart ? slideTitle : item.title} ${slideYear || ''} official trailer`)}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="btn-gold-luxury mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-bold"
-                                >
-                                  Watch on YouTube <ExternalLink className="h-3.5 w-3.5" />
-                                </a>
+                              <div className="relative flex h-full w-full flex-col items-center justify-center p-5 text-center">
+                                {(slideBackdrop || rawSlidePoster) && (
+                                  <img
+                                    referrerPolicy="no-referrer"
+                                    src={slideBackdrop || rawSlidePoster}
+                                    alt=""
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25 blur-[2px] scale-105"
+                                  />
+                                )}
+                                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090B12] via-[#090B12]/75 to-[#090B12]/60" />
+                                <div className="relative z-10 flex flex-col items-center">
+                                  <a
+                                    href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${activePart ? slideTitle : item.title} ${slideYear || ''} official trailer`)}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`Watch ${slideTitle} official trailer on YouTube`}
+                                    className="group flex h-12 w-12 items-center justify-center rounded-full border border-gold/60 bg-gold/15 text-gold shadow-[0_0_24px_rgba(212,175,55,0.28)] transition hover:bg-gold/25 active:scale-95"
+                                  >
+                                    <Play className="ml-0.5 h-5 w-5 fill-current transition group-hover:scale-105" />
+                                  </a>
+                                  <p className="mt-3 text-xs font-medium text-zinc-200">
+                                    Studio restricted inline playback for this title
+                                  </p>
+                                  <a
+                                    href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${activePart ? slideTitle : item.title} ${slideYear || ''} official trailer`)}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="btn-gold-luxury mt-3 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition active:scale-95"
+                                  >
+                                    Watch Official Trailer on YouTube <ExternalLink className="h-3.5 w-3.5" />
+                                  </a>
+                                </div>
                               </div>
                             )}
-                          </div>
+                          </motion.div>
                         </div>
                       </motion.div>
                     )}

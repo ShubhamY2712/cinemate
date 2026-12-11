@@ -6,6 +6,7 @@ import {
   syncWatchlistAndHealPosters,
   fetchTmdbIndiaInfo,
   fetchTmdbPartDetails,
+  isYouTubeVideoPlayable,
   callGemini
 } from '@/lib/curator.js';
 import { routeUpcomingChapter } from '@/lib/cineradar';
@@ -254,6 +255,31 @@ export async function GET(req: NextRequest) {
         );
       }
       state.tmdbRatingsBackfillV1 = true;
+      stateDirty = true;
+    }
+    if (!state.seriesRuntimeBackfillV1) {
+      const seriesTargets = (state.watchlist || []).filter((x: any) => x.type === 'series');
+      const BATCH = 8;
+      for (let i = 0; i < seriesTargets.length; i += BATCH) {
+        const chunk = seriesTargets.slice(i, i + BATCH);
+        await Promise.all(
+          chunk.map(async (item: any) => {
+            try {
+              const hasMultiParts = Array.isArray(item.parts) && item.parts.length >= 2;
+              const info = await fetchTmdbIndiaInfo(item.title, item.year || '', 'series');
+              if (!hasMultiParts && info?.runtime && /Season 1/i.test(info.runtime)) {
+                item.runtime = info.runtime;
+              }
+              if (info?.trailerKey) {
+                item.trailerKey = info.trailerKey;
+              } else if (item.trailerKey && !(await isYouTubeVideoPlayable(item.trailerKey))) {
+                item.trailerKey = '';
+              }
+            } catch {}
+          })
+        );
+      }
+      state.seriesRuntimeBackfillV1 = true;
       stateDirty = true;
     }
     if (stateDirty) await saveState(redis, state);
