@@ -21,7 +21,9 @@ import {
   Mic,
   Square,
   Volume2,
-  Headphones
+  Headphones,
+  Search,
+  Flame
 } from 'lucide-react';
 import type { ChatMessage, ProfileMemory, RecommendedItem, WatchlistItem } from '@/lib/types';
 import { GoatCrestIcon } from '@/components/GoatCrestIcon';
@@ -363,6 +365,7 @@ export default function CuratorChat({
   };
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [couchMode, setCouchMode] = useState(false);
   const [recording, setRecording] = useState(false);
   const [speakingIdx, setSpeakingIdx] = useState<number | null>(null);
@@ -741,9 +744,10 @@ export default function CuratorChat({
   }
 
   const starterPrompts = [
-    ['3 hidden gems for tonight', 'Suggest 3 hidden gem movies or series streaming in India right now that match my profile.'],
-    ['Light feel-good comedy', 'Suggest a light feel-good Hindi or Marathi comedy movie on my active OTTs.'],
-    ['Trending on Reels & New', 'What is trending on Instagram Reels or newly released in India this week for my profile?']
+    ['Roast my watchlist', 'Run a Queue Detox — roast my Cinephile watchlist honestly against my 5★ GOATs and split it into Cut These Loose, Park in Cinelounge, and Sleeping On Gold.'],
+    ['Mood antidote for tonight', 'My vibe right now: drained from a long day and want something warm, smart, and absorbing without frying my brain.'],
+    ['Find a movie I barely remember', 'Find this movie I barely remember: a gripping thriller with a huge police station twist on Indian OTT.'],
+    ['3 hidden gems for tonight', 'Suggest 3 hidden gem movies or series streaming in India right now that match my profile.']
   ];
 
   return (
@@ -1608,6 +1612,47 @@ export default function CuratorChat({
 
         {/* Sleek Single-Row Floating Composer */}
         <div className="border-t border-white/[0.08] bg-[#090B12]/90 p-3 sm:p-4">
+          {/* 1-Tap Curator Superpowers Strip */}
+          <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => {
+                setInput('Find this movie I barely remember: ');
+                setTimeout(() => inputRef.current?.focus(), 20);
+              }}
+              className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold text-zinc-300 transition hover:border-gold/45 hover:bg-gold/10 hover:text-gold disabled:opacity-45"
+            >
+              <Search className="h-3 w-3 text-gold/85" />
+              <span>Find That Film</span>
+            </button>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => {
+                setInput('My vibe right now: ');
+                setTimeout(() => inputRef.current?.focus(), 20);
+              }}
+              className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold text-zinc-300 transition hover:border-gold/45 hover:bg-gold/10 hover:text-gold disabled:opacity-45"
+            >
+              <Sparkles className="h-3 w-3 text-gold/85" />
+              <span>Mood Antidote</span>
+            </button>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() =>
+                void sendChat(
+                  'Run a Queue Detox — roast my Cinephile watchlist honestly against my 5★ GOATs and split it into Cut These Loose, Park in Cinelounge, and Sleeping On Gold.'
+                )
+              }
+              className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.07] px-2.5 py-1 text-[11px] font-semibold text-gold/95 transition hover:border-gold/55 hover:bg-gold/15 hover:text-gold disabled:opacity-45"
+            >
+              <Flame className="h-3 w-3 text-gold" />
+              <span>Roast My Watchlist</span>
+            </button>
+          </div>
+
           {mediaList.length > 0 && (
             <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-xs text-gold">
               <span className="truncate font-medium">
@@ -1655,6 +1700,7 @@ export default function CuratorChat({
             </label>
 
             <input
+              ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={recording ? 'Listening… tap stop to send' : 'Ask Curator, drop Reels, or tap mic…'}

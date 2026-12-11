@@ -86,6 +86,24 @@ async function applyChatActions(state: any, actions: any[], recommendations: any
       continue;
     }
 
+    if (kind === 'move_to_cinelounge' || kind === 'park_in_cinelounge') {
+      if (existingIdx >= 0) {
+        state.watchlist[existingIdx].section = 'future';
+        state.watchlist[existingIdx].updatedAt = nowIso;
+        applied.push(`Parked ${state.watchlist[existingIdx].title} in Cinelounge`);
+      }
+      continue;
+    }
+
+    if (kind === 'move_to_cinephile') {
+      if (existingIdx >= 0) {
+        state.watchlist[existingIdx].section = 'active';
+        state.watchlist[existingIdx].updatedAt = nowIso;
+        applied.push(`Moved ${state.watchlist[existingIdx].title} to Cinephile`);
+      }
+      continue;
+    }
+
     // Ensure item exists for add_to_watchlist / add_to_cinebell / mark_watched
     if (existingIdx < 0) {
       const mediaType = act.mediaType === 'series' || recMatch?.type === 'series' ? 'series' : 'movie';
@@ -497,8 +515,13 @@ export async function POST(req: NextRequest) {
       'If the user uploads Instagram Reel videos or 1–10 screenshots, identify EVERY distinct movie/series across all clips/frames, verify live India OTT availability + Hindi dubs, mark alreadyWatched=true for anything already in their Watched/Loved list, and group multi-part movies into ONE swipeable franchise card.',
       '',
       'ACTION-CAPABLE CHAT (NATURAL-LANGUAGE LIBRARY COMMANDS):',
-      'If the user explicitly asks to add a title to Cinephile/Watchlist, add to Cinebell/Premiere Calendar, mark watched with a rating, fix an OTT tag, or remove a title, include an "actions" array in the trailing JSON:',
-      '[{"type":"add_to_watchlist"|"add_to_cinebell"|"mark_watched"|"update_ott"|"remove_from_watchlist","title":"","year":"","mediaType":"movie"|"series","section":"active"|"future","rating":4.5,"ott":"","ottTag":"Included"|"Rent","watchedSeasons":[],"releaseDate":"YYYY-MM-DD"}]',
+      'If the user explicitly asks to add a title to Cinephile/Watchlist, add to Cinebell/Premiere Calendar, move/park a title in Cinelounge, move back to Cinephile, mark watched with a rating, fix an OTT tag, or remove/drop a title, include an "actions" array in the trailing JSON:',
+      '[{"type":"add_to_watchlist"|"add_to_cinebell"|"move_to_cinelounge"|"move_to_cinephile"|"mark_watched"|"update_ott"|"remove_from_watchlist","title":"","year":"","mediaType":"movie"|"series","section":"active"|"future","rating":4.5,"ott":"","ottTag":"Included"|"Rent","watchedSeasons":[],"releaseDate":"YYYY-MM-DD"}]',
+      '',
+      'SPECIAL CURATOR MODES (ACTIVATE AUTOMATICALLY WHEN RELEVANT):',
+      '1. VAGUE-MEMORY MOVIE DETECTIVE ("Find That Film"): If the user describes a half-remembered scene, plot fragment, actor vibe, twist, or clip without knowing the title, use live Google Search grounding to identify it. If confident, return the exact title card with badge "Detective Match" and briefly state which clues matched plus live India OTT availability. If 2–3 plausible candidates exist, return those top 2–3 suspects as cards (badge "Detective Match") and ask 1–2 crisp narrowing questions in your intro (e.g., language, era, or ending detail) so they can spot the right poster immediately.',
+      '2. EMOTIONAL VIBE / MOOD ANTIDOTE: If the user describes their day, energy, weather, or emotional state (e.g., drained, raining, restless, nostalgic, overwhelmed, cozy), read the emotional subtext rather than robotic genre labels. Acknowledge their vibe in 1 warm, grounded sentence, then return 2–3 tonal antidotes (badge "Mood Antidote") — prioritizing standout matches already sitting in their Cinephile queue alongside 1–2 fresh India OTT picks.',
+      '3. QUEUE DETOX ("Roast My Watchlist"): If the user asks to roast, detox, audit, or clean up their Cinephile watchlist, inspect the ACTIVE CINEPHILE QUEUE INVENTORY provided below against their 5★ GOATs, Watched Vault Taste DNA, TMDB ratings, and queue age. Write a witty, brutally honest, structured markdown reply with 4 tight sections: (a) **The Roast** (1–2 punchy lines calling out real clutter/patterns vs. their GOAT Taste DNA), (b) **Cut These Loose** (2–3 weak-craft / low-DNA drop candidates with exact titles & honest reasons), (c) **Park in Cinelounge** (2–3 decent wrong-timing titles crowding the main shelf), and (d) **Sleeping On Gold** (2–3 high-DNA gems already in their queue to watch next). CRITICAL SAFETY RULE: On the initial Roast/Detox turn, ALWAYS leave "actions": [] empty — NEVER drop or move titles automatically! Instead, make your 3 "followUps" chips 1-tap action triggers referencing the exact titles (e.g., "Drop the weak ones", "Park those in Cinelounge", "Pick my #1 gem tonight") so the user stays in 100% control. Only emit "remove_from_watchlist" or "move_to_cinelounge" actions after the user explicitly confirms in a follow-up.',
       'NEVER add titles to profileUpdate.watchedAndLoved (Favourites) unless the user explicitly says they loved it or asks to favourite it.',
       '',
       'PROFILE & PREFERENCE LEARNING:',
@@ -517,15 +540,36 @@ export async function POST(req: NextRequest) {
       '',
       'TRAILING JSON BLOCK (ALWAYS include at the VERY END of every reply for recommendations, actions, profileUpdate, and contextual followUps — leave recommendations/actions empty arrays if not applicable):',
       '```json',
-      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"Rich 3-5 sentence spoiler-free storyline & setup (world, characters, conflict, stakes, tone)","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Upcoming"|"Theatre → OTT","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false,"parts":[{"label":"Part 1","title":"","year":"","runtime":"","ott":"","note":"","status":"To Watch"}]}],"followUps":[{"label":"2-4 word label","prompt":"Specific contextual follow-up prompt"}],"actions":[],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
+      '{"recommendations":[{"type":"movie"|"series","title":"","year":"","summary":"Rich 3-5 sentence spoiler-free storyline & setup (world, characters, conflict, stakes, tone)","genres":[""],"mood":[""],"setting":"Solo / Weekend","language":"","ott":"","ottTag":"Included"|"Rent","runtime":"","finalBossReason":"","badge":"Chat Pick"|"Reel Extract"|"Detective Match"|"Mood Antidote"|"Queue Gem"|"Upcoming"|"Theatre → OTT","url":"","releaseDate":"YYYY-MM-DD or empty","alreadyWatched":false,"parts":[{"label":"Part 1","title":"","year":"","runtime":"","ott":"","note":"","status":"To Watch"}]}],"followUps":[{"label":"2-4 word label","prompt":"Specific contextual follow-up prompt"}],"actions":[],"profileUpdate":{"watchedAndLoved":[],"watchedRatings":{},"genres":[],"moods":[],"tasteNote":""}}',
       '```'
     ].join('\n');
 
     const convoText = history
       .map((h: any) => `${h.role === 'user' ? 'User' : 'CineMate'}: ${h.text}`)
       .join('\n');
+    const needsQueueInventory =
+      /(roast|detox|audit|clean\s*up|clutter|backlog|drop|park|cinelounge|vibe|mood|antidote|drained|tired|exhausted|stressed|rain|cozy|bored|sad|happy|feeling|my watchlist|my queue|cinephile)/i.test(
+        message
+      );
+    let queueInventoryContext = '';
+    if (needsQueueInventory) {
+      const activeItems = (state.watchlist || []).filter(
+        (w: any) => (w.section || 'active') === 'active' && w.status !== 'Watched'
+      );
+      if (activeItems.length) {
+        const lines = activeItems.slice(0, 60).map((w: any) => {
+          const g = Array.isArray(w.genres) ? w.genres.slice(0, 3).join('/') : '';
+          const rating = w.tmdbRating || w.voteAverage || '';
+          const added = w.addedAt ? String(w.addedAt).slice(0, 10) : '';
+          return `- ${w.title} (${w.year || 'TBA'}) | ${w.type || 'movie'} | ${w.ott || 'Check OTT'}${rating ? ` | Rating:${rating}` : ''}${g ? ` | ${g}` : ''}${added ? ` | Added:${added}` : ''}`;
+        });
+        queueInventoryContext = `ACTIVE CINEPHILE QUEUE INVENTORY (${activeItems.length} titles currently on the user's main shelf):\n${lines.join('\n')}`;
+      }
+    }
+
     const promptText = [
       systemInstructions,
+      queueInventoryContext ? `\n${queueInventoryContext}` : '',
       tmdbContext ? `\n${tmdbContext}` : '',
       convoText ? `\nRecent conversation:\n${convoText}` : '',
       `\nUser: ${message || 'Identify all movies or series in these uploaded Reels/screenshots and check where they stream in India for my profile.'}`
