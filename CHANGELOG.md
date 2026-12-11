@@ -2,6 +2,18 @@
 
 All notable changes to **CineMate** are documented in this file following [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.6.3] - 2026-12-11
+### Added
+- **Curator Chat Superpower Modes (`components/CuratorChat.tsx`, `app/api/chat/route.ts`):** Added a 1-tap pill strip above the Chat composer with **Find That Film** (Vague-Memory Movie Detective with live Google Search grounding), **Mood Antidote** (emotional subtext matcher prioritizing your Cinephile queue), and **Roast My Watchlist** (Queue Detox auditing your active Cinephile shelf against 5★ GOATs into *Cut These Loose*, *Park in Cinelounge*, and *Sleeping On Gold* — strictly read-only until confirmed via 1-tap follow-up chips), backed by new `move_to_cinelounge` and `move_to_cinephile` actions.
+- **Large Video Keyframe Extraction:** Videos over `3 MB` now automatically extract crisp JPEG keyframes client-side so large Reels never hit Vercel's `4.5 MB` serverless payload cap, while videos `≤ 3 MB` continue uploading full MP4 with audio.
+- **Uniform Season Spec Capsule & Series Backfill (`seriesRuntimeBackfillV1`):** Added a glass-obsidian `tabular-nums` Season Spec Capsule with smooth crossfade/micro-rise motion and shimmer skeleton on single-season series (`Season 1 · X Eps · ~Ym/ep`) and multi-season slides (`X Eps · ~Ym/ep`) while keeping multi-season Overview cards untouched, powered by a 3-step TMDB episode runtime resolver (`episode_run_time` → `last_episode_to_air` → Season 1 average) and one-time backfill across all 31 web series.
+
+### Changed
+- **Resilient Inline Trailer Preview (`lib/curator.js`, `components/Modals.tsx`):** Added live YouTube oEmbed playability checks across TMDB video candidates plus fallback official trailer lookup, paired with an asymmetric smooth reveal/collapse drawer (`280ms` open / `180ms` close), zero-CLS shimmer loader, and a luxury dimmed `16:9` backdrop fallback card with a 1-tap **Watch Official Trailer on YouTube** CTA when studios restrict inline embedding.
+
+### Fixed
+- **Vercel Google Fonts Build Reliability (`app/layout.tsx`, `app/globals.css`):** Switched `Playfair Display` and `Plus Jakarta Sans` from Next.js 14's `next/font/google` webpack loader to standard preconnected Google Fonts stylesheet `<link>` tags to prevent cold-cache build failures.
+
 ## [3.6.2] - 2026-12-09
 ### Added
 - **Studio-Grade Luxury Cinema Brand Assets:** Generated and wired 5 bespoke obsidian-and-champagne-gold assets across the PWA and share surfaces: `public/og-image.png` (`1200×630` OpenGraph & Twitter link-preview banner in `app/layout.tsx`), `public/icon-maskable-512.png` (`512×512` Android adaptive maskable icon in `public/manifest.json`), `public/wrapped-frame.jpg` (`1080×1920` editorial frame for `lib/shareCard.ts`), `public/emblem-cinelounge.png` (empty-state vintage projector emblem), and `public/emblem-dna.png` (Taste DNA crest in `DetailDrawer` Slide 0 & Wrapped).
