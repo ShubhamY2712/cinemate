@@ -282,6 +282,41 @@ export async function GET(req: NextRequest) {
       state.seriesRuntimeBackfillV1 = true;
       stateDirty = true;
     }
+    if (!state.vaultCastBackfillV2) {
+      const missingCastWatched = (state.watchlist || []).filter(
+        (x: any) =>
+          (x.status === 'Watched' || (Array.isArray(x.parts) && x.parts.some((p: any) => p?.status === 'Watched'))) &&
+          (!Array.isArray(x.castProfiles) || x.castProfiles.length === 0 || !Array.isArray(x.cast) || x.cast.length === 0)
+      );
+      const BATCH = 8;
+      for (let i = 0; i < missingCastWatched.length; i += BATCH) {
+        const chunk = missingCastWatched.slice(i, i + BATCH);
+        await Promise.all(
+          chunk.map(async (item: any) => {
+            try {
+              let meta: any = await fetchTmdbIndiaInfo(item.title, item.year || '', item.type || 'auto');
+              if ((!meta?.castProfiles || !meta.castProfiles.length) && /[a-z][A-Z]/.test(String(item.title || ''))) {
+                const spaced = String(item.title).replace(/([a-z])([A-Z])/g, '$1 $2').trim();
+                meta = await fetchTmdbIndiaInfo(spaced, item.year || '', item.type || 'auto');
+              }
+              if (Array.isArray(meta?.castProfiles) && meta.castProfiles.length) {
+                item.castProfiles = meta.castProfiles;
+              }
+              if (Array.isArray(meta?.cast) && meta.cast.length) {
+                item.cast = meta.cast;
+              }
+              if ((!item.voteAverage || parseFloat(String(item.voteAverage)) <= 0) && meta?.voteAverage) {
+                item.voteAverage = String(meta.voteAverage);
+              }
+              if (!item.poster && meta?.poster) item.poster = meta.poster;
+              if (!item.backdrop && meta?.backdrop) item.backdrop = meta.backdrop;
+            } catch {}
+          })
+        );
+      }
+      state.vaultCastBackfillV2 = true;
+      stateDirty = true;
+    }
     if (stateDirty) await saveState(redis, state);
 
     // Auto-resume a missed Friday 9:00 PM IST Cinepicks + New Chapters run (only inside Friday 9 PM–midnight IST window)
@@ -1274,11 +1309,43 @@ export async function POST(req: NextRequest) {
         : cleanTitle;
       state.profileMemory.watchedRatings = { ...(state.profileMemory.watchedRatings || {}), [ratingKey]: rating };
 
+      // Ensure cast, castProfiles & voteAverage are populated in real time for Top Cast & Most Watched Stars
+      let resolvedCast: string[] = Array.isArray(rec.cast) ? rec.cast.filter(Boolean) : [];
+      let resolvedCastProfiles: any[] = Array.isArray(rec.castProfiles) ? rec.castProfiles : [];
+      let resolvedVoteAvg: string = String(rec.voteAverage || '');
+      let resolvedPoster: string = String(rec.poster || '');
+      let resolvedBackdrop: string = String(rec.backdrop || '');
+      if (!resolvedCastProfiles.length || !resolvedCast.length) {
+        try {
+          let meta: any = await fetchTmdbIndiaInfo(cleanTitle, String(rec.year || ''), rec.type || 'auto');
+          if ((!meta?.castProfiles || !meta.castProfiles.length) && /[a-z][A-Z]/.test(cleanTitle)) {
+            meta = await fetchTmdbIndiaInfo(
+              cleanTitle.replace(/([a-z])([A-Z])/g, '$1 $2').trim(),
+              String(rec.year || ''),
+              rec.type || 'auto'
+            );
+          }
+          if (!resolvedCast.length && Array.isArray(meta?.cast) && meta.cast.length) resolvedCast = meta.cast;
+          if (!resolvedCastProfiles.length && Array.isArray(meta?.castProfiles) && meta.castProfiles.length) {
+            resolvedCastProfiles = meta.castProfiles;
+          }
+          if (!resolvedVoteAvg && meta?.voteAverage) resolvedVoteAvg = String(meta.voteAverage);
+          if (!resolvedPoster && meta?.poster) resolvedPoster = meta.poster;
+          if (!resolvedBackdrop && meta?.backdrop) resolvedBackdrop = meta.backdrop;
+        } catch {}
+      }
+
       const existing = state.watchlist.find(
         (x: any) => String(x.title || '').trim().toLowerCase() === cleanTitle.toLowerCase()
       );
       const franchiseMatch = !existing ? findMatchingFranchiseMovie(state.watchlist, { ...rec, title: cleanTitle }) : null;
       if (franchiseMatch) {
+        if ((!Array.isArray(franchiseMatch.cast) || !franchiseMatch.cast.length) && resolvedCast.length) {
+          franchiseMatch.cast = resolvedCast;
+        }
+        if ((!Array.isArray(franchiseMatch.castProfiles) || !franchiseMatch.castProfiles.length) && resolvedCastProfiles.length) {
+          franchiseMatch.castProfiles = resolvedCastProfiles;
+        }
         mergeFranchiseMovieIntoExisting(
           franchiseMatch,
           {
@@ -1301,6 +1368,11 @@ export async function POST(req: NextRequest) {
         existing.progressNote = nextProgress;
         if (nextParts.length) existing.parts = nextParts;
         if (!isPartial) existing.watchedAt = existing.watchedAt || watchedAt;
+        if ((!Array.isArray(existing.cast) || !existing.cast.length) && resolvedCast.length) existing.cast = resolvedCast;
+        if ((!Array.isArray(existing.castProfiles) || !existing.castProfiles.length) && resolvedCastProfiles.length) {
+          existing.castProfiles = resolvedCastProfiles;
+        }
+        if (!existing.voteAverage && resolvedVoteAvg) existing.voteAverage = resolvedVoteAvg;
         existing.updatedAt = now;
       } else {
         state.watchlist.push({
@@ -1316,9 +1388,12 @@ export async function POST(req: NextRequest) {
           language: rec.language || 'English',
           mood: chatWatchedMoods,
           hook: rec.summary || rec.hook || '',
-          poster: rec.poster || '',
-          backdrop: rec.backdrop || '',
+          poster: resolvedPoster,
+          backdrop: resolvedBackdrop,
           trailerKey: rec.trailerKey || '',
+          voteAverage: resolvedVoteAvg,
+          cast: resolvedCast,
+          castProfiles: resolvedCastProfiles,
           url: rec.url || '',
           status: nextStatus,
           rating,
