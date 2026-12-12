@@ -317,6 +317,58 @@ export async function GET(req: NextRequest) {
       state.vaultCastBackfillV2 = true;
       stateDirty = true;
     }
+    if (!state.genreAuditCleanupV1) {
+      const GENRE_FIXES: Record<string, string[]> = {
+        "a dog's perfect christmas": ['Drama', 'Family'],
+        'klaus': ['Anime & Animation', 'Comedy & Satire', 'Drama', 'Family'],
+        'the holdovers': ['Drama', 'Comedy & Satire'],
+        'the christmas switch': ['Comedy & Satire', 'Romance', 'Drama'],
+        'oh. what. fun.': ['Comedy & Satire', 'Romance', 'Drama'],
+        'christmas under the northern lights': ['Comedy & Satire', 'Romance', 'Drama'],
+        'last christmas': ['Comedy & Satire', 'Romance', 'Drama'],
+        'let it snow': ['Comedy & Satire', 'Romance', 'Drama'],
+        'home for christmas': ['Comedy & Satire', 'Romance', 'Drama'],
+        'o saathi re': ['Comedy & Satire', 'Romance', 'Drama'],
+        'the chronicles of narnia: the lion, the witch and the wardrobe': [
+          'Fantasy & Mythology',
+          'Family',
+          'Action & Adventure',
+          'Book Adaptation'
+        ],
+        'red one': ['Action & Adventure', 'Comedy & Satire', 'Fantasy & Mythology', 'Family'],
+        'the man with the bag': ['Action & Adventure', 'Comedy & Satire', 'Family'],
+        'diary of a wimpy kid christmas: the getaway': ['Anime & Animation', 'Comedy & Satire', 'Family'],
+        'that christmas': ['Anime & Animation', 'Comedy & Satire', 'Fantasy & Mythology', 'Family'],
+        'the grinch': ['Anime & Animation', 'Comedy & Satire', 'Fantasy & Mythology', 'Family'],
+        'elf': ['Comedy & Satire', 'Fantasy & Mythology', 'Family'],
+        'christmas with the kranks': ['Comedy & Satire', 'Family'],
+        'candy cane lane': ['Comedy & Satire', 'Fantasy & Mythology', 'Family'],
+        'the christmas chronicles': ['Fantasy & Mythology', 'Family', 'Comedy & Satire'],
+        'man vs baby': ['Comedy & Satire', 'Family'],
+        'the princess switch': ['Comedy & Satire', 'Romance', 'Family'],
+        '1971': ['Indian Army & Historical War', 'Historical & Period', 'Thriller & Mystery', 'Drama'],
+        'the test case': ['Indian Army & Historical War', 'Action & Adventure', 'Drama'],
+        'mission majnu': ['Action & Adventure', 'Thriller & Mystery', 'Indian Army & Historical War', 'Drama'],
+        "harry potter and the philosopher's stone (hbo series)": ['Fantasy & Mythology', 'Family', 'Book Adaptation'],
+        'the polar express': ['Anime & Animation', 'Fantasy & Mythology', 'Family', 'Book Adaptation'],
+        'a boy called christmas': ['Fantasy & Mythology', 'Family', 'Book Adaptation'],
+        'the night manager': ['Thriller & Mystery', 'Crime & Detective', 'Action & Adventure', 'Drama', 'Book Adaptation'],
+        'slow horses': ['Thriller & Mystery', 'Comedy Thriller', 'Crime & Detective', 'Book Adaptation']
+      };
+      for (const item of state.watchlist || []) {
+        if (Array.isArray(item.genres)) {
+          item.genres = item.genres.map((g: any) =>
+            String(g || '').trim() === 'Thriller& Mystery' ? 'Thriller & Mystery' : String(g || '').trim()
+          );
+        }
+        const key = String(item.title || '').trim().toLowerCase();
+        if (GENRE_FIXES[key]) {
+          item.genres = [...GENRE_FIXES[key]];
+        }
+      }
+      state.genreAuditCleanupV1 = true;
+      stateDirty = true;
+    }
     if (stateDirty) await saveState(redis, state);
 
     // Auto-resume a missed Friday 9:00 PM IST Cinepicks + New Chapters run (only inside Friday 9 PM–midnight IST window)
