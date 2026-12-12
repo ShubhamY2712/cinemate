@@ -134,7 +134,7 @@ export async function generateAndShareCard(
     : rawPoster;
   const [posterImg, logoImg] = await Promise.all([
     proxyUrl ? loadImage(proxyUrl) : Promise.resolve(null),
-    loadImage('/icon-192.png?v=a3')
+    loadImage('/icon-192.png?v=a4')
   ]);
 
   // 2. Soft blurred poster ambient bleed at top
@@ -377,7 +377,7 @@ export async function generateAndShareWrappedCard(
       : data.crownJewel.poster
     : '';
   const [logoImg, posterImg, frameImg, dnaEmblemImg] = await Promise.all([
-    loadImage('/icon-192.png?v=a3'),
+    loadImage('/icon-192.png?v=a4'),
     crownPosterUrl ? loadImage(crownPosterUrl) : Promise.resolve(null),
     loadImage('/wrapped-frame.jpg'),
     loadImage('/emblem-dna.png')

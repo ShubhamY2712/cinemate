@@ -762,7 +762,7 @@ export default function CuratorChat({
         <div className="relative z-10 flex items-center justify-between gap-3 border-b border-[#D4AF37]/15 bg-[#090B12]/80 px-4 py-3 backdrop-blur-md sm:px-5 sm:py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <img
-              src="/icon-192.png?v=a3"
+              src="/icon-192.png?v=a4"
               alt="CineMate"
               className="h-8 w-8 shrink-0 rounded-lg border border-[#D4AF37]/40 object-cover shadow-[0_4px_14px_rgba(212,175,55,0.18)]"
             />

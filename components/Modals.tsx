@@ -3700,7 +3700,7 @@ export function WrappedModal({
               </div>
               <div className="mt-4 flex items-center justify-center gap-2">
                 <img
-                  src="/icon-192.png?v=a3"
+                  src="/icon-192.png?v=a4"
                   alt="CineMate"
                   className="h-5 w-5 rounded-md border border-[#D4AF37]/45 object-cover"
                 />
