@@ -53,27 +53,31 @@ function parseMins(rt?: string, fallback = 125): number {
 }
 
 function parseSeriesMins(item: WatchlistItem, watchedParts: Array<{ runtime?: string }>): number {
-  const epPerMinMatch = String(item.runtime || '').match(/~?(\d+)\s*m\s*\/\s*ep/i);
-  const minsPerEp = epPerMinMatch ? Math.max(20, Math.min(75, Number(epPerMinMatch[1]))) : 42;
+  const parentEpMatch = String(item.runtime || '').match(/~?(\d+)\s*m\s*\/\s*ep/i);
+  const defaultMinsPerEp = parentEpMatch ? Math.max(15, Math.min(75, Number(parentEpMatch[1]))) : 42;
 
   if (watchedParts.length > 0) {
     let total = 0;
     watchedParts.forEach((p) => {
+      const partEpLenMatch = String(p.runtime || '').match(/~?(\d+)\s*m\s*\/\s*ep/i);
+      const partMinsPerEp = partEpLenMatch
+        ? Math.max(15, Math.min(75, Number(partEpLenMatch[1])))
+        : defaultMinsPerEp;
       const epMatch = String(p.runtime || '').match(/(\d+)\s*(?:ep|episode)/i);
       if (epMatch) {
-        total += Number(epMatch[1]) * minsPerEp;
+        total += Number(epMatch[1]) * partMinsPerEp;
       } else {
-        total += 6 * minsPerEp; // realistic 6-ep average season fallback
+        total += 6 * partMinsPerEp; // realistic 6-ep average season fallback
       }
     });
     return total;
   }
 
   const epMatch = String(item.runtime || '').match(/(\d+)\s*(?:ep|episode)/i);
-  if (epMatch) return Number(epMatch[1]) * minsPerEp;
+  if (epMatch) return Number(epMatch[1]) * defaultMinsPerEp;
   const seasonMatch = String(item.runtime || '').match(/(\d+)\s*season/i);
   const seasons = seasonMatch ? Number(seasonMatch[1]) : 1;
-  return seasons * 6 * minsPerEp;
+  return seasons * 6 * defaultMinsPerEp;
 }
 
 export function isGoatItem(item: WatchlistItem): boolean {

@@ -2457,7 +2457,7 @@ export default function CineMateApp() {
                 >
                   <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Watched Vault</p>
                   <p className="mt-1 font-display text-2xl font-bold text-emerald-300 tabular-nums">
-                    {watchedVaultPool.length}
+                    {vaultDna.totalTitles}
                   </p>
                 </button>
                 <div className="col-span-2 flex items-center justify-center p-3 sm:col-span-1 sm:p-3.5">
