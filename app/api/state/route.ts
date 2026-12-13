@@ -369,6 +369,97 @@ export async function GET(req: NextRequest) {
       state.genreAuditCleanupV1 = true;
       stateDirty = true;
     }
+    if (!state.seriesAndTagCleanupV1) {
+      const PART_RUNTIME_FIXES: Record<string, Record<string, string>> = {
+        'home for christmas': { S1: '6 Eps · ~30m/ep', S2: '6 Eps · ~30m/ep', S3: '8 Eps · ~30m/ep' },
+        'slow horses': {
+          S1: '6 Eps · ~45m/ep',
+          S2: '6 Eps · ~45m/ep',
+          S3: '6 Eps · ~45m/ep',
+          S4: '6 Eps · ~45m/ep',
+          S5: '6 Eps · ~45m/ep',
+          S6: '6 Eps · ~45m/ep'
+        },
+        panchayat: {
+          S1: '8 Eps · ~35m/ep',
+          S2: '8 Eps · ~35m/ep',
+          S3: '8 Eps · ~35m/ep',
+          S4: '8 Eps · ~35m/ep',
+          S5: '8 Eps · ~35m/ep'
+        },
+        'young sheldon': {
+          S1: '22 Eps · ~20m/ep',
+          S2: '22 Eps · ~20m/ep',
+          S3: '21 Eps · ~20m/ep',
+          S4: '18 Eps · ~20m/ep',
+          S5: '22 Eps · ~20m/ep',
+          S6: '22 Eps · ~20m/ep',
+          S7: '14 Eps · ~20m/ep'
+        },
+        'the rookie': {
+          S1: '20 Eps · ~43m/ep',
+          S2: '20 Eps · ~43m/ep',
+          S3: '14 Eps · ~43m/ep',
+          S4: '22 Eps · ~43m/ep',
+          S5: '22 Eps · ~43m/ep',
+          S6: '10 Eps · ~43m/ep',
+          S7: '18 Eps · ~43m/ep',
+          S8: '18 Eps · ~43m/ep',
+          S9: '1 Ep · ~43m/ep'
+        },
+        'the family man': {
+          S1: '10 Eps · ~45m/ep',
+          S2: '9 Eps · ~45m/ep',
+          S3: '7 Eps · ~45m/ep'
+        },
+        scam: {
+          'Scam 1992': '10 Eps · ~52m/ep',
+          'Scam 2003': '10 Eps · ~50m/ep',
+          'Scam 2010': '8 Eps · ~50m/ep'
+        },
+        'gram chikitsalay': { S1: '5 Eps · ~35m/ep', S2: '5 Eps · ~35m/ep' },
+        'special ops': {
+          'Season 1': '8 Eps · ~48m/ep',
+          'Spin-Off': '4 Eps · ~45m/ep',
+          'Season 2': '8 Eps · ~45m/ep'
+        },
+        'state of siege': { 'Part 1 (Series)': '8 Eps · ~35m/ep' },
+        'avrodh: the siege within': { S1: '9 Eps · ~35m/ep', S2: '9 Eps · ~35m/ep' },
+        'code m': { S1: '8 Eps · ~30m/ep', S2: '8 Eps · ~30m/ep' },
+        'matka king': { S1: '8 Eps · ~52m/ep', S2: '8 Eps · ~52m/ep' }
+      };
+
+      for (const item of state.watchlist || []) {
+        const rawTitle = String(item.title || '').trim();
+        if (rawTitle === 'TheFreelancer') {
+          item.title = 'The Freelancer';
+        }
+        if (Array.isArray(item.mood)) {
+          item.mood = item.mood.map((m: any) => {
+            const s = String(m || '').trim();
+            if (s === 'Light &Feel-Good') return 'Light & Feel-Good';
+            if (s === 'Dark &Gritty') return 'Dark & Gritty';
+            return s;
+          });
+        }
+
+        const key = String(item.title || '').trim().toLowerCase();
+        if (key === 'little house on the prairie') {
+          item.runtime = 'Season 1 · 8 Eps · ~50m/ep';
+        } else if (key === 'avrodh: the siege within' && item.runtime === '2Seasons') {
+          item.runtime = '2 Seasons';
+        }
+        if (PART_RUNTIME_FIXES[key] && Array.isArray(item.parts)) {
+          const map = PART_RUNTIME_FIXES[key];
+          item.parts = item.parts.map((pt: any) => {
+            const lbl = String(pt?.label || pt?.title || '').trim();
+            return map[lbl] ? { ...pt, runtime: map[lbl] } : pt;
+          });
+        }
+      }
+      state.seriesAndTagCleanupV1 = true;
+      stateDirty = true;
+    }
     if (stateDirty) await saveState(redis, state);
 
     // Auto-resume a missed Friday 9:00 PM IST Cinepicks + New Chapters run (only inside Friday 9 PM–midnight IST window)
