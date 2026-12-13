@@ -2,6 +2,15 @@
 
 All notable changes to **CineMate** are documented in this file following [Semantic Versioning](https://semver.org/) and [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.6.4] - 2026-12-13
+### Added
+- **Nano Banana 3 Remastered & Unified CM Logo Suite (`public/*`, `components/CineMateApp.tsx`, `app/layout.tsx`):** Remastered the deep-emerald and brushed champagne-gold interlocking `CM` + play-triangle emblem watermark-free and unified every brand surface from one master—`icon-512.png`, `icon-192.png`, `icon-maskable-512.png` (full-bleed emerald inside Android’s safe zone), `apple-touch-icon.png`, `favicon.png`/`favicon-32x32.png`/`favicon.ico`, `badge-monochrome.png` (clean white silhouette for push notifications), and `og-image.png`—with subtle gold ring + hover sheen polish in the navbar and `?v=a4` cache busting.
+- **One-Time Data Integrity Migrations (`app/api/state/route.ts`):** Added `vaultCastBackfillV2` (populating TMDB top cast, `castProfiles`, and `voteAverage` on Watched Vault entries saved from Chat) and `genreAuditCleanupV1` (fixing the `Thriller& Mystery` typo, cleaning systemic over-tagging across 22 holiday/Christmas titles, and adding missing `Indian Army & Historical War` and `Book Adaptation` tags).
+
+### Fixed
+- **Real-Time Cast Persistence on Chat-Saved Watched Titles (`app/api/chat/route.ts`, `app/api/state/route.ts`):** `markWatchedFromChat` now persists `cast`, `castProfiles`, and `voteAverage` (with TMDB fallback) so Top Cast and Most Watched Stars update immediately.
+- **Watched Vault KPI & Wrapped Hours Accuracy (`components/CineMateApp.tsx`, `lib/tasteDna.ts`):** Synced the top **Watched Vault** KPI card to `vaultDna.totalTitles` so it matches **Completed** in Watched History & Taste DNA and **Titles Archived** in CineMate Wrapped, and updated `parseSeriesMins` to read per-season `~Xm/ep` runtimes first (with a `15m/ep` floor) so shorter sitcoms aren’t inflated in Wrapped hours.
+
 ## [3.6.3] - 2026-12-11
 ### Added
 - **Curator Chat Superpower Modes (`components/CuratorChat.tsx`, `app/api/chat/route.ts`):** Added a 1-tap pill strip above the Chat composer with **Find That Film** (Vague-Memory Movie Detective with live Google Search grounding), **Mood Antidote** (emotional subtext matcher prioritizing your Cinephile queue), and **Roast My Watchlist** (Queue Detox auditing your active Cinephile shelf against 5★ GOATs into *Cut These Loose*, *Park in Cinelounge*, and *Sleeping On Gold* — strictly read-only until confirmed via 1-tap follow-up chips), backed by new `move_to_cinelounge` and `move_to_cinephile` actions.
